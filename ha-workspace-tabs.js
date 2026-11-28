@@ -57,6 +57,11 @@ function create({modal,panel,view,context,getPage,getSection,activateSection,onC
   if(modal.parentNode!==panel)panel.append(modal);
   modal.dataset.haWorkTab=entry.id;
   if(!modal.open){
+   // The partner tab is inline. Avoid native dialog focus handling in the desktop WebView.
+   if(entry.form.id==='ppForm'){
+    modal.setAttribute('open','');
+    return;
+   }
    try{modal.show();}
    catch(error){
     // Embedded work tabs are non-modal. Keep the form connected and usable
@@ -115,6 +120,15 @@ function create({modal,panel,view,context,getPage,getSection,activateSection,onC
    window.scrollTo(0,0);
   });
   return true;
+ }
+ function focusExistingForm(matches){
+  const now=scope();
+  const record=[current,...records.values()].find(entry=>
+   entry&&sameScope(entry,now)&&entry.owner===now.owner&&matches(entry.form)
+  );
+  if(!record)return null;
+  if(record!==current&&!activate(record.id))return null;
+  return record.form;
  }
  function mayClose(entry){
   return !changed(entry)||nativeCancel('توجد تغييرات غير محفوظة في «'+entry.title+'». إغلاق التبويب وحذف التغييرات؟');
@@ -175,7 +189,7 @@ function create({modal,panel,view,context,getPage,getSection,activateSection,onC
  window.addEventListener('beforeunload',event=>{
   if([...records.values()].some(changed)){event.preventDefault();event.returnValue='';}
  });
- return {beforeOpen,present,activate,remove,watch,reconcile,leave:park,visible,
+ return {beforeOpen,present,activate,remove,watch,reconcile,leave:park,visible,focusExistingForm,
   active:()=>current,hasOpen:()=>records.size>0};
 }
 window.HAWorkspaceTabs={create};

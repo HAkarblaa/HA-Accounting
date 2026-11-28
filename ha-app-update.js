@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261127-market-daily-profit-v90';
+  const build = '20261128-partner-input-v91';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
