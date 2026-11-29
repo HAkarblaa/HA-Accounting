@@ -83,34 +83,49 @@ const columns=['التاريخ','الرقم','المشروع','الجهة','ال
 function table(headers,rows){return'<div class="table-wrap"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+ (rows||'<tr><td colspan="'+headers.length+'">لا توجد سجلات.</td></tr>')+'</tbody></table></div>';}
 function txRows(list,m){return list.map(t=>`<tr><td>${esc(B().date(t.date))}</td><td>${esc(t.number)}</td><td>${esc(m.projects.find(p=>p.id===t.projectId)?.name||'بدون مشروع')}</td><td>${esc(t.party||t.payee)}</td><td>${num(t.amount)} د.ع${t.currency==='USD'?'<small class="hint">'+num(t.foreignAmount)+' $ · صرف '+num(t.exchangeRate)+'</small>':''}</td><td>${num(t.paidAmount)}</td><td>${num(m.due[t.id]||0)}</td><td><div class="egx-actions">${button('تعديل','edit',t.id)}${['material_sale','material_purchase','receipt','expense'].includes(t.type)?`<button type="button" class="btn secondary small" data-ha-edit-header="engineering" data-ha-header-id="${esc(t.id)}">تعديل الترويسة</button>`:''}${button('حذف','delete',t.id)}${button('طباعة','print',t.id)}${button('PDF','pdf',t.id)}${button('كشف','ledger',t.party||t.payee||'')}${button('إرجاع','return',t.id)}${(m.due[t.id]||0)>0?button('تسديد','settle',t.id):''}</div></td></tr>`).join('');}
 function expenseRegister(m){
- const list=m.transactions.filter(t=>!t.sharedReturnId&&t.type==='expense').sort((a,b)=>b.date.localeCompare(a.date));
+ const manual=m.transactions.filter(t=>!t.sharedReturnId&&t.type==='expense');
+ const freight=(B().paidFreight?.(m.transactions)||[]).map(t=>({...t,paidAmount:t.amount,paymentChannel:t.channel,memo:t.description}));
+ const list=[...manual,...freight].sort((a,b)=>b.date.localeCompare(a.date));
+ const remaining=t=>Math.max(0,+m.due[t.id]||0);
+ const isPaid=t=>Math.max(0,+t.paidAmount||0);
+ const channel=t=>{
+  const channels=new Set((t.payments||[]).filter(p=>+p.amount>0).map(p=>p.paymentChannel||'cash'));
+  if(channels.size>1||t.paymentChannel==='mixed')return 'الصندوق والمصرف';
+  return (channels.values().next().value||t.paymentChannel||t.paymentMode)==='bank'?'المصرف':'الصندوق';
+ };
  const projects=new Map(m.projects.map(p=>[p.id,p.name]));
  const kind=t=>t.category||'مصروف هندسي',categories=[...new Set(list.map(kind))].sort((a,b)=>a.localeCompare(b,'ar'));
- const rows=list.map(t=>`<tr data-eng-expense-date="${esc(t.date)}" data-eng-expense-kind="${esc(kind(t))}" data-eng-expense-project="${esc(t.projectId||'')}" data-eng-expense-amount="${+t.amount||0}">
+ const rows=list.map(t=>`<tr data-eng-expense-date="${esc(t.date)}" data-eng-expense-kind="${esc(kind(t))}" data-eng-expense-project="${esc(t.projectId||'')}" data-eng-expense-amount="${+t.amount||0}" data-eng-expense-paid="${isPaid(t)}" data-eng-expense-due="${remaining(t)}" data-eng-expense-freight="${t.invoiceId?t.amount:0}">
  <td>${esc(B().date(t.date))}</td><td>${esc(t.number)}</td><td>${esc(projects.get(t.projectId)||'بدون مشروع')}</td><td>${esc(t.payee||t.party||'—')}</td><td>${esc(kind(t))}</td>
- <td>${esc(t.reference||'—')}</td><td>${esc(t.memo||'—')}</td><td>${num(t.amount)} د.ع</td><td>${num(m.due[t.id]||0)} د.ع</td>
- <td>${button('تعديل','edit',t.id)} <button type="button" class="btn secondary small" data-ha-edit-header="engineering" data-ha-header-id="${esc(t.id)}">تعديل الترويسة</button> ${button('طباعة','print',t.id)} ${button('PDF','pdf',t.id)} ${button('كشف','ledger',t.payee||t.party||'')} ${(m.due[t.id]||0)>0?button('تسديد','settle',t.id):''} ${button('إرجاع','return',t.id)} ${button('حذف','delete',t.id)}</td></tr>`).join('');
+ <td>${esc(t.reference||'—')}</td><td>${esc(t.memo||'—')}</td><td>${isPaid(t)?esc(channel(t)):'—'}</td>
+ <td>${num(t.amount)} د.ع</td><td>${num(isPaid(t))} د.ع</td><td>${num(remaining(t))} د.ع</td>
+ <td>${t.invoiceId?button('طباعة الفاتورة','print',t.invoiceId):`${button('تعديل','edit',t.id)} <button type="button" class="btn secondary small" data-ha-edit-header="engineering" data-ha-header-id="${esc(t.id)}">تعديل الترويسة</button> ${button('طباعة','print',t.id)} ${button('PDF','pdf',t.id)} ${button('كشف','ledger',t.payee||t.party||'')} ${(m.due[t.id]||0)>0?button('تسديد','settle',t.id):''} ${button('إرجاع','return',t.id)} ${button('حذف','delete',t.id)}`}</td></tr>`).join('');
  return `<form data-eng-expense-filter class="processor-expense-filter"><div class="form-grid">
  ${field('من تاريخ',input('from','date'))}${field('إلى تاريخ',input('to','date'))}
  ${field('النوع',`<select name="category"><option value="">كل الأنواع</option>${categories.map(c=>`<option>${esc(c)}</option>`).join('')}</select>`)}
  ${field('المشروع',`<select name="projectId"><option value="">كل المشاريع</option>${options(m.projects,'',false)}</select>`)}
+ ${field('بحث',input('search','text','','placeholder="السند، المستلم أو المرجع"'))}
  </div><div class="form-actions"><button class="btn" type="submit">عرض</button><button class="btn secondary" type="reset">مسح الفلاتر</button></div></form>
- <p class="notice" data-eng-expense-total aria-live="polite">${list.length} مصروف · ${num(list.reduce((n,t)=>n+(+t.amount||0),0))} د.ع</p>
+ <p class="notice" data-eng-expense-total aria-live="polite">${expenseTotals(list.length,list.reduce((n,t)=>n+(+t.amount||0),0),list.reduce((n,t)=>n+isPaid(t),0),list.reduce((n,t)=>n+remaining(t),0),freight.reduce((n,t)=>n+t.amount,0))}</p>
  <p class="hint" data-eng-expense-empty hidden>ماكو مصروفات تطابق الفلاتر.</p>
- ${table(['التاريخ','السند','المشروع','المستلم','النوع','المرجع','الملاحظات','المبلغ','المتبقي','الإجراءات'],rows)}`;
+ ${table(['التاريخ','السند / الفاتورة','المشروع','المستلم','النوع','المرجع','الملاحظات','الدفع من','المبلغ','المدفوع','المتبقي','الإجراءات'],rows)}`;
+}
+function expenseTotals(count,sum,paid,due,freight){
+ return count+' حركة · الإجمالي '+num(sum)+' د.ع · المدفوع '+num(paid)+' د.ع · المتبقي '+num(due)+' د.ع · منها نقل مدفوع '+num(freight)+' د.ع';
 }
 function bindExpenseFilter(root){
  const form=root.querySelector('[data-eng-expense-filter]');
  if(!form)return;
  const rows=[...root.querySelectorAll('[data-eng-expense-date]')],total=root.querySelector('[data-eng-expense-total]'),empty=root.querySelector('[data-eng-expense-empty]');
  function applyFilters(filters){
-  let sum=0,count=0;
+  let sum=0,count=0,paid=0,due=0,freight=0;
+  const query=String(filters.search||'').trim().toLowerCase();
   for(const row of rows){
-   const d=row.dataset,visible=(!filters.from||d.engExpenseDate>=filters.from)&&(!filters.to||d.engExpenseDate<=filters.to)&&(!filters.category||d.engExpenseKind===filters.category)&&(!filters.projectId||d.engExpenseProject===filters.projectId);
+   const d=row.dataset,visible=(!filters.from||d.engExpenseDate>=filters.from)&&(!filters.to||d.engExpenseDate<=filters.to)&&(!filters.category||d.engExpenseKind===filters.category)&&(!filters.projectId||d.engExpenseProject===filters.projectId)&&(!query||[...row.cells].slice(0,8).some(cell=>cell.textContent.toLowerCase().includes(query)));
    row.hidden=!visible;
-   if(visible){sum+=Number(d.engExpenseAmount);count++;}
+   if(visible){sum+=Number(d.engExpenseAmount);paid+=Number(d.engExpensePaid);due+=Number(d.engExpenseDue);freight+=Number(d.engExpenseFreight);count++;}
   }
-  total.textContent=count+' مصروف · '+num(sum)+' د.ع';empty.hidden=count>0||!rows.length;
+  total.textContent=expenseTotals(count,sum,paid,due,freight);empty.hidden=count>0||!rows.length;
  }
  form.onsubmit=e=>{e.preventDefault();const filters=values(form);if(filters.from&&filters.to&&filters.from>filters.to){alert('تاريخ البداية لازم يسبق تاريخ النهاية.');return;}applyFilters(filters);};
  form.onreset=()=>applyFilters({});
