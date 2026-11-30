@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261130-freight-review-v94">
+<meta name="ha-app-build" content="20261130-expense-register-v95">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102a43"><meta name="description" content="نظام محاسبي مستقل لإدارة المبيعات والمشتريات والمخزون والقيود والتقارير."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HA محاسبة"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png"><title>HA محاسبة | نظام محاسبي</title>
 <style>
@@ -2815,23 +2815,53 @@ function viewAccountingExpense(id,scope='processor'){
  openModal('تفاصيل المصروف · '+esc(row.number),`${accountingRecordSummary(fields)}
   <p class="notice"><b>البيان:</b> ${esc(row.description||'—')}</p>
   ${row.notes?`<p><b>الملاحظات:</b> ${esc(row.notes)}</p>`:''}
-  ${invoiceAction?`<div class="form-actions">${invoiceAction}</div>`:''}`);
+  ${invoiceAction?`<div class="form-actions">${invoiceAction}</div>`:''}
+  ${row.voucherId?`<div class="form-actions"><button type="button" class="btn secondary" data-view-voucher="${esc(row.voucherId)}">فتح السند الأصلي</button></div>`:''}`);
 }
-function processorExpenseRecords(){
+function processorManualExpenseRecords(){
  const otherEntries=new Set(state.entries.filter(e=>e.processorExpense===false).map(e=>e.id));
  return (state.simpleExpenses||[]).filter(x=>!otherEntries.has(x.entryId));
+}
+function processorExpenseRecords(){
+ const manual=processorManualExpenseRecords();
+ const manualEntries=new Set((state.simpleExpenses||[]).map(record=>record.entryId));
+ const expenseAccounts=new Map(state.accounts.filter(account=>account.type==='expense').map(account=>[account.id,account]));
+ const eligible=entry=>entry.source==='treasury'&&entry.processorVoucher&&!entry.processorPartnerId&&!entry.sharedReturnId;
+ const expenseLines=entry=>(entry.lines||[]).filter(line=>expenseAccounts.has(line.accountId));
+ const impact=lines=>processorReturnRound(lines.reduce((sum,line)=>sum+dsNumber(line.debit)-dsNumber(line.credit),0));
+ const payments=new Map();
+ for(const entry of state.entries){
+  if(eligible(entry)&&entry.kind==='payment'&&!entry.processorReturnId&&!entry.processorReversalOf&&!manualEntries.has(entry.id)&&impact(expenseLines(entry))>0){
+   payments.set(entry.id,entry);
+  }
+ }
+ const vouchers=[];
+ for(const entry of state.entries){
+  const original=payments.get(entry.id)||(eligible(entry)&&payments.get(entry.processorReversalOf));
+  if(!original||manualEntries.has(entry.id))continue;
+  const reversed=entry.id!==original.id;
+  const lines=expenseLines(entry),amount=impact(lines);
+  if(reversed?amount>=0:amount<=0)continue;
+  const names=[...new Set(lines.map(line=>expenseAccounts.get(line.accountId).name).filter(Boolean))];
+  const category=original.category||names[0]||'مصروف بسند صرف';
+  vouchers.push({id:'expense-voucher-'+entry.id,entryId:entry.id,voucherId:original.id,
+   number:entry.number,date:entry.date,category,description:entry.memo||(reversed?'إرجاع مصروف':'صرف على حساب مصروف'),
+   amount,accountName:names.join('، '),cashId:entry.cashId,payee:original.contactName||'',
+   reference:reversed?original.number:entry.reference||''});
+ }
+ return [...manual,...vouchers];
 }
 function expenseCashAccount(expense,entry){
  return expense.cashId||entry?.lines?.find(line=>dsNumber(line.credit)>0)?.accountId||'';
 }
 function processorExpenseModal(id=''){
- const old=id?processorExpenseRecords().find(x=>x.id===id):null;
+ const old=id?processorManualExpenseRecords().find(x=>x.id===id):null;
  if(id&&!old)return;
  const oldEntry=old&&state.entries.find(e=>e.id===old.entryId);
  if(old&&!oldEntry){alert('القيد المرتبط بالمصروف غير موجود.');return;}
  const cash=cashAccounts(),accounts=state.accounts.filter(a=>a.type==='expense');
  if(!cash.length||!accounts.length){alert('أضف حساباً نقدياً وحساب مصروف إلى دليل الحسابات.');return;}
- const categories=[...new Set(['إيجار','كهرباء وماء','بلدية','نقل','رواتب','صيانة','وقود','اتصالات وإنترنت','قرطاسية','أخرى',old?.category].filter(Boolean))];
+ const categories=[...new Set(['إيجار','كهرباء وماء','بلدية','نقل','رواتب','صيانة','وقود','اتصالات وإنترنت','قرطاسية','إعلانات','تنظيف','ضيافة','رسوم وعمولات','أخرى',old?.category].filter(Boolean))];
  const accountId=old?.expenseId||oldEntry?.lines?.find(line=>dsNumber(line.debit)>0)?.accountId||accounts.find(a=>a.code==='6104')?.id||accounts[0].id;
  const options=(list,selected)=>list.map(a=>`<option value="${esc(a.id)}" ${a.id===selected?'selected':''}>${esc(a.name)}</option>`).join('');
  openModal(old?'تعديل مصروف المعالجات':'إضافة مصروف للمعالجات',`<form id="processorExpenseForm" class="processor-mobile-form"><div class="form-grid">
@@ -2880,7 +2910,7 @@ function processorExpensesPage(){
  const records=[...processorExpenseRecords(),...freight];
  const query=String(search||'').trim().toLowerCase();
  const categories=[...new Set([...records,...balances].map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
- const accounts=new Map(state.entries.filter(e=>e.source==='simple-expense').map(e=>[e.id,e]));
+ const accounts=new Map(state.entries.filter(e=>e.source==='simple-expense'||e.processorVoucher).map(e=>[e.id,e]));
  const group=new Map(),cash=new Map();
  const expenses=records.filter(x=>(!from||x.date>=from)&&(!to||x.date<=to)&&(!category||x.category===category)&&(!query||[x.number,x.description,x.payee,x.reference,x.notes].join(' ').toLowerCase().includes(query)))
   .sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number)));
@@ -2892,10 +2922,12 @@ function processorExpensesPage(){
   return `<tr><td>${esc(x.number)}</td><td>${fmtDate(x.date)}</td><td>${esc(x.category||'أخرى')}</td><td><b>${esc(x.description||'—')}</b>${x.notes?`<small class="cell-sub">${esc(x.notes)}</small>`:''}</td><td>${esc(x.payee||'—')}${x.reference?`<small class="cell-sub">مرجع ${esc(x.reference)}</small>`:''}</td><td>${esc(cashName)}<small class="cell-sub">${esc(x.accountName||'')}</small></td>
    <td class="num">${dsFormat(amount,'IQD')}</td><td class="processor-expense-row-actions"><button type="button" class="btn secondary small" data-view-processor-expense="${esc(x.id)}">التفاصيل</button> ${x.invoiceId?
    `<button type="button" class="btn secondary small" data-processor-view="${esc(x.invoiceId)}">عرض فاتورة الشراء</button>`:
+   x.voucherId?`<button type="button" class="btn secondary small" data-view-voucher="${esc(x.voucherId)}">فتح السند الأصلي</button>`:
    `<button type="button" class="btn secondary small" data-edit-processor-expense="${esc(x.id)}">تعديل</button> <button type="button" class="btn danger small" data-delete-simple-expense="${esc(x.id)}">حذف</button>`}</td></tr>`;
  }).join('');
  const summary=(title,map)=>`<div><h3>${title}</h3><dl>${[...map].sort((a,b)=>b[1]-a[1]).map(([label,amount])=>`<div><dt>${esc(label)}</dt><dd>${dsFormat(amount,'IQD')}</dd></div>`).join('')||'<div>ماكو مصروفات بالفترة.</div>'}</dl></div>`;
  return `<div class="engineering-page processor-expenses-page">${head('مصروفات المعالجات','',`<button class="btn" data-simple-expense-add>＋ إضافة مصروف</button><button class="btn secondary" data-save-current-pdf>حفظ PDF</button>`)}
+ <p class="hint">يعرض السجل المصروفات المضافة هنا، وسندات الصرف المرحلة على حساب مصروف، والنقل المسدّد المرتبط بالفواتير.</p>
  <form class="panel processor-expense-filter" id="processorExpenseFilter"><div class="form-grid"><label class="field">من تاريخ<input type="date" name="from" value="${esc(from)}"></label><label class="field">إلى تاريخ<input type="date" name="to" value="${esc(to)}"></label>
  <label class="field">نوع المصروف<select name="category"><option value="">كل الأنواع</option>${categories.map(x=>`<option ${x===category?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
  <label class="field">بحث<input name="search" value="${esc(search||'')}" placeholder="فاتورة، مستلم أو مرجع"></label>
@@ -3287,7 +3319,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=4-capital"></script>
-<script defer src="./ha-engineering-upgrade.js?v=13-freight-review"></script>
+<script defer src="./ha-engineering-upgrade.js?v=14-expenses"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=3-partners"></script>
 <script defer src="./ha-bottom-submenus.js?v=1"></script>
@@ -3303,7 +3335,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-staff.js?v=9-engineering"></script>
 <script defer src="./auth-client.js?v=98-staff-feedback"></script>
-<script defer src="./ha-app-update.js?v=94"></script>
+<script defer src="./ha-app-update.js?v=95"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');

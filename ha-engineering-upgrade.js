@@ -102,7 +102,8 @@ function expenseRegister(m){
  <td>${esc(t.reference||'—')}</td><td>${esc(t.memo||'—')}</td><td>${isPaid(t)?esc(channel(t)):'—'}</td>
  <td>${num(t.amount)} د.ع</td><td>${num(isPaid(t))} د.ع</td><td>${num(remaining(t))} د.ع</td>
  <td>${t.invoiceId?button('التفاصيل','expense-detail',t.id)+button('فتح فاتورة الشراء','view',t.invoiceId):`${button('التفاصيل','view',t.id)} ${button('تعديل','edit',t.id)} <button type="button" class="btn secondary small" data-ha-edit-header="engineering" data-ha-header-id="${esc(t.id)}">تعديل الترويسة</button> ${button('طباعة','print',t.id)} ${button('PDF','pdf',t.id)} ${button('كشف','ledger',t.payee||t.party||'')} ${(m.due[t.id]||0)>0?button('تسديد','settle',t.id):''} ${button('إرجاع','return',t.id)} ${button('حذف','delete',t.id)}`}</td></tr>`).join('');
- return `<form data-eng-expense-filter class="processor-expense-filter"><div class="form-grid">
+ return `<p class="hint">السجل يعرض جميع أنواع المصروفات المسجلة بسندات الدفع، وأجور النقل المسددة المرتبطة بفواتير الشراء.</p>
+ <form data-eng-expense-filter class="processor-expense-filter"><div class="form-grid">
  ${field('من تاريخ',input('from','date'))}${field('إلى تاريخ',input('to','date'))}
  ${field('النوع',`<select name="category"><option value="">كل الأنواع</option>${categories.map(c=>`<option>${esc(c)}</option>`).join('')}</select>`)}
  ${field('المشروع',`<select name="projectId"><option value="">كل المشاريع</option>${options(m.projects,'',false)}</select>`)}
