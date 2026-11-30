@@ -84,11 +84,13 @@ function table(headers,rows){return'<div class="table-wrap"><table><thead><tr>'+
 function txRows(list,m){return list.map(t=>`<tr><td>${esc(B().date(t.date))}</td><td>${esc(t.number)}</td><td>${esc(m.projects.find(p=>p.id===t.projectId)?.name||'بدون مشروع')}</td><td>${esc(t.party||t.payee)}</td><td>${num(t.amount)} د.ع${t.currency==='USD'?'<small class="hint">'+num(t.foreignAmount)+' $ · صرف '+num(t.exchangeRate)+'</small>':''}</td><td>${num(t.paidAmount)}</td><td>${num(m.due[t.id]||0)}</td><td><div class="egx-actions">${button('التفاصيل','view',t.id)}${button('تعديل','edit',t.id)}${['material_sale','material_purchase','receipt','expense'].includes(t.type)?`<button type="button" class="btn secondary small" data-ha-edit-header="engineering" data-ha-header-id="${esc(t.id)}">تعديل الترويسة</button>`:''}${button('حذف','delete',t.id)}${button('طباعة','print',t.id)}${button('PDF','pdf',t.id)}${button('كشف','ledger',t.party||t.payee||'')}${button('إرجاع','return',t.id)}${(m.due[t.id]||0)>0?button('تسديد','settle',t.id):''}</div></td></tr>`).join('');}
 function expenseRegister(m){
  const manual=m.transactions.filter(t=>!t.sharedReturnId&&t.type==='expense');
- const freight=(B().paidFreight?.(m.transactions)||[]).map(t=>({...t,paidAmount:t.amount,paymentChannel:t.channel,memo:t.description}));
+ const {paidRows,balances}=B().freightStatus(m.transactions);
+ const freight=paidRows.map(t=>({...t,paidAmount:t.amount,paymentChannel:t.channel,memo:t.description}));
  const list=[...manual,...freight].sort((a,b)=>b.date.localeCompare(a.date));
  const remaining=t=>Math.max(0,+m.due[t.id]||0);
  const isPaid=t=>Math.max(0,+t.paidAmount||0);
  const channel=t=>{
+  if(t.invoiceId&&!t.channel)return 'غير موثقة';
   const channels=new Set((t.payments||[]).filter(p=>+p.amount>0).map(p=>p.paymentChannel||'cash'));
   if(channels.size>1||t.paymentChannel==='mixed')return 'الصندوق والمصرف';
   return (channels.values().next().value||t.paymentChannel||t.paymentMode)==='bank'?'المصرف':'الصندوق';
@@ -108,7 +110,8 @@ function expenseRegister(m){
  </div><div class="form-actions"><button class="btn" type="submit">عرض</button><button class="btn secondary" type="reset">مسح الفلاتر</button></div></form>
  <p class="notice" data-eng-expense-total aria-live="polite">${expenseTotals(list.length,list.reduce((n,t)=>n+(+t.amount||0),0),list.reduce((n,t)=>n+isPaid(t),0),list.reduce((n,t)=>n+remaining(t),0),freight.reduce((n,t)=>n+t.amount,0))}</p>
  <p class="hint" data-eng-expense-empty hidden>ماكو مصروفات تطابق الفلاتر.</p>
- ${table(['التاريخ','السند / الفاتورة','المشروع','المستلم','النوع','المرجع','الملاحظات','الدفع من','المبلغ','المدفوع','المتبقي','الإجراءات'],rows)}`;
+  ${table(['التاريخ','السند / الفاتورة','المشروع','المستلم','النوع','المرجع','الملاحظات','الدفع من','المبلغ','المدفوع','المتبقي','الإجراءات'],rows)}
+ ${B().freightReview(balances)}`;
 }
 function expenseTotals(count,sum,paid,due,freight){
  return count+' حركة · الإجمالي '+num(sum)+' د.ع · المدفوع '+num(paid)+' د.ع · المتبقي '+num(due)+' د.ع · منها نقل مدفوع '+num(freight)+' د.ع';
