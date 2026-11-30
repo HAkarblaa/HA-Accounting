@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261201-a4-print-v98">
+<meta name="ha-app-build" content="20261201-finance-dashboard-v99">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102a43"><meta name="description" content="نظام محاسبي مستقل لإدارة المبيعات والمشتريات والمخزون والقيود والتقارير."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HA محاسبة"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png"><title>HA محاسبة | نظام محاسبي</title>
 <style>
@@ -795,6 +795,20 @@ body{background:linear-gradient(145deg,#f6f9ff 0%,#edf7ff 55%,#f2fffb 100%);colo
 .ha-report-card strong{color:var(--report-tone);font-size:clamp(15px,2vw,21px);overflow-wrap:anywhere}
 .ha-report-card small{color:#425870;white-space:normal}
 @media(max-width:850px){.ha-report-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.ha-report-card{min-height:100px;padding:8px}.ha-report-card-head{font-size:12px}}
+</style>
+<style id="ha-finance-overview-style">
+#view .processor-dashboard-page .processor-finance-overview{margin-bottom:15px}
+#view .processor-finance-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0}
+#view .processor-finance-cards>button,#view .processor-finance-cards .stat{min-width:0;max-width:100%;width:100%;text-align:start}
+#view .processor-finance-cards .stat{display:flex;flex-direction:column;align-items:stretch;gap:4px;height:100%;min-height:92px;padding:10px;white-space:normal}
+#view .processor-finance-cards .label,#view .processor-finance-cards .value,#view .processor-finance-cards .change{display:block;max-width:100%;margin:0;overflow-wrap:anywhere;white-space:normal;line-height:1.35}
+#view .processor-finance-cards .value{font-size:clamp(15px,1.8vw,21px)}
+#view .processor-finance-cards .change{font-size:10px}
+@media(max-width:820px){
+ #view .processor-finance-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #view .processor-finance-cards .stat{padding:7px;min-height:95px}
+ #view .processor-finance-cards .label,#view .processor-finance-cards .change{font-size:10px}
+}
 </style>
 </head>
 <body>
@@ -1888,7 +1902,7 @@ function processorNav(){const routes=[['processor-expenses','المصروفات'
 function processorClickableStat(label,value,change,tint,page,reportType=''){const action=reportType?`data-processor-stat-report="${esc(reportType)}"`:`data-processor-stat-go="${esc(page)}"`;return `<button type="button" class="stat processor-stat-button" style="--tint:${tint||'#e1f5f1'}" ${action} aria-label="عرض تفاصيل ${esc(label)}"><span class="label">${label}</span><span class="value">${value}</span><span class="change">${change||''}</span></button>`}
 function processorScheduleDailyRefresh(){clearTimeout(window.__haProcessorDailyRefresh);const now=new Date(),next=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,2);window.__haProcessorDailyRefresh=setTimeout(()=>{if(page==='processor-dashboard')render()},Math.max(1000,next.getTime()-now.getTime()));}
 function processorDashboardLayoutModel(root,value){
- const groups=[['sections','الأقسام والاختصارات','.processor-module-grid'],['stats','الأرقام والإحصائيات','.processor-stat-cards']];
+ const groups=[['sections','الأقسام والاختصارات','.processor-module-grid'],['stats','مربعات الملخص المالي','.processor-finance-cards']];
  return groups.map(([id,title,selector])=>{
   const host=root.querySelector(selector),items=Array.from(host?.children||[]).map((node,index)=>{
    const label=node.querySelector('strong,.label')?.textContent.trim()||'مربع';
@@ -1897,8 +1911,15 @@ function processorDashboardLayoutModel(root,value){
    node.dataset.dashboardTile=key;
    return {key,label,node,index:+node.dataset.dashboardDefaultIndex};
   }).sort((a,b)=>a.index-b.index);
-  const known=new Set(items.map(item=>item.key)),pref=value?.[id],order=Array.isArray(pref?.order)?[...new Set(pref.order.filter(key=>known.has(key)))]:[];
-  const hidden=Array.isArray(pref?.hidden)?[...new Set(pref.hidden.filter(key=>known.has(key)))]:[];
+  const known=new Set(items.map(item=>item.key)),pref=value?.[id];
+  const aliases=id==='stats'?new Map([['stat:إجمالي المشتريات','stat:المشتريات']]):new Map();
+  const keys=list=>Array.isArray(list)?[...new Set(list.map(key=>aliases.get(key)||key).filter(key=>known.has(key)))]:[];
+  const order=keys(pref?.order);
+  if(id==='stats'&&!pref?.financeUnified){
+   const first=items.slice(0,4).map(item=>item.key);
+   order.splice(0,order.length,...first,...order.filter(key=>!first.includes(key)));
+  }
+  const hidden=keys(pref?.hidden);
   for(const item of items)if(!order.includes(item.key))order.push(item.key);
   return {id,title,host,items,order,hidden};
  });
@@ -1909,12 +1930,16 @@ function processorDashboardApplyLayout(root){
  for(const group of groups)for(const key of group.order){const item=group.items.find(item=>item.key===key);item.node.hidden=group.hidden.includes(key);group.host.appendChild(item.node);}
  const control=root.querySelector('[data-processor-customize-dashboard]');
  control?.addEventListener('click',()=>processorDashboardCustomize(root));
+ const stats=groups.find(group=>group.id==='stats');
+ const financesEmpty=root.querySelector('[data-processor-finance-empty]');
+ if(financesEmpty)financesEmpty.hidden=stats.order.length!==stats.hidden.length;
  const empty=root.querySelector('[data-processor-layout-empty]');
  if(empty)empty.hidden=!groups.every(group=>group.order.length===group.hidden.length);
 }
 function processorDashboardCustomize(root){
  const groups=processorDashboardLayoutModel(root,state.processorDashboardLayout);
  const draft=Object.fromEntries(groups.map(group=>[group.id,{order:[...group.order],hidden:[...group.hidden]}]));
+ if(draft.stats)draft.stats.financeUnified=true;
  openModal('تخصيص مربعات لوحة المعالجات',`<div id="processorDashboardCustomizer"><p class="notice">اختَر المربعات الظاهرة ورتّبها بالسحب أو بأزرار تقديم وتأخير. الترتيب يبدأ من اليمين على الحاسبة، ومن الأعلى على الموبايل. إخفاء المربع لا يحذف بياناته ولا يغيّر صلاحيات الوصول.</p><div data-dashboard-editor></div><p data-dashboard-layout-status role="status"></p><div class="processor-layout-footer"><button type="button" class="btn" data-layout-save>حفظ التخصيص</button><button type="button" class="btn secondary" data-layout-defaults>الترتيب الافتراضي وإظهار الكل</button><button type="button" class="btn secondary" data-layout-cancel>إلغاء</button></div></div>`);
  const editor=document.getElementById('processorDashboardCustomizer'),list=editor.querySelector('[data-dashboard-editor]');let dragging=null;
  function draw(){
@@ -1925,7 +1950,7 @@ function processorDashboardCustomize(root){
  editor.addEventListener('click',event=>{
   const button=event.target.closest('button');if(!button)return;
   if(button.hasAttribute('data-layout-cancel')){document.getElementById('modal').close();return;}
-  if(button.hasAttribute('data-layout-defaults')){for(const group of groups)draft[group.id]={order:group.items.map(item=>item.key),hidden:[]};draw();return;}
+  if(button.hasAttribute('data-layout-defaults')){for(const group of groups)draft[group.id]={order:group.items.map(item=>item.key),hidden:[],...(group.id==='stats'?{financeUnified:true}:{})};draw();return;}
   if(button.hasAttribute('data-layout-save')){
    const previous=state.processorDashboardLayout;state.processorDashboardLayout=structuredClone(draft);
    try{save();}catch(error){if(previous===undefined)delete state.processorDashboardLayout;else state.processorDashboardLayout=previous;editor.querySelector('[data-dashboard-layout-status]').textContent='تعذر حفظ التخصيص. حاول مجدداً.';return;}
@@ -1940,6 +1965,40 @@ function processorDashboardCustomize(root){
  draw();
 }
 
+function processorPartnerFinanceCards(today){
+ const api=window.HAProcessorPartners;
+ const book=api?.book(processorData.partnership);
+ const transactions=(book?.transactions||[]).filter(row=>row.date<=today);
+ const total=kind=>transactions.filter(row=>row.kind===kind).reduce((sum,row)=>sum+dsNumber(row.cents),0)/100;
+ const balances=(book?.partners||[]).reduce((sum,partner)=>{
+  const current=api.balance(book,partner.id,today);
+  sum.capital+=current.capital;
+  sum.profit+=current.profit;
+  return sum;
+ },{capital:0,profit:0});
+ const allocated=(book?.distributions||[]).filter(row=>row.to<=today).reduce((sum,row)=>sum+dsNumber(row.cents),0)/100;
+ return [
+  ['مساهمات الشركاء',total('contribution'),'إجمالي رأس المال المساهم به'],
+  ['رأس مال الشركاء المتبقي',balances.capital/100,'الرصيد بعد السحوبات والخسائر المعتمدة'],
+  ['سحوبات رأس المال',total('capital'),'حركات سحب الشركاء المسجلة'],
+  ['صافي نتائج الشركاء المعتمدة',allocated,'توزيعات الربح والخسارة'],
+  ['أرباح الشركاء المستحقة',balances.profit/100,'المعتمدة غير المصروفة'],
+  ['أرباح الشركاء المصروفة',total('profit'),'الدفعات المسجلة للشركاء']
+ ].map(([label,value,description])=>processorClickableStat(label,engineeringMoney(value),description,'#f3e9ff','processor-partners')).join('');
+}
+function processorFinancialExtraCards(today,expenses){
+ const paidFreight=purchaseFreightStatus(processorData.docs||[],'processor').paidRows.filter(row=>row.date<=today).reduce((sum,row)=>sum+dsNumber(row.amount),0);
+ const recorded=expenses.filter(row=>row.date<=today).reduce((sum,row)=>sum+dsNumber(row.amount),0);
+ const returns=(processorData.returns||[]).filter(row=>row.date<=today);
+ const returned=kind=>returns.filter(row=>row.kind===kind).reduce((sum,row)=>sum+dsNumber(row.amount),0);
+ return [
+  processorClickableStat('إجمالي المصروفات',engineeringMoney(recorded+paidFreight),'حسب سجل المصروفات لغاية اليوم','#ffe9e7','processor-expenses'),
+  processorClickableStat('النقل المسدّد',engineeringMoney(paidFreight),'ضمن سجل المصروفات','#fff1d8','processor-expenses'),
+  processorClickableStat('مرتجعات المبيعات',engineeringMoney(returned('sale_return')),'إجمالي المرتجعات المسجلة','#ffe9e7','processor-returns'),
+  processorClickableStat('مرتجعات المشتريات',engineeringMoney(returned('purchase_return')),'إجمالي المرتجعات المسجلة','#ffe9e7','processor-returns')
+ ].join('');
+}
+
 function processorDashboard(){
  processorEnsure();processorScheduleDailyRefresh();
  const today=iso(),sales=processorData.docs.map(processorNetDoc).filter(d=>d.kind==='sale'),directSales=sales.filter(d=>d.directSale),directSalesTotal=directSales.reduce((n,d)=>n+(+d.amount||0),0),purchases=processorData.docs.map(processorNetDoc).filter(d=>d.kind==='purchase'),externalRows=processorData.externalIncome,externalTotal=externalRows.reduce((n,x)=>n+(+x.amount||0),0),deliveryRows=processorDeliveryRows(),deliveryIncome=deliveryRows.filter(x=>x.kind==='income').reduce((n,x)=>n+x.amount,0),deliveryExpense=deliveryRows.filter(x=>x.kind==='expense').reduce((n,x)=>n+x.amount,0),expenses=processorExpenseRecords(),revenue=sales.reduce((n,d)=>n+processorGoodsAmount(d),0)+deliveryIncome+externalTotal,purchaseTotal=purchases.reduce((n,d)=>n+(+d.amount||0),0),expenseTotal=expenses.reduce((n,d)=>n+(+d.amount||0),0)+deliveryExpense+processorWriteoffLoss(),grossProfit=sales.reduce((n,d)=>n+(d.items||[]).reduce((v,i)=>v+(+i.qty||0)*((+i.price||0)-(+i.cost||0)),0),0),finalProfit=grossProfit+deliveryIncome+externalTotal-expenseTotal,todaySalesProfit=-processorData.returns.filter(r=>r.kind==='sale_return'&&r.date===today).reduce((n,r)=>n+r.items.reduce((v,i)=>v+i.qty*(i.price-i.cost),0),0)+processorData.docs.filter(d=>d.kind==='sale').filter(d=>String(d.date||'')===today).reduce((n,d)=>n+(d.items||[]).reduce((v,i)=>v+(+i.qty||0)*((+i.price||0)-(+i.cost||0)),0),0),todayExpenses=expenses.filter(e=>String(e.date||'')===today).reduce((n,e)=>n+(+e.amount||0),0)+deliveryRows.filter(x=>x.kind==='expense'&&x.date===today).reduce((n,x)=>n+x.amount,0),todayProfit=-processorWriteoffLoss(today,today)+todaySalesProfit+deliveryRows.filter(x=>x.kind==='income'&&x.date===today).reduce((n,x)=>n+x.amount,0)+externalRows.filter(x=>x.date===today).reduce((n,x)=>n+(+x.amount||0),0)-todayExpenses,stock=processorData.products.reduce((n,p)=>n+processorProductStockValue(p),0),representativeRows=processorRepresentativeStats(),representativeProfit=representativeRows.reduce((n,r)=>n+r.profit,0),representativeCards=representativeRows.map(r=>`<button type="button" class="stat processor-stat-button" style="--tint:#f3e9ff" data-processor-rep-ledger="${esc(r.name)}"><span class="label">ربح ${esc(r.name)}</span><span class="value">${engineeringMoney(r.profit)}</span><span class="change">${r.count} فاتورة بيع · مبيعات ${engineeringMoney(r.sales)}</span></button>`).join('');
@@ -1950,6 +2009,17 @@ function processorDashboard(){
  const latest=(kind)=>processorData.docs.map(processorNetDoc).filter(d=>d.kind===kind).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0)).slice(0,5).map(d=>`<article class="processor-recent-invoice"><div class="processor-recent-invoice-main"><b>${esc(d.number||'—')}</b><small>${fmtDate(d.date)} · ${esc(d.party||'بدون تحديد')}</small></div><div class="processor-recent-invoice-total"><b>${processorInvoiceFormat(d,d.amount)}</b><small>المدفوع ${processorInvoiceFormat(d,d.paid)}</small></div><button type="button" class="btn secondary small" data-processor-print="${esc(d.id)}">طباعة</button></article>`).join('');
  const invoicePanel=(kind,title,items)=>`<section class="processor-invoice-list-panel"><div class="panel-head"><h3>${title}</h3><button class="btn secondary small" data-go="processor-${kind==='sale'?'sales':'purchases'}">عرض الكل</button></div><div class="processor-recent-invoices">${items||`<div class="processor-invoice-empty">لا توجد فواتير ${kind==='sale'?'مبيعات':'مشتريات'} مسجلة.</div>`}</div></section>`;
  return `<div class="engineering-page processor-dashboard-page">${head('لوحة المعالجات','المبيعات والمشتريات وحركة المخزون','<button type="button" class="btn secondary" data-processor-customize-dashboard>⚙ تخصيص المربعات</button>')}<p class="notice" data-processor-layout-empty hidden>كل المربعات مخفية حالياً. استخدم تخصيص المربعات لإرجاعها.</p>
+ <section class="panel processor-finance-overview">
+ <div class="panel-head"><div><h2>الملخص المالي</h2><span>أرصدة وحركات المعالجات لغاية ${fmtDate(today)}</span></div></div>
+ <p class="hint" data-processor-finance-empty hidden>المربعات المالية مخفية. تگدر ترجعها من «تخصيص المربعات».</p>
+ <div class="cards processor-finance-cards">
+ ${processorClickableStat('المبيعات',engineeringMoney(sales.reduce((sum,doc)=>sum+dsNumber(doc.amount),0)),`${sales.length} فاتورة بيع · بعد المرتجعات`,'#e1f5f1','processor-sales')}
+ ${processorClickableStat('المشتريات',engineeringMoney(purchaseTotal),`${purchases.length} فاتورة شراء · بعد المرتجعات`,'#fff1d8','processor-purchases')}
+ ${processorFundsCards(today)}
+ <button type="button" class="stat processor-stat-button" style="--tint:#e1f5f1" data-external-income-ledger="processor"><span class="label">الإيرادات الخارجية</span><span class="value">${engineeringMoney(externalTotal)}</span><span class="change">${externalRows.length} تسجيل · افتح الكشف</span></button>${processorClickableStat('أرباح المندوبين',engineeringMoney(representativeProfit),'إجمالي أرباح المندوبين','#f3e9ff','processor-representatives')}${representativeCards}${processorClickableStat('إجمالي الإيرادات',engineeringMoney(revenue),`${sales.length} فاتورة · تشمل التوصيل والإيراد الخارجي`,'#e1f5f1','processor-reports','all')}${processorClickableStat('أرباح اليوم',engineeringMoney(todayProfit),`${fmtDate(today)} · بعد مصروفات اليوم`,'#dff4ef','processor-reports')}${processorClickableStat('الربح النهائي',engineeringMoney(finalProfit),'ربح المواد المباعة بعد المصروفات المسجلة','#f3e9ff','processor-reports','all')}${processorClickableStat('المستحقات المجدولة',engineeringMoney(processorDueItems().reduce((n,x)=>n+(x.doc?.kind==='purchase'?-x.amount:x.amount),0)),'أقساط وآجال غير مسددة','#fff1d8','processor-dues')}${processorClickableStat('المبلغ الكلي بالمخزن',engineeringMoney(stock),`${processorData.products.length} صنف · بالكلفة المتبقية`,'#e1f5f1','processor-inventory')}${processorClickableStat('إيرادات البيع المباشر',engineeringMoney(directSalesTotal),`${directSales.length} فاتورة · دون سحب مخزون`,'#dff4ef','processor-sales')}${processorClickableStat('عدد الفواتير',String(sales.length+purchases.length),`${sales.length} بيع · ${purchases.length} شراء`,'#e6edfb','processor-reports','all')}
+ ${processorFinancialExtraCards(today,expenses)}
+ ${processorPartnerFinanceCards(today)}
+ </div></section>
  <div class="processor-module-grid dashboard-tiles" aria-label="الأقسام الرئيسية للمعالجات">
 <button type="button" class="processor-module-card" style="--card-color:#4778ee" data-go="processor-sales"><span class="module-ico dashboard-tile-icon">🧾</span><strong>فواتير المبيعات</strong><small>إضافة ومتابعة البيع</small></button>
 <button type="button" class="processor-module-card" style="--card-color:#f09b3e" data-go="processor-purchases"><span class="module-ico dashboard-tile-icon">🛒</span><strong>فواتير المشتريات</strong><small>إضافة ومتابعة الشراء</small></button>
@@ -1972,11 +2042,11 @@ function processorDashboard(){
 <button type="button" class="processor-module-card" style="--card-color:#c95a5a" data-quick="payment"><span class="module-ico dashboard-tile-icon">－</span><strong>سند دفع</strong><small>تسجيل مبلغ مدفوع</small></button>
 <button type="button" class="processor-module-card" style="--card-color:#159a8c" data-external-income="processor"><span class="module-ico dashboard-tile-icon">＋</span><strong>إيراد خارجي</strong><small>تسجيل إيراد خارج الفواتير</small></button>
  ${processorReturnDashboardCards()}</div>
- ${processorFundsPanel(today)}
+
  <section class="panel processor-finance-chart"><div class="panel-head"><div><h2>الإيرادات والمصروفات</h2><span>مقارنة شهرية لآخر ١٢ شهراً</span></div><button class="btn secondary small" data-go="processor-reports">التقرير المالي</button></div>
  <div class="processor-chart-totals"><div><small>إجمالي الإيرادات والمبيعات</small><b>${engineeringMoney(revenue)}</b></div><div><small>إجمالي المصروفات المسجلة</small><b>${engineeringMoney(expenseTotal)}</b></div></div>
  <div class="processor-chart-layout"><section class="processor-chart-card"><div class="processor-chart-card-head"><b>مقارنة شهرية بالأعمدة</b><small>آخر ١٢ شهراً</small></div><div class="processor-chart-legend"><span><i class="revenue"></i> الإيرادات</span><span><i class="expense"></i> المصروفات</span></div><div class="processor-chart-scroll"><div class="processor-chart-grid" role="img" aria-label="مخطط أعمدة يقارن الإيرادات والمصروفات شهرياً لآخر 12 شهراً">${chartBars}</div></div></section><section class="processor-chart-card processor-pie-card"><div class="processor-chart-card-head"><b>توزيع الإيرادات والمصروفات</b><small>حسب الإجمالي</small></div><div class="processor-pie" role="img" aria-label="الإيرادات ${revenueShare} بالمئة والمصروفات ${expenseShare} بالمئة" style="background:${pieStyle}"><div class="processor-pie-center"><b>${pieTotal?`${revenueShare}%`:'—'}</b><small>إيرادات</small></div></div><div class="processor-pie-legend"><div><span><i class="revenue"></i> الإيرادات</span><b>${engineeringMoney(revenue)}</b><small>${revenueShare}%</small></div><div><span><i class="expense"></i> المصروفات</span><b>${engineeringMoney(expenseTotal)}</b><small>${expenseShare}%</small></div></div></section></div></section>
- <div class="cards processor-stat-cards"><button type="button" class="stat processor-stat-button" style="--tint:#e1f5f1" data-external-income-ledger="processor"><span class="label">الإيرادات الخارجية</span><span class="value">${engineeringMoney(externalTotal)}</span><span class="change">${externalRows.length} تسجيل · افتح الكشف</span></button>${processorClickableStat('أرباح المندوبين',engineeringMoney(representativeProfit),'إجمالي أرباح المندوبين','#f3e9ff','processor-representatives')}${representativeCards}${processorClickableStat('إجمالي الإيرادات',engineeringMoney(revenue),`${sales.length} فاتورة · تشمل التوصيل والإيراد الخارجي`,'#e1f5f1','processor-reports','all')}${processorClickableStat('إجمالي المشتريات',engineeringMoney(purchaseTotal),`${purchases.length} فاتورة`,'#fff1d8','processor-purchases')}${processorClickableStat('أرباح اليوم',engineeringMoney(todayProfit),`${fmtDate(today)} · بعد مصروفات اليوم`,'#dff4ef','processor-reports')}${processorClickableStat('الربح النهائي',engineeringMoney(finalProfit),'ربح المواد المباعة بعد المصروفات المسجلة','#f3e9ff','processor-reports','all')}${processorClickableStat('المستحقات المجدولة',engineeringMoney(processorDueItems().reduce((n,x)=>n+(x.doc?.kind==='purchase'?-x.amount:x.amount),0)),'أقساط وآجال غير مسددة','#fff1d8','processor-dues')}${processorClickableStat('المبلغ الكلي بالمخزن',engineeringMoney(stock),`${processorData.products.length} صنف · بالكلفة المتبقية`,'#e1f5f1','processor-inventory')}${processorClickableStat('إيرادات البيع المباشر',engineeringMoney(directSalesTotal),`${directSales.length} فاتورة · دون سحب مخزون`,'#dff4ef','processor-sales')}${processorClickableStat('عدد الفواتير',String(sales.length+purchases.length),`${sales.length} بيع · ${purchases.length} شراء`,'#e6edfb','processor-reports','all')}</div>
+
  <section class="panel"><div class="panel-head"><div><h2>الفواتير الأخيرة</h2><span>المبيعات والمشتريات مفصولة حتى تكون أوضح</span></div></div><div class="processor-invoice-lists">${invoicePanel('sale','فواتير المبيعات',latest('sale'))}${invoicePanel('purchase','فواتير المشتريات',latest('purchase'))}</div></section></div>`;
 }
 function processorProductLots(id){processorEnsure();const p=processorData.products.find(x=>String(x.id)===String(id));if(!p)return;const sourceLabel=l=>l.source==='purchase'?'فاتورة شراء':l.source==='opening'?'الرصيد السابق':l.source==='shortage'?'بيع فوق الرصيد':'تسوية مخزون',rows=p.lots.slice().sort((a,b)=>processorLotSort(b,a)).map(l=>`<tr><td>${esc(sourceLabel(l))}</td><td>${esc(l.number||'—')}</td><td>${l.date==='0000-01-01'?'قبل تفعيل الدفعات':fmtDate(l.date)}</td><td class="num">${+l.qtyReceived||0}</td><td class="num ${(+l.remainingQty||0)<0?'stock-low':''}">${+l.remainingQty||0}</td><td class="num">${engineeringMoney(l.unitCost)}</td></tr>`).join('');openModal(`دفعات شراء: ${esc(p.name)}`,`<div class="processor-lots-summary"><div><small>إجمالي الرصيد</small><b>${+p.qty||0} ${esc(p.unit||'قطعة')}</b></div><div><small>الكلفة المتوسطة للرصيد</small><b>${engineeringMoney(p.cost)}</b></div><div><small>سعر البيع الموحد</small><b>${engineeringMoney(p.price)}</b></div></div><section class="panel processor-grid-list"><h3>الدفعات حسب الأقدم والأحدث</h3>${table(['المصدر','رقم الحركة','التاريخ','الكمية الأصلية','المتبقي','كلفة الوحدة'],rows,'لا توجد دفعات مسجلة.')}</section><p class="hint">البيع يستهلك أقدم دفعة متوفرة أولاً. كلفة كل دفعة تبقى محفوظة حتى بعد إضافة شراء جديد بسعر مختلف.</p><div class="form-actions"><button type="button" class="btn secondary" id="closeLotsModal">إغلاق</button></div>`);document.getElementById('closeLotsModal').onclick=()=>document.getElementById('modal').close();}
@@ -2093,7 +2163,7 @@ function processorFundsParties(kind,today){
  return [...groups.values()].map(row=>({...row,balance:dsRound(row.invoiceBalance+row.vouchers.reduce((sum,e)=>sum+e.balanceChange,0))}))
   .filter(row=>row.balance||row.docs.length||row.vouchers.length).sort((a,b)=>b.balance-a.balance||a.name.localeCompare(b.name,'ar'));
 }
-function processorFundsPanel(today){
+function processorFundsCards(today){
  const cashCards=['cash','bank'].map(channel=>{
   const bank=channel==='bank', totals=dsModelTotals(dsProcessorCashModel(channel,false),'2000-01-01',today);
   return dsProcessorCashStat(channel,bank?'الموجود بالمصرف':'الموجود بالصندوق',totals.closing,
@@ -2104,7 +2174,7 @@ function processorFundsPanel(today){
   return clickStat(kind==='sale'?'بذمّة الزبائن':'مستحق للمجهزين',dsFormat(total,'IQD'),
    debts.length+' جهة برصيد مستحق',kind==='sale'?'#f3e9ff':'#ffe9e7','data-processor-funds-debt="'+kind+'"');
  }).join('');
- return `<section class="panel processor-funds"><div class="panel-head"><div><h2>الأموال والأرصدة</h2><span>حركة الصندوق والمصرف وأرصدة الجهات حتى ${fmtDate(today)}</span></div></div><div class="cards">${cashCards}${debtCards}</div></section>`;
+ return cashCards+debtCards;
 }
 function processorFundsDebt(kind){
  const customer=kind==='sale',title=customer?'المبالغ بذمّة الزبائن':'المبالغ المستحقة للمجهزين';
@@ -3391,7 +3461,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-staff.js?v=9-engineering"></script>
 <script defer src="./auth-client.js?v=98-staff-feedback"></script>
-<script defer src="./ha-app-update.js?v=98"></script>
+<script defer src="./ha-app-update.js?v=99"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
