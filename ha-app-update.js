@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261130-expense-register-v95';
+  const build = '20261201-report-cards-v96';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
