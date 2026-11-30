@@ -311,6 +311,21 @@ ${companyHeaderCSS}
 .invoice-header-branded .ha-invoice-company img {width:84px;height:62px}
 .invoice-header-branded .ha-invoice-company-name {font-size:20px}
 .invoice-header-branded .invoice-heading {text-align:right}
+/* A4 remains legible on printers that omit backgrounds or print in grayscale. */
+body[data-ha-paper="A4"] .invoice-shell{padding-inline:4mm;color:#111}
+body[data-ha-paper="A4"] .invoice-header-branded .invoice-heading h2{color:#111}
+body[data-ha-paper="A4"] .invoice-lines th{
+ color:#111!important;background:#fff!important;font-size:12px;font-weight:700
+}
+body[data-ha-paper="A4"] .invoice-lines td{color:#111;font-size:12px}
+body[data-ha-paper="A4"] .invoice-lines .item-description{font-weight:700}
+body[data-ha-paper="A4"] .invoice-lines th,
+body[data-ha-paper="A4"] .invoice-lines td,
+body[data-ha-paper="A4"] .invoice-summary th,
+body[data-ha-paper="A4"] .invoice-summary td{border-color:#333}
+body[data-ha-paper="A4"] .invoice-meta th{color:#111;font-size:12px}
+body[data-ha-paper="A4"] .invoice-lines thead{display:table-header-group}
+
 :is(body[data-ha-paper="58"],body[data-ha-paper="80"]) .invoice-header-branded .ha-invoice-company {
   padding:5px;gap:6px;color:#000;border-color:#000
 }

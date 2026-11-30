@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261201-iqd-payments-v97';
+  const build = '20261201-a4-print-v98';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
