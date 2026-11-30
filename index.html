@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261201-finance-dashboard-v99">
+<meta name="ha-app-build" content="20261201-dashboard-order-v100">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102a43"><meta name="description" content="نظام محاسبي مستقل لإدارة المبيعات والمشتريات والمخزون والقيود والتقارير."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HA محاسبة"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png"><title>HA محاسبة | نظام محاسبي</title>
 <style>
@@ -798,6 +798,9 @@ body{background:linear-gradient(145deg,#f6f9ff 0%,#edf7ff 55%,#f2fffb 100%);colo
 </style>
 <style id="ha-finance-overview-style">
 #view .processor-dashboard-page .processor-finance-overview{margin-bottom:15px}
+.processor-shortcuts-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.processor-shortcuts-heading h2{margin:0;color:#173957;font-size:16px}
+[data-processor-sections-empty][hidden],[data-processor-finance-empty][hidden]{display:none!important}
 #view .processor-finance-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0}
 #view .processor-finance-cards>button,#view .processor-finance-cards .stat{min-width:0;max-width:100%;width:100%;text-align:start}
 #view .processor-finance-cards .stat{display:flex;flex-direction:column;align-items:stretch;gap:4px;height:100%;min-height:92px;padding:10px;white-space:normal}
@@ -1928,19 +1931,22 @@ function processorDashboardApplyLayout(root){
  if(page!=='processor-dashboard')return;
  const groups=processorDashboardLayoutModel(root,state.processorDashboardLayout);
  for(const group of groups)for(const key of group.order){const item=group.items.find(item=>item.key===key);item.node.hidden=group.hidden.includes(key);group.host.appendChild(item.node);}
- const control=root.querySelector('[data-processor-customize-dashboard]');
- control?.addEventListener('click',()=>processorDashboardCustomize(root));
+ for(const control of root.querySelectorAll('[data-processor-customize-dashboard]')){
+  control.addEventListener('click',()=>processorDashboardCustomize(root,control.dataset.processorCustomizeDashboard));
+ }
+ const sections=groups.find(group=>group.id==='sections');
+ const sectionsEmpty=root.querySelector('[data-processor-sections-empty]');
+ if(sectionsEmpty)sectionsEmpty.hidden=sections.order.length!==sections.hidden.length;
  const stats=groups.find(group=>group.id==='stats');
  const financesEmpty=root.querySelector('[data-processor-finance-empty]');
  if(financesEmpty)financesEmpty.hidden=stats.order.length!==stats.hidden.length;
- const empty=root.querySelector('[data-processor-layout-empty]');
- if(empty)empty.hidden=!groups.every(group=>group.order.length===group.hidden.length);
 }
-function processorDashboardCustomize(root){
- const groups=processorDashboardLayoutModel(root,state.processorDashboardLayout);
+function processorDashboardCustomize(root,section){
+ const groups=processorDashboardLayoutModel(root,state.processorDashboardLayout).filter(group=>!section||group.id===section);
+ if(!groups.length)return;
  const draft=Object.fromEntries(groups.map(group=>[group.id,{order:[...group.order],hidden:[...group.hidden]}]));
  if(draft.stats)draft.stats.financeUnified=true;
- openModal('تخصيص مربعات لوحة المعالجات',`<div id="processorDashboardCustomizer"><p class="notice">اختَر المربعات الظاهرة ورتّبها بالسحب أو بأزرار تقديم وتأخير. الترتيب يبدأ من اليمين على الحاسبة، ومن الأعلى على الموبايل. إخفاء المربع لا يحذف بياناته ولا يغيّر صلاحيات الوصول.</p><div data-dashboard-editor></div><p data-dashboard-layout-status role="status"></p><div class="processor-layout-footer"><button type="button" class="btn" data-layout-save>حفظ التخصيص</button><button type="button" class="btn secondary" data-layout-defaults>الترتيب الافتراضي وإظهار الكل</button><button type="button" class="btn secondary" data-layout-cancel>إلغاء</button></div></div>`);
+ openModal(section?'تخصيص '+groups[0].title:'تخصيص مربعات لوحة المعالجات',`<div id="processorDashboardCustomizer"><p class="notice">اختَر المربعات الظاهرة ورتّبها بالسحب أو بأزرار تقديم وتأخير. الترتيب يبدأ من اليمين على الحاسبة، ومن الأعلى على الموبايل. إخفاء المربع لا يحذف بياناته ولا يغيّر صلاحيات الوصول.</p><div data-dashboard-editor></div><p data-dashboard-layout-status role="status"></p><div class="processor-layout-footer"><button type="button" class="btn" data-layout-save>حفظ التخصيص</button><button type="button" class="btn secondary" data-layout-defaults>الترتيب الافتراضي وإظهار الكل</button><button type="button" class="btn secondary" data-layout-cancel>إلغاء</button></div></div>`);
  const editor=document.getElementById('processorDashboardCustomizer'),list=editor.querySelector('[data-dashboard-editor]');let dragging=null;
  function draw(){
   list.innerHTML=groups.map(group=>`<section class="processor-layout-group" data-layout-group="${group.id}"><h3>${group.title}</h3><ol>${draft[group.id].order.map((key,index)=>{const item=group.items.find(item=>item.key===key);return `<li class="processor-layout-row" draggable="true" data-layout-key="${esc(key)}"><span class="processor-layout-grip" aria-hidden="true">☰</span><label><input type="checkbox" data-layout-visible ${draft[group.id].hidden.includes(key)?'':'checked'}> <span>${esc(item.label)}</span></label><div><button type="button" class="btn secondary small" data-layout-move="-1" aria-label="تقديم ${esc(item.label)}" ${index===0?'disabled':''}>↑ تقديم</button><button type="button" class="btn secondary small" data-layout-move="1" aria-label="تأخير ${esc(item.label)}" ${index===draft[group.id].order.length-1?'disabled':''}>↓ تأخير</button></div></li>`;}).join('')}</ol></section>`).join('');
@@ -1952,7 +1958,7 @@ function processorDashboardCustomize(root){
   if(button.hasAttribute('data-layout-cancel')){document.getElementById('modal').close();return;}
   if(button.hasAttribute('data-layout-defaults')){for(const group of groups)draft[group.id]={order:group.items.map(item=>item.key),hidden:[],...(group.id==='stats'?{financeUnified:true}:{})};draw();return;}
   if(button.hasAttribute('data-layout-save')){
-   const previous=state.processorDashboardLayout;state.processorDashboardLayout=structuredClone(draft);
+   const previous=state.processorDashboardLayout;state.processorDashboardLayout={...previous,...structuredClone(draft)};
    try{save();}catch(error){if(previous===undefined)delete state.processorDashboardLayout;else state.processorDashboardLayout=previous;editor.querySelector('[data-dashboard-layout-status]').textContent='تعذر حفظ التخصيص. حاول مجدداً.';return;}
    document.getElementById('modal').close();render();return;
   }
@@ -2008,18 +2014,11 @@ function processorDashboard(){
  const chartMax=Math.max(1,...months.flatMap(m=>[m.revenue,m.expenses])),chartBars=months.map(m=>`<div class="processor-chart-month" aria-label="${esc(m.label)}"><div class="processor-chart-bars"><span class="processor-chart-bar revenue" style="height:${Math.max(m.revenue?3:0,Math.round(m.revenue/chartMax*100))}%" title="الإيرادات: ${esc(engineeringMoney(m.revenue))}"></span><span class="processor-chart-bar expense" style="height:${Math.max(m.expenses?3:0,Math.round(m.expenses/chartMax*100))}%" title="المصروفات: ${esc(engineeringMoney(m.expenses))}"></span></div><small>${esc(m.label)}</small></div>`).join('');const pieTotal=Math.max(0,revenue)+Math.max(0,expenseTotal),revenueShare=pieTotal?Math.round(Math.max(0,revenue)/pieTotal*100):0,expenseShare=pieTotal?100-revenueShare:0,pieStyle=pieTotal?`conic-gradient(#159a8c 0 ${revenueShare}%,#f09b3e ${revenueShare}% 100%)`:'conic-gradient(#e4ebf0 0 100%)';
  const latest=(kind)=>processorData.docs.map(processorNetDoc).filter(d=>d.kind===kind).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0)).slice(0,5).map(d=>`<article class="processor-recent-invoice"><div class="processor-recent-invoice-main"><b>${esc(d.number||'—')}</b><small>${fmtDate(d.date)} · ${esc(d.party||'بدون تحديد')}</small></div><div class="processor-recent-invoice-total"><b>${processorInvoiceFormat(d,d.amount)}</b><small>المدفوع ${processorInvoiceFormat(d,d.paid)}</small></div><button type="button" class="btn secondary small" data-processor-print="${esc(d.id)}">طباعة</button></article>`).join('');
  const invoicePanel=(kind,title,items)=>`<section class="processor-invoice-list-panel"><div class="panel-head"><h3>${title}</h3><button class="btn secondary small" data-go="processor-${kind==='sale'?'sales':'purchases'}">عرض الكل</button></div><div class="processor-recent-invoices">${items||`<div class="processor-invoice-empty">لا توجد فواتير ${kind==='sale'?'مبيعات':'مشتريات'} مسجلة.</div>`}</div></section>`;
- return `<div class="engineering-page processor-dashboard-page">${head('لوحة المعالجات','المبيعات والمشتريات وحركة المخزون','<button type="button" class="btn secondary" data-processor-customize-dashboard>⚙ تخصيص المربعات</button>')}<p class="notice" data-processor-layout-empty hidden>كل المربعات مخفية حالياً. استخدم تخصيص المربعات لإرجاعها.</p>
- <section class="panel processor-finance-overview">
- <div class="panel-head"><div><h2>الملخص المالي</h2><span>أرصدة وحركات المعالجات لغاية ${fmtDate(today)}</span></div></div>
- <p class="hint" data-processor-finance-empty hidden>المربعات المالية مخفية. تگدر ترجعها من «تخصيص المربعات».</p>
- <div class="cards processor-finance-cards">
- ${processorClickableStat('المبيعات',engineeringMoney(sales.reduce((sum,doc)=>sum+dsNumber(doc.amount),0)),`${sales.length} فاتورة بيع · بعد المرتجعات`,'#e1f5f1','processor-sales')}
- ${processorClickableStat('المشتريات',engineeringMoney(purchaseTotal),`${purchases.length} فاتورة شراء · بعد المرتجعات`,'#fff1d8','processor-purchases')}
- ${processorFundsCards(today)}
- <button type="button" class="stat processor-stat-button" style="--tint:#e1f5f1" data-external-income-ledger="processor"><span class="label">الإيرادات الخارجية</span><span class="value">${engineeringMoney(externalTotal)}</span><span class="change">${externalRows.length} تسجيل · افتح الكشف</span></button>${processorClickableStat('أرباح المندوبين',engineeringMoney(representativeProfit),'إجمالي أرباح المندوبين','#f3e9ff','processor-representatives')}${representativeCards}${processorClickableStat('إجمالي الإيرادات',engineeringMoney(revenue),`${sales.length} فاتورة · تشمل التوصيل والإيراد الخارجي`,'#e1f5f1','processor-reports','all')}${processorClickableStat('أرباح اليوم',engineeringMoney(todayProfit),`${fmtDate(today)} · بعد مصروفات اليوم`,'#dff4ef','processor-reports')}${processorClickableStat('الربح النهائي',engineeringMoney(finalProfit),'ربح المواد المباعة بعد المصروفات المسجلة','#f3e9ff','processor-reports','all')}${processorClickableStat('المستحقات المجدولة',engineeringMoney(processorDueItems().reduce((n,x)=>n+(x.doc?.kind==='purchase'?-x.amount:x.amount),0)),'أقساط وآجال غير مسددة','#fff1d8','processor-dues')}${processorClickableStat('المبلغ الكلي بالمخزن',engineeringMoney(stock),`${processorData.products.length} صنف · بالكلفة المتبقية`,'#e1f5f1','processor-inventory')}${processorClickableStat('إيرادات البيع المباشر',engineeringMoney(directSalesTotal),`${directSales.length} فاتورة · دون سحب مخزون`,'#dff4ef','processor-sales')}${processorClickableStat('عدد الفواتير',String(sales.length+purchases.length),`${sales.length} بيع · ${purchases.length} شراء`,'#e6edfb','processor-reports','all')}
- ${processorFinancialExtraCards(today,expenses)}
- ${processorPartnerFinanceCards(today)}
- </div></section>
+ return `<div class="engineering-page processor-dashboard-page">${head('لوحة المعالجات','المبيعات والمشتريات وحركة المخزون','<button type="button" class="btn secondary" data-processor-customize-dashboard>⚙ تخصيص كل المربعات</button>')}
+
+ <section class="processor-shortcuts-section">
+ <div class="processor-shortcuts-heading"><h2>الأقسام والاختصارات</h2><button type="button" class="btn secondary small" data-processor-customize-dashboard="sections">⚙ تخصيص الاختصارات</button></div>
+ <p class="hint" data-processor-sections-empty hidden>الاختصارات مخفية. تگدر ترجعها من «تخصيص الاختصارات».</p>
  <div class="processor-module-grid dashboard-tiles" aria-label="الأقسام الرئيسية للمعالجات">
 <button type="button" class="processor-module-card" style="--card-color:#4778ee" data-go="processor-sales"><span class="module-ico dashboard-tile-icon">🧾</span><strong>فواتير المبيعات</strong><small>إضافة ومتابعة البيع</small></button>
 <button type="button" class="processor-module-card" style="--card-color:#f09b3e" data-go="processor-purchases"><span class="module-ico dashboard-tile-icon">🛒</span><strong>فواتير المشتريات</strong><small>إضافة ومتابعة الشراء</small></button>
@@ -2041,7 +2040,18 @@ function processorDashboard(){
 <button type="button" class="processor-module-card" style="--card-color:#159a8c" data-quick="receipt"><span class="module-ico dashboard-tile-icon">＋</span><strong>سند قبض</strong><small>تسجيل مبلغ مستلم</small></button>
 <button type="button" class="processor-module-card" style="--card-color:#c95a5a" data-quick="payment"><span class="module-ico dashboard-tile-icon">－</span><strong>سند دفع</strong><small>تسجيل مبلغ مدفوع</small></button>
 <button type="button" class="processor-module-card" style="--card-color:#159a8c" data-external-income="processor"><span class="module-ico dashboard-tile-icon">＋</span><strong>إيراد خارجي</strong><small>تسجيل إيراد خارج الفواتير</small></button>
- ${processorReturnDashboardCards()}</div>
+ ${processorReturnDashboardCards()}</div></section>
+ <section class="panel processor-finance-overview">
+ <div class="panel-head"><div><h2>الملخص المالي</h2><span>أرصدة وحركات المعالجات لغاية ${fmtDate(today)}</span></div><button type="button" class="btn secondary small" data-processor-customize-dashboard="stats">⚙ تخصيص الملخص المالي</button></div>
+ <p class="hint" data-processor-finance-empty hidden>المربعات المالية مخفية. تگدر ترجعها من «تخصيص الملخص المالي».</p>
+ <div class="cards processor-finance-cards">
+ ${processorClickableStat('المبيعات',engineeringMoney(sales.reduce((sum,doc)=>sum+dsNumber(doc.amount),0)),`${sales.length} فاتورة بيع · بعد المرتجعات`,'#e1f5f1','processor-sales')}
+ ${processorClickableStat('المشتريات',engineeringMoney(purchaseTotal),`${purchases.length} فاتورة شراء · بعد المرتجعات`,'#fff1d8','processor-purchases')}
+ ${processorFundsCards(today)}
+ <button type="button" class="stat processor-stat-button" style="--tint:#e1f5f1" data-external-income-ledger="processor"><span class="label">الإيرادات الخارجية</span><span class="value">${engineeringMoney(externalTotal)}</span><span class="change">${externalRows.length} تسجيل · افتح الكشف</span></button>${processorClickableStat('أرباح المندوبين',engineeringMoney(representativeProfit),'إجمالي أرباح المندوبين','#f3e9ff','processor-representatives')}${representativeCards}${processorClickableStat('إجمالي الإيرادات',engineeringMoney(revenue),`${sales.length} فاتورة · تشمل التوصيل والإيراد الخارجي`,'#e1f5f1','processor-reports','all')}${processorClickableStat('أرباح اليوم',engineeringMoney(todayProfit),`${fmtDate(today)} · بعد مصروفات اليوم`,'#dff4ef','processor-reports')}${processorClickableStat('الربح النهائي',engineeringMoney(finalProfit),'ربح المواد المباعة بعد المصروفات المسجلة','#f3e9ff','processor-reports','all')}${processorClickableStat('المستحقات المجدولة',engineeringMoney(processorDueItems().reduce((n,x)=>n+(x.doc?.kind==='purchase'?-x.amount:x.amount),0)),'أقساط وآجال غير مسددة','#fff1d8','processor-dues')}${processorClickableStat('المبلغ الكلي بالمخزن',engineeringMoney(stock),`${processorData.products.length} صنف · بالكلفة المتبقية`,'#e1f5f1','processor-inventory')}${processorClickableStat('إيرادات البيع المباشر',engineeringMoney(directSalesTotal),`${directSales.length} فاتورة · دون سحب مخزون`,'#dff4ef','processor-sales')}${processorClickableStat('عدد الفواتير',String(sales.length+purchases.length),`${sales.length} بيع · ${purchases.length} شراء`,'#e6edfb','processor-reports','all')}
+ ${processorFinancialExtraCards(today,expenses)}
+ ${processorPartnerFinanceCards(today)}
+ </div></section>
 
  <section class="panel processor-finance-chart"><div class="panel-head"><div><h2>الإيرادات والمصروفات</h2><span>مقارنة شهرية لآخر ١٢ شهراً</span></div><button class="btn secondary small" data-go="processor-reports">التقرير المالي</button></div>
  <div class="processor-chart-totals"><div><small>إجمالي الإيرادات والمبيعات</small><b>${engineeringMoney(revenue)}</b></div><div><small>إجمالي المصروفات المسجلة</small><b>${engineeringMoney(expenseTotal)}</b></div></div>
@@ -3461,7 +3471,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-staff.js?v=9-engineering"></script>
 <script defer src="./auth-client.js?v=98-staff-feedback"></script>
-<script defer src="./ha-app-update.js?v=99"></script>
+<script defer src="./ha-app-update.js?v=100"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
