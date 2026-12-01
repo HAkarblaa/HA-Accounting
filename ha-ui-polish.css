@@ -1,0 +1,223 @@
+/* HA Accounting — UI polish v1
+   تحسين شكلي فقط: ألوان، ظلال، حواف، حركة خفيفة، جداول، نوافذ.
+   لا يغيّر أي منطق ولا يلمس البيانات. لحذفه: احذف سطر الربط من index.html. */
+
+html body{
+  --ha-radius:14px;
+  --ha-radius-sm:10px;
+  --ha-ring:0 0 0 3px #159a8c33;
+  --ha-shadow-sm:0 1px 2px #102a4310,0 4px 14px #102a4308;
+  --ha-shadow-md:0 2px 4px #102a4310,0 12px 30px #102a4314;
+  font-family:"Segoe UI","Noto Sans Arabic","Noto Kufi Arabic",Tahoma,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+/* ===== الشريط الجانبي ===== */
+html body .sidebar{
+  background:linear-gradient(180deg,#0f2740 0%,#12365a 55%,#0c2a42 100%);
+  box-shadow:-6px 0 28px #102a4322;
+}
+html body .brand-mark{
+  box-shadow:0 8px 20px #1ab7a355,inset 0 1px 0 #ffffff40;
+  letter-spacing:.5px;
+}
+html body .nav button{
+  border-radius:12px;
+  transition:background .2s ease,transform .2s ease,color .2s ease;
+}
+html body .nav button:hover{background:#ffffff1c;transform:translateX(-2px)}
+html body .nav button.active{
+  background:linear-gradient(90deg,#ffffff1f,#ffffff10);
+  box-shadow:inset -3px 0 var(--gold);
+  font-weight:700;
+}
+html body .side-foot{opacity:.85}
+
+/* ===== الشريط العلوي ===== */
+html body .topbar{
+  background:#ffffffee;
+  -webkit-backdrop-filter:saturate(160%) blur(10px);
+  backdrop-filter:saturate(160%) blur(10px);
+  box-shadow:0 1px 0 var(--line),0 6px 20px #102a4308;
+}
+html body .top-title{letter-spacing:.2px}
+html body .date-chip,html body .user-chip{
+  border-radius:999px;
+  background:#f6f9fb;
+  transition:box-shadow .2s ease,border-color .2s ease;
+}
+html body .user-chip:hover,html body .date-chip:hover{box-shadow:var(--ha-shadow-sm);border-color:#d3dde5}
+html body .user-avatar{box-shadow:inset 0 0 0 1px #159a8c22}
+
+/* ===== بلاطات الإجراءات السريعة في لوحة التحكم =====
+   كانت العنوان والوصف يُرصّان كعمودين متجاورين داخل البلاطة فينكسر النص حرفاً حرفاً.
+   هنا يصيران عموداً واحداً مرتباً. تغيير شكلي فقط ولا يمس أزرار data-quick. */
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card){
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;text-align:center;min-width:0;line-height:1.5;
+}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card) b,
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card) strong{
+  display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;margin:0;
+}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card) small{
+  display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;
+}
+
+/* ===== البطاقات والأقسام =====
+html body .stat{
+  border-radius:18px;
+  border:1px solid #e3eaf0;
+  box-shadow:var(--ha-shadow-sm);
+  transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;
+}
+html body .stat:hover{
+  transform:translateY(-3px);
+  box-shadow:var(--ha-shadow-md);
+  border-color:#cfe3e0;
+}
+html body .stat .value{letter-spacing:.2px;font-variant-numeric:tabular-nums}
+html body .panel{
+  border-radius:var(--ha-radius);
+  border:1px solid #e3eaf0;
+  box-shadow:var(--ha-shadow-sm);
+}
+html body .panel-head{padding-bottom:10px}
+html body .page-head h1,html body .page-head h2{letter-spacing:.2px}
+html body .notice{border-radius:var(--ha-radius-sm)}
+html body .tag{border-radius:999px;font-weight:600}
+
+/* ===== الأزرار ===== */
+html body .btn{
+  border-radius:var(--ha-radius-sm);
+  transition:transform .15s ease,box-shadow .2s ease,filter .2s ease,background .2s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+html body .btn:hover{
+  filter:none;
+  background-image:linear-gradient(#ffffff1f,#ffffff1f);
+  box-shadow:0 8px 18px #159a8c35;
+  transform:translateY(-1px);
+}
+html body .btn:active{transform:translateY(0) scale(.98);box-shadow:0 3px 8px #159a8c25}
+html body .btn.secondary:hover{background-color:#e3eaf0;background-image:none;box-shadow:var(--ha-shadow-sm)}
+html body .btn.dark:hover{box-shadow:0 8px 18px #102a4335}
+html body .btn:disabled,html body .btn[disabled]{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
+html body .btn:focus-visible,
+html body .nav button:focus-visible,
+html body button:focus-visible{outline:none;box-shadow:var(--ha-ring)}
+
+/* ===== حقول الإدخال ===== */
+html body .field label{font-weight:600;color:#42586b}
+html body .field input,
+html body .field select,
+html body .field textarea,
+html body .search input,
+html body input.input,
+html body select.select{
+  border-radius:var(--ha-radius-sm);
+  border:1px solid #d5dfe7;
+  background:#fbfdfe;
+  transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
+}
+html body .field input:hover,
+html body .field select:hover,
+html body .field textarea:hover{border-color:#b9c9d6}
+html body .field input:focus,
+html body .field select:focus,
+html body .field textarea:focus,
+html body .search input:focus{
+  outline:none;
+  border-color:var(--teal);
+  background:#fff;
+  box-shadow:var(--ha-ring);
+}
+
+/* ===== الجداول ===== */
+html body .table-wrap{
+  border-radius:var(--ha-radius);
+  border:1px solid #e3eaf0;
+  box-shadow:var(--ha-shadow-sm);
+  background:#fff;
+}
+html body table thead th{
+  background:#f3f7fa;
+  color:#4a6075;
+  font-weight:700;
+  font-size:12.5px;
+  letter-spacing:.2px;
+  border-bottom:1px solid #e3eaf0;
+  position:sticky;
+  top:0;
+  z-index:1;
+}
+html body table tbody tr{transition:background .15s ease}
+html body table tbody tr:nth-child(even){background:#fafcfd}
+html body table tbody tr:hover{background:#eef6f5}
+html body table td,html body table th{padding:11px 12px}
+
+/* ===== النوافذ المنبثقة ===== */
+html body dialog{
+  border:0;
+  border-radius:20px;
+  box-shadow:0 30px 80px #0b1f3340,0 4px 14px #0b1f331a;
+}
+html body dialog::backdrop{
+  background:#0b1f3366;
+  -webkit-backdrop-filter:blur(3px);
+  backdrop-filter:blur(3px);
+}
+html body dialog[open]{animation:ha-pop .18s ease-out}
+@keyframes ha-pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+html body .modal-title{border-bottom:1px solid var(--line)}
+
+/* ===== شريط التمرير ===== */
+html body *{scrollbar-width:thin;scrollbar-color:#b7c6d3 transparent}
+html body ::-webkit-scrollbar{width:9px;height:9px}
+html body ::-webkit-scrollbar-thumb{background:#c3d0db;border-radius:99px;border:2px solid transparent;background-clip:content-box}
+html body ::-webkit-scrollbar-thumb:hover{background:#9db1c2;background-clip:content-box;border:2px solid transparent}
+html body ::selection{background:#159a8c33}
+
+/* ===== إشعار الاستقرار (ha-stability.js) ===== */
+.ha-toast-host{
+  position:fixed;inset:auto 16px 16px auto;z-index:2147483000;
+  display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 32px));
+  pointer-events:none;direction:rtl;
+}
+.ha-toast{
+  pointer-events:auto;background:#102a43;color:#fff;border-radius:12px;
+  padding:11px 14px;font-size:13px;line-height:1.6;
+  box-shadow:0 14px 36px #0b1f3355;border-inline-start:4px solid var(--gold,#dfaa43);
+  animation:ha-pop .2s ease-out;
+}
+.ha-toast.bad{border-inline-start-color:#e26a6a}
+.ha-toast button{
+  margin-inline-start:10px;border:0;border-radius:8px;padding:3px 10px;
+  background:#ffffff26;color:#fff;font-size:12px;cursor:pointer;
+}
+
+/* ===== الجوال ===== */
+@media (max-width:760px){
+  html body .btn{min-height:42px}
+  html body .stat{border-radius:16px}
+  html body .stat:hover{transform:none}
+  html body dialog{border-radius:16px}
+  html body .topbar{box-shadow:0 1px 0 var(--line)}
+  .ha-toast-host{inset:auto 10px 78px 10px;max-width:none}
+}
+
+/* ===== تقليل الحركة ===== */
+@media (prefers-reduced-motion:reduce){
+  html body *,html body *::before,html body *::after{
+    animation-duration:.01ms !important;animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;scroll-behavior:auto !important;
+  }
+}
+
+/* ===== الطباعة: لا تأثير على الفواتير والتقارير ===== */
+@media print{
+  html body .stat,html body .panel,html body .table-wrap,html body dialog{box-shadow:none;transform:none;animation:none}
+  html body table thead th{position:static}
+  .ha-toast-host{display:none}
+}
