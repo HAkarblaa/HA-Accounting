@@ -221,3 +221,95 @@ html body ::selection{background:#159a8c33}
   html body table thead th{position:static}
   .ha-toast-host{display:none}
 }
+
+/* =====================================================================
+   ألوان v2 — زاهية ومرتبة
+   لوحة ألوان: أزرق ملكي + تركواز + برتقالي + بنفسجي + وردي، على خلفية فاتحة نظيفة.
+   ===================================================================== */
+html body{
+  --navy:#16306b;--navy2:#1f4fa8;
+  --teal:#0fb8a9;--teal2:#d9f7f3;
+  --gold:#ffb81c;
+  --ink:#1b2b44;--muted:#6b7c93;--line:#e2e9f3;
+  --bg:#eef4fb;
+  --red:#ef4f6a;--green:#12a678;
+  --c-blue:#3b82f6;--c-teal:#0fb8a9;--c-orange:#ff9f2e;--c-purple:#8b5cf6;--c-pink:#f0527a;--c-green:#22b573;
+  background:radial-gradient(1200px 500px at 85% -10%,#dbeafe99,transparent 60%),radial-gradient(900px 500px at 0% 0%,#ccfbf155,transparent 55%),var(--bg);
+}
+
+/* الشريط الجانبي */
+html body .sidebar{
+  background:linear-gradient(185deg,#1b3a8a 0%,#1d4fa6 45%,#0e8f94 100%);
+  box-shadow:-8px 0 32px #1b3a8a33;
+}
+html body .brand-mark{background:linear-gradient(140deg,#ffd166,#ff9f2e);color:#16306b;box-shadow:0 8px 20px #ff9f2e55,inset 0 1px 0 #ffffff66}
+html body .nav button{color:#e3eefc}
+html body .nav button:hover{background:#ffffff26}
+html body .nav button.active{background:linear-gradient(90deg,#ffffff38,#ffffff14);box-shadow:inset -4px 0 var(--gold);color:#fff}
+html body .side-foot{color:#d3e4f7}
+
+/* الشريط العلوي */
+html body .topbar{background:#ffffffeb;box-shadow:0 1px 0 var(--line),0 8px 24px #1d4fa610}
+html body .top-title{color:#16306b}
+html body .user-avatar{background:linear-gradient(135deg,#d9f7f3,#dbeafe);color:#0b7f86}
+
+/* الأزرار */
+html body .btn{background:linear-gradient(135deg,#0fb8a9,#12a678);box-shadow:0 6px 16px #0fb8a940}
+html body .btn:hover{box-shadow:0 10px 22px #0fb8a955}
+html body .btn.secondary{background:#e8eff9;color:#1f3b66;box-shadow:none}
+html body .btn.secondary:hover{background-color:#dbe7f7}
+html body .btn.dark{background:linear-gradient(135deg,#1b3a8a,#1f4fa8);box-shadow:0 6px 16px #1b3a8a40}
+
+/* أزرار الشريط العلوي (تحديث / كشف / خروج) */
+html body .topbar .btn.secondary{background:#e6f0ff;color:#1d4fa6;border:1px solid #cfe0fb}
+html body .topbar .btn.secondary:hover{background:#d6e6ff}
+
+/* بلاطات الإجراءات السريعة: لون مميز لكل بلاطة */
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card){
+  --tc:var(--c-teal);
+  background:linear-gradient(160deg,#fff 40%,color-mix(in srgb,var(--tc) 12%,#fff));
+  border:1px solid color-mix(in srgb,var(--tc) 28%,#e2e9f3);
+  border-top:4px solid var(--tc);
+  border-radius:16px;
+  box-shadow:0 6px 16px color-mix(in srgb,var(--tc) 14%,transparent);
+  transition:transform .2s ease,box-shadow .2s ease;
+}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card):hover{
+  transform:translateY(-3px);
+  box-shadow:0 14px 28px color-mix(in srgb,var(--tc) 28%,transparent);
+}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:nth-child(6n+1){--tc:var(--c-blue)}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:nth-child(6n+2){--tc:var(--c-teal)}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:nth-child(6n+3){--tc:var(--c-orange)}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:nth-child(6n+4){--tc:var(--c-purple)}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:nth-child(6n+5){--tc:var(--c-pink)}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:nth-child(6n){--tc:var(--c-green)}
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card) b,
+html body #view .quick.dashboard-tiles.dashboard-tiles>button:not(.personal-quick-card) strong{color:color-mix(in srgb,var(--tc) 72%,#16306b)}
+
+/* بطاقات الإحصاء: دائرة خفيفة بدل الدائرة الثقيلة، وأرقام ملونة */
+html body .stat::after{opacity:.16!important;width:84px;height:84px;left:-26px;top:-30px}
+html body .cards .stat:nth-child(1) .value{color:#2f6df0}
+html body .cards .stat:nth-child(2) .value{color:#f08a0a}
+html body .cards .stat:nth-child(3) .value{color:#0aa89a}
+html body .cards .stat:nth-child(4) .value{color:#7c4ddb}
+html body .stat{background:linear-gradient(180deg,#fff,#fbfdff)}
+
+/* بطاقات الأقسام والجداول */
+html body .panel{background:#fff;border-color:#e0e8f3}
+html body .panel-head h2,html body .panel-head h3{color:#16306b}
+html body .page-head h1,html body .page-head h2{color:#1d4fa6}
+html body table thead th{background:linear-gradient(180deg,#eef5ff,#e6f0fd);color:#1f4a8f;border-bottom:2px solid #cfe0fb}
+html body table tbody tr:nth-child(even){background:#f8fbff}
+html body table tbody tr:hover{background:#e8f6f5}
+html body .tag{background:#e0f2fe;color:#0c6aa6}
+
+/* الحقول: لون التركيز */
+html body .field input:focus,html body .field select:focus,html body .field textarea:focus,html body .search input:focus{border-color:#0fb8a9;box-shadow:0 0 0 3px #0fb8a933}
+
+/* التنبيه البرتقالي بشكل أنعم */
+html body .notice{background:linear-gradient(90deg,#fff8e6,#fffdf4);border-color:#ffe2a1;color:#8a5a00}
+
+/* النوافذ */
+html body dialog::backdrop{background:#16306b66}
+html body .modal-title h2{color:#16306b}
