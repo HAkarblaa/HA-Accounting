@@ -62,7 +62,16 @@ function apply(source,command,env){const m=copy(source),b=m.book=book(m.book),to
  else if(command.type==='archive'){if(!partner)fail('الشريك غير موجود.');const bal=balance(b,partner.id);if(bal.capital||bal.profit)fail('سوِّ رأس المال والأرباح قبل إيقاف الشريك.');const rate=b.plans.at(-1)?.shares.find(s=>s.partnerId===partner.id);if(rate&&(rate.profit||rate.loss))fail('احفظ نسباً جديدة بحصة صفر لهذا الشريك قبل إيقافه.');partner.active=false;partner.archivedAt=stamp;}
  else fail('العملية غير معروفة.');return m;
 }
-function estimate(data,from,to){const between=x=>x.date>=from&&x.date<=to;let sales=0,cost=0;for(const d of (data.docs||[]).filter(d=>d.kind==='sale'&&between(d))){sales+=(+d.subtotal||d.items?.reduce((n,i)=>n+(+i.qty||0)*(+i.price||0),0)||0)-(+d.discount||0);cost+=(d.items||[]).reduce((n,i)=>n+(+i.qty||0)*(+i.cost||0),0);}for(const r of (data.returns||[]).filter(r=>r.kind==='sale_return'&&between(r))){sales-=(+r.amount||0)-(+r.deliveryAmount||0);cost-=(r.items||[]).reduce((n,i)=>n+(+i.qty||0)*(+i.cost||0),0);}const income=(data.externalIncome||[]).filter(between).reduce((n,x)=>n+(+x.amount||0),0),delivery=(data.delivery||[]).filter(between).reduce((n,x)=>n+(x.kind==='income'?1:-1)*(+x.amount||0),0),expenses=(data.expenses||[]).filter(between).reduce((n,x)=>n+(+x.amount||0),0),writeoff=(data.writeoffs||[]).filter(between).reduce((n,x)=>n+(+x.totalCost||0),0);return{sales,cost,income,delivery,expenses,writeoff,total:(round(sales-cost+income+delivery-expenses-writeoff))/100};}
+function estimate(data,from,to){const between=x=>x.date>=from&&x.date<=to;
+ if(data.engineering&&data.profitRows){
+  const rows=data.profitRows.filter(between),sum=component=>rows.filter(row=>row.component===component).reduce((total,row)=>total+(+row.value||0),0);
+  return {sales:sum('sales'),cost:-sum('cost'),income:sum('income'),delivery:sum('delivery'),
+   expenses:-sum('expense'),writeoff:-sum('writeoff'),total:round(rows.reduce((total,row)=>total+(+row.value||0),0))/100};
+ }
+let sales=0,cost=0;for(const d of (data.docs||[]).filter(d=>d.kind==='sale'&&between(d))){sales+=(+d.subtotal||d.items?.reduce((n,i)=>n+(+i.qty||0)*(+i.price||0),0)||0)-(+d.discount||0);cost+=(d.items||[]).reduce((n,i)=>n+(+i.qty||0)*(+i.cost||0),0);}for(const r of (data.returns||[]).filter(r=>r.kind==='sale_return'&&between(r))){const original=(data.docs||[]).find(d=>String(d.id)===String(r.sourceId));
+ const goods=(+r.amount||0)-(+r.deliveryAmount||0),originalGoods=original?(+original.amount||0)-(original.deliveryInTotal?(+original.deliveryFee||0):0):0;
+ const tax=r.taxAmount??(originalGoods?goods*(+original.taxAmount||0)/originalGoods:0);
+ sales-=goods-(+tax||0);cost-=(r.items||[]).reduce((n,i)=>n+(+i.qty||0)*(+i.cost||0),0);}const income=(data.externalIncome||[]).filter(between).reduce((n,x)=>n+(+x.amount||0),0),delivery=(data.delivery||[]).filter(between).reduce((n,x)=>n+(x.kind==='income'?1:-1)*(+x.amount||0),0),expenses=(data.expenses||[]).filter(between).reduce((n,x)=>n+(+x.amount||0),0),writeoff=(data.writeoffs||[]).filter(between).reduce((n,x)=>n+(+x.totalCost||0),0);return{sales,cost,income,delivery,expenses,writeoff,total:(round(sales-cost+income+delivery-expenses-writeoff))/100};}
 const bridge=()=>window.HA_ENGINEERING_BRIDGE?.active()?window.HA_ENGINEERING_PARTNER_BRIDGE:window.HA_PARTNER_BRIDGE,read=()=>bridge()?.read(),today=()=>bridge().today(),showMoney=n=>money(n/100)+' د.ع',field=(label,control)=>'<div class="field"><label>'+label+'</label>'+control+'</div>',input=(name,type,value='',attrs='')=>`<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>`,button=(label,action,value='')=>`<button type="button" class="btn secondary small" data-pp="${action}" data-pp-id="${esc(value)}">${label}</button>`;
 function dialog(title,html){bridge().modal(title,html);const form=document.querySelector('#modal #ppForm');if(form)form.dataset.ppScope=bridge().scope();document.querySelector('#modal [data-pp-cancel]')?.addEventListener('click',()=>bridge().close());return form;}
 function formHTML(fields,submit='حفظ'){return`<form id="ppForm"><p class="notice" data-pp-error hidden></p><div class="form-grid">${fields}</div><div data-pp-preview></div><div class="form-actions"><button class="btn" type="submit">${submit}</button><button class="btn secondary" type="button" data-pp-cancel>إلغاء</button></div></form>`;}
@@ -266,15 +275,15 @@ function partnerCard(b,p,plan,contributions,capitalRates,live){
 function periodSummary(data,{from,to}){
  const basis=estimate(data,from,to);
  const sum=key=>(data[key]||[]).reduce((total,row)=>row.date>=from&&row.date<=to?total+(+row.amount||0):total,0);
- const sales=data.engineering?sum('sales'):basis.sales;
+ const sales=data.engineering&&!data.profitRows?sum('sales'):basis.sales;
  const purchases=data.engineering?sum('purchases'):(data.docs||[]).reduce((total,row)=>
   row.kind==='purchase'&&row.date>=from&&row.date<=to?total+(+row.amount||0):total,0)
   -(data.returns||[]).reduce((total,row)=>
   row.kind==='purchase_return'&&row.date>=from&&row.date<=to?total+(+row.amount||0):total,0);
  const metrics=[['المبيعات',sales],['المشتريات',purchases],['صافي الربح أو الخسارة',basis.total]];
- if(!data.engineering)metrics.splice(2,0,['كلفة المباع',basis.cost],['المصروفات والتالف',basis.expenses+basis.writeoff]);
+ if(!data.engineering||data.profitRows)metrics.splice(2,0,['كلفة المباع',basis.cost],['المصروفات والتالف',basis.expenses+basis.writeoff]);
  const guidance=data.engineering
-  ?'صافي الفترة يتبع طريقة تقرير الهندسة، ويشمل المشتريات والمصاريف.'
+  ?'صافي الفترة يحسم كلفة المواد المباعة والمصاريف. مشتريات المخزون تظهر ضمن حركة الفترة.'
   :'صافي الفترة يحسم كلفة المواد المباعة والمصاريف. إجمالي المشتريات معروض ضمن حركة الفترة.';
  return `<section class="panel pp-period"><h2>حركة الفترة قبل التوزيع</h2><p class="hint">${guidance}</p>
  <dl>${metrics.map(([label,value])=>`<div><dt>${label}</dt><dd>${showMoney(round(value))}</dd></div>`).join('')}</dl></section>`;
