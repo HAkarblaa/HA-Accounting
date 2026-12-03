@@ -93,6 +93,51 @@ function addRegisterExamples(s,day,version){
  }
  if(p?.docs?.some(d=>d.id==='demo-pr-sale')&&sample)version.sectionRegisters=1;
 }
+function addDemandExamples(s,env,version){
+ if(!s.adminDemoSandbox)return;
+ const {date:day,engineering}=env;
+ const done={...version.stockDemand};
+ const date=day(0),amounts=[14,5,0],p=s.processorData;
+ if(!done.processor&&p?.docs?.some(d=>d.id==='demo-pr-sale')){
+  const names=['رز عنبر','شاي أسود','بهارات مشكلة'];
+  const unit='عبوة',cost=1000,price=1500;
+  for(const [i,sold] of amounts.entries()){
+   const id='demo-demand-pr-'+i,name=names[i]+' · تجربة السحب';
+   if(!p.products.some(product=>product.id===id))p.products.push({
+    id,name,unit,qty:24-sold,batchBaseQty:24,batchBaseCost:cost,cost,price,lastPurchaseCost:cost,
+    batchTrackingVersion:1,lots:[{id:'opening-'+id,source:'opening',date,createdAt:1,qtyReceived:24,remainingQty:24-sold,unitCost:cost}]
+   });
+   if(sold&&!p.docs.some(doc=>doc.id==='sale-'+id))p.docs.push({
+    id:'sale-'+id,number:'DEMO-DEMAND-PR-'+(i+1),kind:'sale',date,party:'متجر الرافدين التجريبي',paymentMode:'cash',
+    currency:'IQD',exchangeRate:1,amount:sold*price,subtotal:sold*price,paid:sold*price,batchTracked:true,createdAt:32+i,
+    items:[{productId:id,name,unit,qty:sold,price,cost}]
+   });
+  }
+  done.processor=1;
+ }
+ if(!done.engineering&&engineering&&s.engineeringTransactions?.some(d=>d.number==='DEMO-ENG-SI-001')){
+  const names=['براغي تثبيت','وصلات أنابيب','مفصلات أبواب'];
+  let seq=0;
+  let model={materials:s.engineeringMaterials,projects:s.engineeringProjects,transactions:s.engineeringTransactions,
+   quotes:s.engineeringQuotes,writeoffs:s.engineeringWriteoffs,stocktakes:s.engineeringStocktakes};
+  for(const [i,sold] of amounts.entries()){
+   const name=names[i]+' · تجربة السحب',id='demo-demand-eng-'+i;
+   if(model.materials.some(item=>item.id===id||item.name===name))continue;
+   const uid=()=>`demo-demand-eng-move-${++seq}`;
+   model=engineering.apply(model,{type:'material',input:{name,unit:'قطعة',qty:24,cost:1000,salePrice:1500}},
+    {today:date,uid:()=>id,now:30+i});
+   if(sold)model=engineering.apply(model,{type:'invoice',input:{
+    kind:'sale',date,number:'DEMO-DEMAND-ENG-'+(i+1),party:'شركة الرافدين التجريبية',currency:'IQD',
+    discount:0,taxRate:0,deliveryFee:0,paymentMode:'cash',paymentChannel:'cash',paidAmount:sold*1500,
+    items:[{materialId:id,qty:sold,price:1500}]
+   }},{today:date,uid,now:35+i});
+  }
+  s.engineeringMaterials=model.materials;
+  s.engineeringTransactions=model.transactions;
+  done.engineering=1;
+ }
+ version.stockDemand=done;
+}
 function expand(source,env){
  const s=clone(source),day=env.date,api=env.partners;let seq=0;const uid=()=> 'demo-extra-'+(++seq),version={...(s.adminDemoSections||{})},empty=keys=>keys.every(k=>!Array.isArray(s[k])||!s[k].length),aid=code=>s.accounts.find(a=>a.code===code)?.id;
  const entry=(id,number,amount,debit,credit,extra={})=>{if(!debit||!credit)throw Error('دليل حسابات التجربة غير مكتمل');s.entries.push({id,number,date:day(0),memo:'حركة توضيحية في مساحة التجربة',total:amount,lines:[{accountId:debit,debit:amount,credit:0},{accountId:credit,debit:0,credit:amount}],...extra});};
@@ -135,6 +180,7 @@ function expand(source,env){
  if(!version.generator){if(!s.generatorDemoData)s.generatorDemoData=generator(day);version.generator=1;}
  addPartnerExamples(s,env,version);
  addRegisterExamples(s,day,version);
+ addDemandExamples(s,env,version);
  s.adminDemoSections=version;return s;
 }
 function generator(day){const month=day(0).slice(0,7);return {settings:{name:'المولدة — تجربة الأدمن',owner:'الأدمن الرئيسي (تجربة)',phone:'',area:'منطقة افتراضية',ampPrice:18000,fuelPrice:900,oilPrice:0,workerCost:0,operatingCost:0,currency:'د.ع'},subscribers:[['أحمد — تجربة',5,'normal'],['علي — تجربة',10,'golden'],['حسين — تجربة',6,'normal']].map(([name,amps,ampType],i)=>({id:'demo-gen-sub-'+i,name,amps,ampType,phone:'',area:'حي تجريبي',address:'عنوان افتراضي '+(i+1),fuseNo:String(101+i),notes:'بيانات افتراضية',createdAt:i+1})),collections:[{id:'demo-gen-col-1',subId:'demo-gen-sub-0',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد كامل',createdAt:1},{id:'demo-gen-col-2',subId:'demo-gen-sub-1',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد جزئي',createdAt:2}],expenses:[{id:'demo-gen-expense',type:'أخرى',title:'نقل وقود — تجربة',qty:1,unitPrice:10000,amount:10000,date:day(0),notes:''}],fuel:[{id:'demo-gen-fuel',liters:100,price:900,total:90000,date:day(0),notes:'تعبئة تجريبية'}],maintenance:[{id:'demo-gen-maintenance',title:'صيانة دورية — تجربة',cost:15000,tech:'فني تجريبي',date:day(0),notes:''}]};}

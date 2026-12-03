@@ -142,11 +142,67 @@ function detail(r){
  const body=document.getElementById('modalBody');
  if(body){body.insertAdjacentHTML('beforeend',button('رجوع للكشف','resume')+(r.edit&&['sale','purchase','receipt','expense'].includes(r.kind)?button('تعديل الحركة','edit',token(r)):''));report=stay;}
 }
+const demandLabels={high:'سحب عالي',medium:'سحب متوسط',none:'بدون سحب'};
+function inventoryDemand(data,end){
+ const start=new Date(end+'T12:00:00Z');
+ start.setUTCDate(start.getUTCDate()-29);
+ const from=start.toISOString().slice(0,10),net=new Map();
+ for(const [rows,sign] of [[data.sales,1],[data.returns,-1]]){
+  for(const record of range(rows,from,end)){
+   for(const item of record.items){
+    if(item.id==null||item.id==='')continue;
+    const id=String(item.id);
+    net.set(id,(net.get(id)||0)+sign*number(item.qty));
+   }
+  }
+ }
+ return new Map([...net].map(([id,count])=>[id,Math.max(0,Math.round(count*1000)/1000)]));
+}
+function demandLevel(count){return count>=10?'high':count>0?'medium':'none';}
+function mountDemand(root,route){
+ if(!['processor-inventory','engineering-inventory'].includes(route)||root.querySelector('[data-sr-demand-controls]'))return;
+ const edit=route==='processor-inventory'?'[data-processor-product-edit]':'[data-engx="material"][data-engx-id]';
+ const buttons=[...root.querySelectorAll('tbody '+edit)];
+ if(!buttons.length)return;
+ const totals=inventoryDemand(api().demand(),api().today());
+ const rows=buttons.map((button,index)=>{
+  const id=button.dataset.processorProductEdit||button.dataset.engxId;
+  const tr=button.closest('tr'),count=totals.get(id)||0,level=demandLevel(count);
+  const tag=document.createElement('span');
+  tag.className='sr-demand-tag sr-demand-'+level;
+  tag.textContent=demandLabels[level]+' · '+qty(count);
+  tag.title='صافي الوحدات المباعة خلال آخر 30 يوم';
+  tr.dataset.srDemandLevel=level;
+  tr.cells[0].append(document.createElement('br'),tag);
+  return {tr,count,level,index};
+ });
+ const table=rows[0].tr.closest('.table-wrap')||rows[0].tr.closest('table');
+ table.insertAdjacentHTML('beforebegin',`<div class="sr-demand-controls" data-sr-demand-controls>
+  <label>سحب آخر 30 يوم
+   <select aria-label="تصنيف سحب المادة" data-sr-demand-filter>
+    <option value="">الكل</option>${Object.entries(demandLabels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}
+   </select>
+  </label>
+  <label><input type="checkbox" data-sr-demand-sort> الأكثر مبيعاً أولاً</label>
+  <span class="hint">عالي 10 فأكثر · متوسط أقل من 10 · بدون سحب صفر. العدد بعد المرتجعات.</span>
+ </div>`);
+ const controls=table.previousElementSibling,filter=controls.querySelector('[data-sr-demand-filter]'),sorter=controls.querySelector('[data-sr-demand-sort]');
+ controls.addEventListener('change',event=>{
+  for(const item of rows)item.tr.hidden=!!filter.value&&item.level!==filter.value;
+  if(event.target===sorter){
+   const body=rows[0].tr.parentNode;
+   const sorted=[...rows].sort((a,b)=>(sorter.checked?b.count-a.count:0)||a.index-b.index);
+   for(const item of sorted)body.append(item.tr);
+  }
+ });
+}
 function mount(root){
  if(!api()?.scope()||!root||root.hidden)return;
+ const route=api().page();
+ mountDemand(root,route);
  const head=root.querySelector('.page-head');
  if(!head||head.querySelector('[data-sr-toolbar]'))return;
- const route=api().page(),focus=route.endsWith('sales')||route.endsWith('pos')?['sale']:route.endsWith('purchases')?['purchase']:route.endsWith('inventory')||route.endsWith('stocktake')?['materials']:['sale','purchase','materials','activity','transfer'];
+ const focus=route.endsWith('sales')||route.endsWith('pos')?['sale']:route.endsWith('purchases')?['purchase']:route.endsWith('inventory')||route.endsWith('stocktake')?['materials']:['sale','purchase','materials','activity','transfer'];
  const main=['sale','purchase','materials','activity','transfer'];
  head.insertAdjacentHTML('beforeend',`<div class="sr-toolbar" data-sr-toolbar>${[...new Set([...focus,...main])].map(type=>button(titles[type],type)).join('')}</div>`);
  const shortcuts=[
@@ -202,7 +258,7 @@ document.addEventListener('click',event=>{
  if(action==='detail')detail(record);
  if(action==='edit'){if(record.kind==='transfer')transfer(record.id);else api().openRecord(record,true);}
 },true);
-window.HASectionRegisters={mount,parties,materialRows,range};
+window.HASectionRegisters={mount,parties,materialRows,range,inventoryDemand,demandLevel};
 window.addEventListener('ha-accounting-auth-ready',()=>mount(document.getElementById('view')));
 mount(document.getElementById('view'));
 })();

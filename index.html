@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261203-section-registers-v107">
+<meta name="ha-app-build" content="20261203-stock-demand-v108">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102a43"><meta name="description" content="نظام محاسبي مستقل لإدارة المبيعات والمشتريات والمخزون والقيود والتقارير."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HA محاسبة"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png"><title>HA محاسبة | نظام محاسبي</title>
 <style>
@@ -832,6 +832,18 @@ body{background:linear-gradient(145deg,#f6f9ff 0%,#edf7ff 55%,#f2fffb 100%);colo
 [data-sr-content] td:last-child{white-space:normal;min-width:110px}
 [data-sr-content] td button{margin:2px}
 [data-sr-tile]{cursor:pointer}
+</style>
+<style>
+.sr-demand-controls{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.sr-demand-controls select{min-height:34px}
+.sr-demand-tag{display:inline-block;padding:4px 9px;margin:5px 0 2px;border-radius:8px;font-size:12px;font-weight:700}
+.sr-demand-high{background:#dcf5e7;color:#145a34}
+.sr-demand-medium{background:#fff0cb;color:#764700}
+.sr-demand-none{background:#e9edf4;color:#334155}
+tr[data-sr-demand-level] td:first-child{border-inline-start:4px solid #a1aebe}
+tr[data-sr-demand-level="high"] td:first-child{border-inline-start-color:#2a9c5f}
+tr[data-sr-demand-level="medium"] td:first-child{border-inline-start-color:#b88419}
+tr[data-sr-demand-level][hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -3734,8 +3746,26 @@ function openSectionRegisterRecord(record,edit){
  }
  return false;
 }
+function sectionInventoryDemand(){
+ const scope=sectionRegisterScope();
+ if(!scope)return {sales:[],returns:[]};
+ const engineering=scope==='engineering';
+ if(engineering)engineeringEnsure();else processorEnsure();
+ const sales=engineering?state.engineeringTransactions.filter(d=>d.type==='material_sale'&&!d.sharedReturnId&&!d.directSale)
+  :processorData.docs.filter(d=>d.kind==='sale'&&!d.directSale);
+ const originals=new Map(sales.map(d=>[String(d.id),d]));
+ const returns=(engineering?sharedReturnRows('engineering'):processorData.returns).filter(r=>
+  (engineering?r.sourceClass==='doc'&&r.sourceKind==='sale':r.kind==='sale_return')&&originals.has(String(r.sourceId)));
+ const saleItem=(item,original=item)=>({id:original?.materialId||original?.productId||item.materialId||item.productId,
+  qty:item.stockQty??item.qty});
+ return {
+  sales:sales.map(row=>({date:row.date,items:(row.items||[]).map(item=>saleItem(item))})),
+  returns:returns.map(row=>({date:row.date,items:(row.items||[]).map(item=>
+   saleItem(item,originals.get(String(row.sourceId)).items?.[item.lineIndex??item.originalIndex]))}))
+ };
+}
 window.HA_SECTION_REGISTERS={
- scope:sectionRegisterScope,page:()=>page,date:fmtDate,today:iso,read:sectionRegisterRead,saveTransfer:saveSectionTransfer,
+ scope:sectionRegisterScope,page:()=>page,date:fmtDate,today:iso,read:sectionRegisterRead,demand:sectionInventoryDemand,saveTransfer:saveSectionTransfer,
  balances:()=>['cash','bank'].map(side=>dsModelTotals(sectionRegisterScope()==='engineering'?dsEngineeringModel(side,'',false):dsProcessorCashModel(side,false),'2000-01-01',iso()).closing),
  modal:openModal,close:()=>document.getElementById('modal').close(),refresh:render,openRecord:openSectionRegisterRecord,
  editMaterial:id=>{const scope=sectionRegisterScope();if(scope==='engineering')engineeringEditMaterial(id);else if(scope==='processor')processorAddProduct(id);},
@@ -3744,7 +3774,7 @@ window.HA_SECTION_REGISTERS={
 
 window.HA_ADMIN_DEMO_BRIDGE={
  allowed:()=>window.HA_ADMIN_DEMO===true&&window.HA_ACCOUNTING_IS_ADMIN===true&&KEY.endsWith(':admin-demo-v1')&&state.adminDemoSandbox===true&&!document.body.classList.contains('ha-staff-mode')&&!!document.querySelector('.layout.authenticated'),
- seed:expand=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed())return false;const before=JSON.stringify(state),next=expand(state,{date:demoDate,partners:window.HAProcessorPartners});if(JSON.stringify(next)===before)return false;sharedReturnAtomic(()=>{state=next;processorData=state.processorData;});render();return true;},
+ seed:expand=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed())return false;const before=JSON.stringify(state),next=expand(state,{date:demoDate,partners:window.HAProcessorPartners,engineering:window.HAEngineeringUpgrade});if(JSON.stringify(next)===before)return false;sharedReturnAtomic(()=>{state=next;processorData=state.processorData;});render();return true;},
  generatorRead:()=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed())throw Error('انتهت مساحة تجربة الأدمن.');return{scope:KEY,data:JSON.parse(JSON.stringify(state.generatorDemoData))};},
  generatorSave:(scope,data,revision)=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed()||scope!==KEY)throw Error('تغير الحساب؛ أعد فتح تجربة المولدة.');if(revision!==JSON.stringify(state.generatorDemoData))throw Error('تغيرت بيانات التجربة؛ أعد فتح قسم المولدات.');if(!data?.settings||['subscribers','collections','expenses','fuel','maintenance'].some(k=>!Array.isArray(data[k])))throw Error('صيغة بيانات تجربة المولدة غير صالحة.');sharedReturnAtomic(()=>{state.generatorDemoData=JSON.parse(JSON.stringify(data));});return true;}
 };
@@ -3778,13 +3808,13 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-business-print.js?v=9-full-inventory-report"></script>
 <script defer src="./ha-personal-print-center.js?v=2-paper-templates"></script>
 <script defer src="./ha-daily-profit.js?v=3-market"></script>
-<script defer src="./ha-section-registers.js?v=1"></script>
-<script defer src="./ha-admin-demo.js?v=3-registers"></script>
+<script defer src="./ha-section-registers.js?v=2-demand"></script>
+<script defer src="./ha-admin-demo.js?v=4-demand"></script>
 <script defer src="./supabase-2.118.0.js"></script>
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-staff.js?v=9-engineering"></script>
 <script defer src="./auth-client.js?v=98-staff-feedback"></script>
-<script defer src="./ha-app-update.js?v=107"></script>
+<script defer src="./ha-app-update.js?v=108"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
