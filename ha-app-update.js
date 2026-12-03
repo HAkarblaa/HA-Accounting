@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261203-demo-partners-v106';
+  const build = '20261203-section-registers-v107';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

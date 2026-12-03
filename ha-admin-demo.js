@@ -58,6 +58,41 @@ function addPartnerExamples(s,env,version){
  });
  version.partnerExamples=done;
 }
+function addRegisterExamples(s,day,version){
+ if(!s.adminDemoSandbox||version.sectionRegisters)return;
+ const date=day(0),cash=s.accounts.find(a=>a.code==='1101'),bank=s.accounts.find(a=>a.code==='1102');
+ const p=s.processorData;
+ if(p?.docs?.some(d=>d.id==='demo-pr-sale')&&cash&&bank){
+  const id='demo-register-pr-transfer';
+  if(!s.entries.some(e=>e.id===id))s.entries.push({
+   id,number:'DEMO-PR-TR-001',date,total:30000,memo:'إيداع تجريبي من الصندوق إلى المصرف',
+   kind:'transfer',source:'treasury',processorVoucher:true,cashId:cash.id,createdAt:25,lines:[
+    {accountId:bank.id,debit:30000,credit:0},{accountId:cash.id,debit:0,credit:30000}
+   ]
+  });
+  const sample=p.docs.find(d=>d.id==='demo-partner-processor-sale');
+  if(sample&&!p.docs.some(d=>d.id==='demo-register-pr-sale')){
+   p.docs.push({...sample,id:'demo-register-pr-sale',number:'DEMO-PR-SI-002',date,party:'متجر الرافدين التجريبي',
+    amount:90000,subtotal:90000,paid:90000,createdAt:26,items:[{name:'توريد مباشر تجريبي',unit:'دفعة',qty:1,price:90000,cost:65000}]});
+   p.contacts ||= [];
+   if(!p.contacts.some(c=>c.name==='متجر الرافدين التجريبي'))p.contacts.push({id:'demo-register-pr-customer',name:'متجر الرافدين التجريبي',kind:'customer'});
+  }
+ }
+ const eng=s.engineeringTransactions;
+ const sample=eng?.find(d=>d.number==='DEMO-ENG-SI-001');
+ if(sample){
+  if(!eng.some(e=>e.id==='demo-register-eng-transfer'))eng.push({
+   id:'demo-register-eng-transfer',number:'DEMO-ENG-TR-001',type:'funds_transfer',date,from:'bank',amount:20000,
+   note:'سحب تجريبي من المصرف إلى الصندوق',createdAt:25
+  });
+  if(!eng.some(e=>e.id==='demo-register-eng-sale'))eng.push({
+   ...sample,id:'demo-register-eng-sale',number:'DEMO-ENG-SI-002',date,party:'شركة الرافدين التجريبية',customer:'شركة الرافدين التجريبية',
+   amount:60000,subtotal:60000,foreignAmount:60000,foreignSubtotal:60000,paidAmount:60000,payments:[],createdAt:26,
+   directSale:true,items:[{name:'توريد إنشائي تجريبي',unit:'دفعة',qty:1,price:60000,cost:45000,directSale:true}]
+  });
+ }
+ if(p?.docs?.some(d=>d.id==='demo-pr-sale')&&sample)version.sectionRegisters=1;
+}
 function expand(source,env){
  const s=clone(source),day=env.date,api=env.partners;let seq=0;const uid=()=> 'demo-extra-'+(++seq),version={...(s.adminDemoSections||{})},empty=keys=>keys.every(k=>!Array.isArray(s[k])||!s[k].length),aid=code=>s.accounts.find(a=>a.code===code)?.id;
  const entry=(id,number,amount,debit,credit,extra={})=>{if(!debit||!credit)throw Error('دليل حسابات التجربة غير مكتمل');s.entries.push({id,number,date:day(0),memo:'حركة توضيحية في مساحة التجربة',total:amount,lines:[{accountId:debit,debit:amount,credit:0},{accountId:credit,debit:0,credit:amount}],...extra});};
@@ -99,6 +134,7 @@ function expand(source,env){
  }
  if(!version.generator){if(!s.generatorDemoData)s.generatorDemoData=generator(day);version.generator=1;}
  addPartnerExamples(s,env,version);
+ addRegisterExamples(s,day,version);
  s.adminDemoSections=version;return s;
 }
 function generator(day){const month=day(0).slice(0,7);return {settings:{name:'المولدة — تجربة الأدمن',owner:'الأدمن الرئيسي (تجربة)',phone:'',area:'منطقة افتراضية',ampPrice:18000,fuelPrice:900,oilPrice:0,workerCost:0,operatingCost:0,currency:'د.ع'},subscribers:[['أحمد — تجربة',5,'normal'],['علي — تجربة',10,'golden'],['حسين — تجربة',6,'normal']].map(([name,amps,ampType],i)=>({id:'demo-gen-sub-'+i,name,amps,ampType,phone:'',area:'حي تجريبي',address:'عنوان افتراضي '+(i+1),fuseNo:String(101+i),notes:'بيانات افتراضية',createdAt:i+1})),collections:[{id:'demo-gen-col-1',subId:'demo-gen-sub-0',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد كامل',createdAt:1},{id:'demo-gen-col-2',subId:'demo-gen-sub-1',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد جزئي',createdAt:2}],expenses:[{id:'demo-gen-expense',type:'أخرى',title:'نقل وقود — تجربة',qty:1,unitPrice:10000,amount:10000,date:day(0),notes:''}],fuel:[{id:'demo-gen-fuel',liters:100,price:900,total:90000,date:day(0),notes:'تعبئة تجريبية'}],maintenance:[{id:'demo-gen-maintenance',title:'صيانة دورية — تجربة',cost:15000,tech:'فني تجريبي',date:day(0),notes:''}]};}
