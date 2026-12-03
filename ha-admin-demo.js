@@ -1,6 +1,63 @@
 /* Main-admin examples. This module never reads or writes a cloud workspace. */
 (()=>{'use strict';
 const clone=x=>JSON.parse(JSON.stringify(x));
+function addPartnerExamples(s,env,version){
+ const {date:day,partners:api}=env;
+ if(!api||!s.adminDemoSandbox)return;
+ const done={...version.partnerExamples};
+ function seed(scope,book,entries,accounts,write){
+  if(done[scope])return;
+  const seeded=book?.partners?.length===2&&book.partners.every(p=>
+   /^demo-extra-/.test(p.id)&&p.active!==false&&!p.history?.length)&&
+   book.plans?.length===1&&!book.plans[0].history?.length&&book.transactions?.length===2&&
+   book.transactions.every(row=>/^demo-extra-/.test(row.id)&&row.kind==='contribution'&&!row.history?.length)&&
+   !book.distributions?.length;
+  if(!seeded){done[scope]='custom';return;}
+  const from=[book.plans[0].date,...book.partners.map(p=>p.date),...book.transactions.map(row=>row.date)].sort().at(-1);
+  const lossDay=day(-1);
+  if(from>=lossDay)return;
+  const cashId=accounts.find(a=>a.code==='1101')?.id;
+  let sequence=0,model={book,entries,accounts};
+  function post(type,input){
+   model=api.apply(model,{type,input},{today:day(0),uid:()=>`demo-partner-${scope}-${++sequence}`,now:2+sequence});
+  }
+  function distribute(date,amount,note){
+   const input={from:date,to:date,amount,note};
+   const preview=api.preview(model.book,input,day(0));
+   post('distribution',{...input,previewKey:JSON.stringify(preview)});
+  }
+  distribute(from,100000,'توزيع ربح فترة سابقة · مثال للأدمن');
+  distribute(lossDay,-20000,'توزيع خسارة فترة سابقة · مثال للأدمن');
+  const partnerId=book.partners[0].id;
+  post('transaction',{partnerId,kind:'profit',date:lossDay,cashId,amount:25000,note:'صرف جزء من الأرباح · جرّب تعديل الحركة من الكشف'});
+  post('transaction',{partnerId,kind:'capital',date:lossDay,cashId,amount:50000,note:'سحب جزء من رأس المال · قابل للتعديل'});
+  write(model);
+  done[scope]=1;
+ }
+ const p=s.processorData;
+ if(p?.partnership)seed('processor',p.partnership,s.entries,s.accounts,m=>{
+  p.partnership=m.book;s.entries=m.entries;s.accounts=m.accounts;
+  if(p.docs?.some(d=>d.id==='demo-pr-sale')&&!p.docs.some(d=>d.id==='demo-partner-processor-sale')){
+   p.docs.push({id:'demo-partner-processor-sale',number:'DEMO-PT-SI-001',kind:'sale',directSale:true,
+    party:'زبون المعالجات التجريبي',date:day(0),amount:300000,subtotal:300000,paid:300000,
+    paymentMode:'cash',currency:'IQD',exchangeRate:1,createdAt:20,items:[
+     {name:'توريد تجريبي مباشر',unit:'دفعة',qty:1,price:300000,cost:180000}
+    ],memo:'بيع مباشر لتجربة حصة أرباح الشركاء'});
+  }
+ });
+ const e=s.engineeringPartnerData;
+ if(e)seed('engineering',e.book,e.entries,e.accounts,m=>{
+  s.engineeringPartnerData={...e,...m};
+  const rows=s.engineeringTransactions;
+  if(rows?.some(r=>r.number==='DEMO-ENG-SI-001')&&!rows.some(r=>r.id==='demo-partner-engineering-expense')){
+   rows.push({id:'demo-partner-engineering-expense',number:'DEMO-PT-ENG-PV-001',type:'expense',
+    date:day(0),amount:160000,paidAmount:160000,paymentChannel:'cash',category:'تشغيل',
+    projectId:s.engineeringProjects?.[0]?.id||'',payee:'مكتب النقل التجريبي',
+    memo:'مصروف تشغيل لتجربة حصة خسارة الشركاء',createdAt:20});
+  }
+ });
+ version.partnerExamples=done;
+}
 function expand(source,env){
  const s=clone(source),day=env.date,api=env.partners;let seq=0;const uid=()=> 'demo-extra-'+(++seq),version={...(s.adminDemoSections||{})},empty=keys=>keys.every(k=>!Array.isArray(s[k])||!s[k].length),aid=code=>s.accounts.find(a=>a.code===code)?.id;
  const entry=(id,number,amount,debit,credit,extra={})=>{if(!debit||!credit)throw Error('دليل حسابات التجربة غير مكتمل');s.entries.push({id,number,date:day(0),memo:'حركة توضيحية في مساحة التجربة',total:amount,lines:[{accountId:debit,debit:amount,credit:0},{accountId:credit,debit:0,credit:amount}],...extra});};
@@ -41,6 +98,7 @@ function expand(source,env){
   version.processorExtras=1;
  }
  if(!version.generator){if(!s.generatorDemoData)s.generatorDemoData=generator(day);version.generator=1;}
+ addPartnerExamples(s,env,version);
  s.adminDemoSections=version;return s;
 }
 function generator(day){const month=day(0).slice(0,7);return {settings:{name:'المولدة — تجربة الأدمن',owner:'الأدمن الرئيسي (تجربة)',phone:'',area:'منطقة افتراضية',ampPrice:18000,fuelPrice:900,oilPrice:0,workerCost:0,operatingCost:0,currency:'د.ع'},subscribers:[['أحمد — تجربة',5,'normal'],['علي — تجربة',10,'golden'],['حسين — تجربة',6,'normal']].map(([name,amps,ampType],i)=>({id:'demo-gen-sub-'+i,name,amps,ampType,phone:'',area:'حي تجريبي',address:'عنوان افتراضي '+(i+1),fuseNo:String(101+i),notes:'بيانات افتراضية',createdAt:i+1})),collections:[{id:'demo-gen-col-1',subId:'demo-gen-sub-0',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد كامل',createdAt:1},{id:'demo-gen-col-2',subId:'demo-gen-sub-1',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد جزئي',createdAt:2}],expenses:[{id:'demo-gen-expense',type:'أخرى',title:'نقل وقود — تجربة',qty:1,unitPrice:10000,amount:10000,date:day(0),notes:''}],fuel:[{id:'demo-gen-fuel',liters:100,price:900,total:90000,date:day(0),notes:'تعبئة تجريبية'}],maintenance:[{id:'demo-gen-maintenance',title:'صيانة دورية — تجربة',cost:15000,tech:'فني تجريبي',date:day(0),notes:''}]};}
