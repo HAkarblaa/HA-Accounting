@@ -106,15 +106,15 @@ function open(type,options={}){
  controls?.addEventListener('input',draw);controls?.addEventListener('change',draw);
  draw();
 }
-function transfer(id){
+function transfer(id,from='cash'){
  const scope=api()?.scope();
  if(!scope)return;
  const [cash,bank]=api().balances();
  const existing=id?api().read().records.find(r=>r.kind==='transfer'&&r.id===id):null;
  if(id&&!existing)return;
  api().modal(id?'تعديل التحويل':titles.transfer,`<form id="srTransfer"><div class="sr-controls">
-  <label>الاتجاه<select name="direction"><option value="cash" ${existing?.from==='cash'?'selected':''}>من الصندوق إلى المصرف</option>
-  <option value="bank" ${existing?.from==='bank'?'selected':''}>من المصرف إلى الصندوق</option></select></label>
+  <label>الاتجاه<select name="direction"><option value="cash" ${(existing?.from||from)==='cash'?'selected':''}>من الصندوق إلى المصرف</option>
+  <option value="bank" ${(existing?.from||from)==='bank'?'selected':''}>من المصرف إلى الصندوق</option></select></label>
   <label>التاريخ<input type="date" name="date" value="${esc(existing?.date||api().today())}" required></label>
   <label>المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" value="${esc(existing?.amount)}" required></label>
   <label>البيان<input name="note" maxlength="250" value="${esc(existing?.note)}" required></label></div>
@@ -241,7 +241,7 @@ document.addEventListener('click',event=>{
  const control=event.target.closest('[data-sr-action]');
  if(!control||!api()?.scope())return;
  const {srAction:action,srValue:value}=control.dataset;
- if(action==='transfer'){transfer(value);return;}
+ if(action==='transfer'){transfer(value,control.dataset.srDirection);return;}
  if(Object.hasOwn(titles,action)){open(action);return;}
  if(action==='close'){api().close();return;}
  if(!report||report.scope!==api().scope())return;
