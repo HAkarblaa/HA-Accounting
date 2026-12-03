@@ -50,14 +50,15 @@ function materialRows(products,records){
 }
 const token=r=>r.kind+':'+r.id;
 const sort=(a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.number||'').localeCompare(String(b.number||''));
+const recordNumber=r=>button(esc(r.number||'—'),'detail',token(r));
 const detailButtons=r=>button('تفاصيل','detail',token(r))+(r.edit?button('تعديل','edit',token(r)):'');
 function invoicesTable(records){
  return table(['التاريخ','الفاتورة','الجهة','إجمالي الفاتورة','بعد المرتجعات','المتبقي','الإجراء'],[...records].sort(sort).map(r=>
-  row(esc(api().date(r.date)),esc(r.number),esc(r.party),money(r.gross),money(r.amount),money(r.due),detailButtons(r))));
+  row(esc(api().date(r.date)),recordNumber(r),esc(r.party),money(r.gross),money(r.amount),money(r.due),detailButtons(r))));
 }
 function activityTable(records){
  return table(['التاريخ','الحركة','الرقم','الجهة / البيان','المبلغ','الإجراء'],[...records].sort(sort).map(r=>
-  row(esc(api().date(r.date)),labels[r.kind]||esc(r.kind),esc(r.number),esc([r.party,r.note].filter(Boolean).join(' · ')),r.amount==null?'—':money(r.amount),detailButtons(r))));
+  row(esc(api().date(r.date)),labels[r.kind]||esc(r.kind),recordNumber(r),esc([r.party,r.note].filter(Boolean).join(' · ')),r.amount==null?'—':money(r.amount),detailButtons(r))));
 }
 function materialTable(list){
  return table(['المادة','الوحدة','الموجود الآن','المشتراة صافي','المباعة صافي','الحركات','الإجراء'],list.map(x=>
@@ -85,7 +86,7 @@ function draw(){
   const materials=materialRows(source.products,records),current=materials.find(m=>m.id===report.selected);
   host.innerHTML=current?button('رجوع للمواد','back')+`<h3>${esc(current.product.name)}</h3>`+
    table(['التاريخ','الحركة','الرقم','الجهة / البيان','الكمية','سعر الوحدة','الإجراء'],current.lines.slice().sort((a,b)=>sort(a.record,b.record)).map(({record:r,item})=>
-    row(esc(api().date(r.date)),labels[r.kind],esc(r.number),esc(r.party||r.note),qty(item.qty),item.price==null?'—':money(item.price),detailButtons(r))))
+    row(esc(api().date(r.date)),labels[r.kind],recordNumber(r),esc(r.party||r.note),qty(item.qty),item.price==null?'—':money(item.price),detailButtons(r))))
    :materialTable(materials.filter(x=>key(x.product.name+' '+(x.product.barcode||'')).includes(q)))+
     '<p class="hint">الموجود هو الرصيد الحالي. المبيعات والمشتريات حسب الفترة المختارة، بعد خصم مرتجعات الفترة.</p>';
  }else host.innerHTML=activityTable(records.filter(r=>(!filter||r.kind===filter)&&key([r.number,r.party,r.note,labels[r.kind]].join(' ')).includes(q)));
