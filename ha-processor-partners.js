@@ -201,8 +201,8 @@ function currentPeriod(b,end){
  const lastApproved=b.distributions.reduce((latest,d)=>d.to>latest?d.to:latest,'');
  return {from:lastApproved>=monthStart?dayAfter(lastApproved):monthStart,to:end};
 }
-function estimateShares(b,data,end){
- const period=currentPeriod(b,end),shares=new Map();
+function estimateShares(b,data,end,fromDate){
+ const period=fromDate?{from:fromDate,to:end}:currentPeriod(b,end),shares=new Map();
  const plans=b.plans.filter(plan=>plan.date<=end).slice().sort((a,z)=>a.date.localeCompare(z.date));
  const first=plans[0]?.date;
  if(period.from>period.to)return {...period,shares,hasPlan:!!first};

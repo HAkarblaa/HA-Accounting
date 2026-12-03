@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261203-invoice-trash-v114';
+  const build = '20261203-financial-overview-v115';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

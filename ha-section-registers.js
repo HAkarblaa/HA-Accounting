@@ -259,7 +259,7 @@ document.addEventListener('click',event=>{
  if(action==='detail')detail(record);
  if(action==='edit'){if(record.kind==='transfer')transfer(record.id);else api().openRecord(record,true);}
 },true);
-window.HASectionRegisters={mount,parties,materialRows,range,inventoryDemand,demandLevel};
+window.HASectionRegisters={mount,parties,materialRows,range,inventoryDemand,demandLevel,transfer};
 window.addEventListener('ha-accounting-auth-ready',()=>mount(document.getElementById('view')));
 mount(document.getElementById('view'));
 })();
