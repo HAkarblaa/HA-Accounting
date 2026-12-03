@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261202-market-search-v104">
+<meta name="ha-app-build" content="20261203-partner-capital-v105">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102a43"><meta name="description" content="نظام محاسبي مستقل لإدارة المبيعات والمشتريات والمخزون والقيود والتقارير."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HA محاسبة"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png"><title>HA محاسبة | نظام محاسبي</title>
 <style>
@@ -817,9 +817,10 @@ body{background:linear-gradient(145deg,#f6f9ff 0%,#edf7ff 55%,#f2fffb 100%);colo
 .pp-partner-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
 .pp-partner-card{min-width:0;border:1px solid #ccdef0;border-block-start:3px solid #147d80;border-radius:12px;padding:14px;background:var(--panel,#fff)}
 .pp-partner-card h3{margin:0;color:var(--text,#173f5f)}
+.pp-period dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin:10px 0}
 .pp-partner-card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
-.pp-partner-card dl>div{padding:8px;border-radius:8px;background:#edf4fb;overflow-wrap:anywhere;color:#173f5f}
-.pp-partner-card dt{font-size:.85em}.pp-partner-card dd{margin:3px 0 0;font-weight:700}
+.pp-partner-card dl>div,.pp-period dl>div{padding:8px;border-radius:8px;background:#edf4fb;overflow-wrap:anywhere;color:#173f5f}
+.pp-partner-card dt,.pp-period dt{font-size:.85em}.pp-partner-card dd,.pp-period dd{margin:3px 0 0;font-weight:700}
 .pp-partner-card .pp-actions{display:flex;flex-wrap:wrap;gap:6px}
 </style>
 </head>
@@ -3536,7 +3537,20 @@ window.HA_ENGINEERING_PARTNER_BRIDGE={
  allowed:()=>window.HA_ENGINEERING_BRIDGE.allowed(),scope:()=>KEY+':engineering-partners',today:iso,date:fmtDate,
  read:()=>JSON.parse(JSON.stringify({...state.engineeringPartnerData,book:window.HAProcessorPartners?.book(state.engineeringPartnerData?.book)||{},accounts:state.engineeringPartnerData?.accounts||state.accounts.filter(a=>['1101','1102','3101','3201','2205'].includes(a.code)),entries:state.engineeringPartnerData?.entries||[],company:state.company})),
  commit:command=>{if(!window.HA_ENGINEERING_BRIDGE.allowed()||command.scope&&command.scope!==KEY+':engineering-partners')throw Error('تغيّر الحساب أو القسم.');return sharedReturnAtomic(()=>{state.engineeringPartnerData=window.HAProcessorPartners.apply(window.HA_ENGINEERING_PARTNER_BRIDGE.read(),command,{today:iso(),uid});});},
- estimateData:()=>({docs:[],returns:[],externalIncome:engineeringMetricRows('profit').map(x=>({date:x.date,amount:x.value})),expenses:[],writeoffs:[],delivery:[]}),
+ estimateData:()=>{
+  engineeringEnsure();
+  const transactions=state.engineeringTransactions||[],returns=sharedReturnRows('engineering'),sales=[],purchases=[];
+  for(const t of transactions){
+   if(t.type==='material_sale')sales.push({date:t.date,amount:t.amount});
+   if(t.type==='material_purchase')purchases.push({date:t.date,amount:t.amount});
+  }
+  for(const r of returns){
+   if(r.sourceClass!=='doc')continue;
+   if(r.sourceKind==='sale')sales.push({date:r.date,amount:-r.amount});
+   if(r.sourceKind==='purchase')purchases.push({date:r.date,amount:-r.amount});
+  }
+  return {engineering:true,sales,purchases,externalIncome:engineeringMetricRows('profit').map(x=>({date:x.date,amount:x.value}))};
+ },
  modal:(title,html)=>openModal(title,html),close:()=>document.getElementById('modal').close(),refresh:render,print:(html,title,mode)=>window.HABusinessPrint?.open(html,title,mode)
 };
 window.HA_ENG_VOUCHER_HISTORY=({kind,party='',exclude=''}={})=>(state.engineeringTransactions||[]).filter(t=>!t.sharedReturnId&&t.id!==exclude&&t.type===(kind==='receipt'?'receipt':'expense')&&(!party||(t.party||t.payee)===party)).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,10).map(t=>({number:t.number,dateLabel:fmtDate(t.date),party:t.party||t.payee,amount:t.amount}));
@@ -3564,7 +3578,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 </script>
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
-<script defer src="./ha-processor-partners.js?v=5-estimates"></script>
+<script defer src="./ha-processor-partners.js?v=6-capital-edits"></script>
 <script defer src="./ha-engineering-upgrade.js?v=15-iqd"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=3-partners"></script>
@@ -3581,7 +3595,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-staff.js?v=9-engineering"></script>
 <script defer src="./auth-client.js?v=98-staff-feedback"></script>
-<script defer src="./ha-app-update.js?v=104"></script>
+<script defer src="./ha-app-update.js?v=105"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
