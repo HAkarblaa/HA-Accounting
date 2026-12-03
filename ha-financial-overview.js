@@ -5,10 +5,15 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<'
 const number=value=>Number(value)||0;
 const decimal=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const units=new Intl.NumberFormat('en-US',{maximumFractionDigits:3});
-const money=value=>decimal.format(number(value))+' د.ع';
+const money=value=>{
+ const currency=report?.data?.currency;
+ return decimal.format(number(value))+' '+escape(!currency||currency==='IQD'?'د.ع':currency);
+};
 const rate=value=>value==null?'—':decimal.format(value)+'٪';
 const title='الكشف المالي الشامل';
-const names={cash:'الصندوق',bank:'المصرف',sale:'المبيعات',purchase:'المشتريات',stock:'المخزون',expense:'المصروفات',income:'الإيرادات الخارجية',profit:'الربح والخسارة',partners:'الشركاء',debt:'أرصدة الجهات',transfers:'التحويلات'};
+const groupKeys=['funds','parties','sales','purchase','stock','pnl','summary','partners','tickets'];
+const groupLabels=['الأموال والأرصدة','الزبائن والمجهّزون','المبيعات','المشتريات','المخزون','المصروفات والإيرادات','الملخص النهائي','الشركاء','وصولات الصيانة'];
+const names={tickets:'وصولات الصيانة والاستبدال',cash:'الصندوق',bank:'المصرف',sale:'المبيعات',purchase:'المشتريات',stock:'المخزون',expense:'المصروفات',income:'الإيرادات الخارجية',profit:'الربح والخسارة',partners:'الشركاء',debt:'أرصدة الجهات',transfers:'التحويلات'};
 const sum=(rows,field)=>rows.reduce((n,row)=>n+number(row[field]),0);
 const period=(rows,report)=>rows.filter(row=>row.date>=report.from&&row.date<=report.to);
 const action=(label,type,id='')=>`<button type="button" class="btn secondary small" data-fo-action="${type}" data-fo-id="${escape(id)}">${escape(label)}</button>`;
@@ -18,7 +23,7 @@ const metrics=rows=>`<dl class="fo-metrics">${rows.map(values=>metric(...values)
 const row=(...values)=>'<tr>'+values.map(value=>'<td>'+value+'</td>').join('')+'</tr>';
 const table=(headers,rows)=>'<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+escape(h)+'</th>').join('')+
  '</tr></thead><tbody>'+(rows.join('')||`<tr><td colspan="${headers.length}">ماكو سجلات بهالفترة.</td></tr>`)+'</tbody></table></div>';
-const section=(label,body,view)=>`<section class="panel fo-group">${heading(label,view)}${body}</section>`;
+const section=(label,body,view,key='')=>`<section class="panel fo-group" data-fo-group="${key}">${heading(label,view)}${body}</section>`;
 const sideLabel=value=>value===0?'صفر':value>0?'إلك':'عليك';
 const balance=(kind,value)=>kind==='sale'?value:-value;
 const idOf=r=>r.kind+':'+r.id;
@@ -30,7 +35,8 @@ function refFrom(token){
 }
 function movementRef(record,scope){
  if(record.kind==='transfer')return {kind:'section-transfer',id:record.id};
- if(!['receipt','expense','income'].includes(record.kind)||record.sourceInvoice)return null;
+ if(record.entryRef)return {kind:'entry',id:record.id};
+ if(!['processor','engineering'].includes(scope)||!['receipt','expense','income'].includes(record.kind)||record.sourceInvoice)return null;
  if(scope==='engineering')return {kind:'engineering-doc',id:record.id};
  if(record.kind==='income')return {kind:'processor-income',id:record.id};
  if(record.expenseRecord&&record.voucherId&&!record.edit)return null;
@@ -48,6 +54,12 @@ const style=`<style>
 .fo-summary{border-block-start:4px solid #167a83}.fo-search{margin-block:9px}
 .fo-report .table-wrap{overflow:auto}.fo-report table{border-collapse:collapse;width:100%}
 .fo-report th,.fo-report td{border:1px solid #d7e3ef;padding:6px;text-align:right}
+.fo-report [hidden],#view [data-expanded-hidden]{display:none!important}
+.fo-custom{display:grid;gap:8px;margin-block:12px;padding:10px}
+.fo-custom fieldset{display:grid;gap:6px;border:1px solid #dce7f4;border-radius:8px}
+.fo-custom label{display:flex;align-items:center;gap:8px}
+@media(max-width:600px){.fo-group{padding:8px}.fo-controls input{max-width:42vw}}
+
 .fo-report td button{margin:2px}.fo-print-heading{display:none}
 @media print{.fo-print-heading{display:block}.fo-group{break-inside:auto}.fo-metrics>div{break-inside:avoid}}
 </style>`;
@@ -57,7 +69,7 @@ function totals(data){
  const parties=[...data.groups.sale,...data.groups.purchase];
  const receivable=parties.reduce((n,r)=>n+Math.max(0,balance(r.kind,r.balance)),0);
  const payable=parties.reduce((n,r)=>n+Math.max(0,-balance(r.kind,r.balance)),0);
- const moneyOnHand=sum(data.cards,'closing'),historical=data.to!==data.today;
+ const moneyOnHand=sum(data.cards,'closing'),historical=data.hasStock!==false&&data.to!==data.today;
  return {sale,purchase,receivable,payable,moneyOnHand,historical,overdue:sum(parties,'overdue'),
   assets:historical?null:moneyOnHand+data.stock+receivable,
   netAssets:historical?null:moneyOnHand+data.stock+receivable-payable};
@@ -68,49 +80,57 @@ function reportHtml(data){
  const products=data.products.length;
  const external=period(data.records,data).filter(r=>r.kind==='income');
  const cost=profit.cost,expense=profit.expenses+profit.writeoff;
+ const incomeLabel=data.scope==='processor'||data.scope==='engineering'||data.workshop?'الإيرادات الخارجية':'الإيرادات الأخرى';
+ const expenseMetric=['المصروفات المسجلة',money(profit.expenses),'expense'];
+ const grossTitle=data.workshop?'الفرق بين المبيعات والمشتريات':'ربح المبيعات بعد كلفة المواد';
+ const gross=profit.sales-(data.workshop?profit.purchases:cost);
+ const partnerLink=!['engineering','processor'].includes(data.scope)?action('إدارة الشركاء ورأس المال','partner-book'):'';
  return section('الأموال والأرصدة',metrics([['مجموع النقد المتوفر',money(model.moneyOnHand),'funds']])+
-  table(['الحساب','رصيد البداية','الداخل','الخارج','رصيد النهاية'],cash)+action('كشف التحويلات','view','transfers'))+
+  table(['الحساب','رصيد البداية','الداخل','الخارج','رصيد النهاية'],cash)+
+  (data.hasTransfers!==false?action('كشف التحويلات','view','transfers')+action('تحويل جديد','transfer-new'):''),'','funds')+
  section('الزبائن والمجهّزون',metrics([
   ['إجمالي المبالغ إلك',money(model.receivable),'debt'],
   ['إجمالي المبالغ عليك',money(model.payable),'debt'],
   ['المتأخر حسب الاستحقاق',money(model.overdue),'overdue'],
   ['كشف الزبائن',String(data.groups.sale.length)+' جهة','customers'],
   ['كشف المجهزين',String(data.groups.purchase.length)+' جهة','suppliers']
- ])+'<p class="hint">أرصدة الجهات حتى نهاية الفترة، وتشمل الفواتير السابقة الباقي عليها رصيد.</p>')+
- section('المبيعات',metrics([
+ ])+'<p class="hint">أرصدة الجهات حتى نهاية الفترة، وتشمل الفواتير السابقة الباقي عليها رصيد.</p>','','parties')+
+ section(data.hasTickets?'فواتير تسليمات الصيانة':'المبيعات',metrics([
   ['عدد فواتير البيع',String(model.sale.length),'sale'],
   ['إجمالي فواتير البيع',money(sum(model.sale,'gross')),'sale'],
   ['صافي المبيعات',money(profit.sales),'sale'],
-  ['كلفة المواد المباعة',money(cost),'sale'],
-  ['ربح المبيعات بعد كلفة المواد',money(profit.sales-cost),'profit']
- ]),'sale')+
- section('المشتريات',metrics([
+  ...(data.workshop?[]:[['كلفة المواد المباعة',money(cost),'sale']]),
+  [grossTitle,money(gross),'profit']
+ ]),'sale','sales')+
+ (data.hasPurchases===false?'':section('المشتريات',metrics([
   ['عدد فواتير الشراء',String(model.purchase.length),'purchase'],
   ['إجمالي فواتير الشراء',money(sum(model.purchase,'gross')),'purchase'],
   ['الصافي بعد المرتجعات المرتبطة',money(sum(model.purchase,'amount')),'purchase'],
   ['مدفوع الفواتير',money(sum(model.purchase,'paid')),'purchase'],
   ['المتبقي من فواتير الفترة',money(sum(model.purchase,'due')),'purchase']
- ]),'purchase')+
- section('المخزون',metrics([
+ ]),'purchase','purchase'))+
+ (data.hasStock===false?'':section('المخزون',metrics([
   ['عدد أصناف المخزون الحالي',String(products),'stock'],
   ['قيمة المخزون الحالية بالكلفة',money(data.stock),'stock']
- ])+`<p class="hint">الرصيد الحالي بتاريخ ${date(data.today)}، وحركة المواد حسب الفترة المختارة.</p>`,'stock')+
- section('المصروفات والإيرادات الخارجية',metrics([
-  ['المصروفات المسجلة',money(profit.expenses),'expense'],
-  ['كلفة التالف والاستهلاك',money(profit.writeoff),'writeoff'],
-  ['الإيرادات الخارجية',money(sum(external,'amount')),'income'],
-  ['صافي التوصيل',money(profit.delivery),'profit']
- ]))+
- `<section class="panel fo-group fo-summary">${heading('الملخص النهائي')}
- ${metrics([['الصندوق والمصرف',money(model.moneyOnHand),'funds'],['قيمة المخزون الحالية',money(data.stock),'stock'],
-  ['صافي الأصول المعروضة بعد المبالغ عليك',model.netAssets==null?'—':money(model.netAssets),'debt']])}
+ ])+`<p class="hint">الرصيد الحالي بتاريخ ${date(data.today)}، وحركة المواد حسب الفترة المختارة.</p>`,'stock','stock'))+
+ section('المصروفات والإيرادات',metrics([
+  expenseMetric,
+  ...(data.workshop||data.personal?[]:[['التالف وفروقات المخزون المحتسبة',money(profit.writeoff),'writeoff']]),
+  [incomeLabel,money(data.scope==='processor'||data.scope==='engineering'?sum(external,'amount'):profit.income),'income'],
+  ...(['processor','engineering'].includes(data.scope)?[['صافي التوصيل',money(profit.delivery),'profit']]:[])
+ ]),'','pnl')+
+ (data.hasTickets?section('وصولات الصيانة والاستبدال',metrics([['الوصولات المسجلة',String(period(data.records,data).filter(r=>r.kind==='ticket').length),'tickets']]),'tickets','tickets'):'')+
+ `<section class="panel fo-group fo-summary" data-fo-group="summary">${heading('الملخص النهائي')}
+ ${metrics([['الصندوق والمصرف',money(model.moneyOnHand),'funds'],...(data.hasStock===false?[]:[['قيمة المخزون الحالية',money(data.stock),'stock']]),
+  ['صافي الأرصدة المعروضة بعد المبالغ عليك',model.netAssets==null?'—':money(model.netAssets),'debt']])}
  ${model.historical?'<p class="hint">مجموع صافي الأصول يظهر عند اختيار اليوم كنهاية للفترة، لأن قيمة المخزون المعروضة هي الرصيد الحالي.</p>':''}
- ${metrics([['ربح المبيعات بعد كلفة المباع',money(profit.sales-cost),'profit'],
-  ['المصروفات والتالف',money(expense),'expense'],['صافي الربح أو الخسارة',money(profit.total),'profit']])}</section>`+
- section('الشركاء ونسب الربح والخسارة',metrics([
+ ${metrics([[grossTitle,money(gross),'profit'],['المصروفات والتالف',money(expense),'expense'],
+  [data.workshop?'صافي دفتر الورشة':'صافي الربح أو الخسارة',money(profit.total),'profit']])}
+ ${data.profitHint?`<p class="hint">${escape(data.profitHint)}</p>`:''}</section>`+
+ (data.hasPartners===false?'':section('الشركاء ونسب الربح والخسارة',metrics([
   ['إجمالي رأس المال المساهم به',money(data.capitalTotal),'partners'],
   ['عدد الشركاء',String(data.partnerRows.length),'partners']
- ])+partnersTable(data),'partners');
+ ])+partnerLink+partnersTable(data),'partners','partners'));
 }
 function partnersTable(data){
  return table(['الشريك','مساهمته','نسبة المساهمة','نسبة الربح / الخسارة','ربح تقديري','خسارة تقديرية','الصافي المعتمد للفترة','المصروف بالفترة','المستحق'],data.partnerRows.map(p=>
@@ -122,7 +142,7 @@ function partnersTable(data){
 function invoiceTable(rows){
  return table(['الرقم','التاريخ','الجهة','الإجمالي','صافي الفاتورة','المدفوع','المتبقي','المتأخر','إجراء'],rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>
   row(action(r.number||'فتح الفاتورة','record',idOf(r)),date(r.date),escape(r.party),money(r.gross),money(r.amount),money(r.paid),money(r.due),
-   money(r.overdue),action('تعديل','edit',idOf(r)))));
+   money(r.overdue),r.edit?action('تعديل','edit',idOf(r)):'')));
 }
 function activity(rows){
  return table(['الحركة','التاريخ','الطرف','المبلغ','البيان','إجراء'],rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>
@@ -146,20 +166,30 @@ function detailHtml(data,sub,q){
  if(sub==='overdue')return invoiceTable(data.invoices.filter(r=>r.overdue>0));
  if(sub==='profit'){
   const p=data.profit;
-  return metrics([['صافي المبيعات',money(p.sales),'sale'],['كلفة المواد المباعة',money(p.cost),'sale'],
-   ['الإيرادات الأخرى الداخلة بالربح',money(p.income),'income'],['صافي التوصيل',money(p.delivery)],
-   ['المصروفات',money(p.expenses),'expense'],['التالف والاستهلاك',money(p.writeoff),'writeoff'],
-   ['صافي الربح أو الخسارة',money(p.total)]]);
+  return metrics([['صافي المبيعات',money(p.sales),'sale'],data.workshop?['صافي المشتريات',money(p.purchases),'purchase']:['كلفة المواد المباعة',money(p.cost),'sale'],
+   ['الإيرادات الأخرى',money(p.income),'income'],...(['processor','engineering'].includes(data.scope)?[['صافي التوصيل',money(p.delivery)]]:[]),
+   ['المصروفات',money(p.expenses),'expense'],...(data.workshop?[]:[['التالف وفروقات المخزون المحتسبة',money(p.writeoff),'writeoff']]),
+   [data.workshop?'صافي دفتر الورشة':'صافي الربح أو الخسارة',money(p.total)]])+(data.profitHint?`<p>${escape(data.profitHint)}</p>`:'');
  }
- if(sub==='partners')return partnersTable(data);
+ if(sub==='partners')return (!['engineering','processor'].includes(data.scope)?action('إدارة الشركاء','partner-book'):'')+partnersTable(data);
  if(sub==='stock'){
-  const materials=window.HASectionRegisters.materialRows(data.products,period(data.records,data));
-  return table(['المادة','الوحدة','الموجود الآن','المباع صافي','المشترى صافي','إجراء'],materials
+  const registers=window.HASectionRegisters,materials=registers.materialRows(data.products,period(data.records,data));
+  const demandRecords=kind=>data.records.filter(r=>r.kind===kind&&(kind!=='return'||r.originalKind==='sale'))
+   .map(r=>({date:r.date,items:(r.items||[]).map(i=>({id:i.productId,qty:i.qty}))}));
+  const counts=registers.inventoryDemand({sales:demandRecords('sale'),returns:demandRecords('return')},data.to);
+  const levels={high:'سحب عالي',medium:'سحب متوسط',none:'بدون سحب'};
+  return table(['المادة','الوحدة','الموجود الآن','المباع صافي','المشترى صافي','السحب آخر 30 يوم','إجراء'],materials
    .filter(r=>(r.product.name+' '+(r.product.barcode||'')).toLocaleLowerCase().includes(q.toLocaleLowerCase()))
-   .map(m=>row(action(m.product.name,'material',m.id),escape(m.product.unit),m.product.qty==null?'—':units.format(m.product.qty),
-    units.format(m.sold-m.returnedSale),units.format(m.bought-m.returnedPurchase),m.product.id?action('تعديل المادة','edit-material',m.product.id):'')));
+   .map(m=>{
+    const net=counts.get(String(m.product.id))||0,level=registers.demandLevel(net);
+    return row(action(m.product.name,'material',m.id),escape(m.product.unit),m.product.qty==null?'—':units.format(m.product.qty),
+     units.format(m.sold-m.returnedSale),units.format(m.bought-m.returnedPurchase),
+     m.product.id?`<span class="sr-demand-tag sr-demand-${level}">${levels[level]} · ${units.format(net)}</span>`:'—',
+     m.product.id&&!data.workshop?action('تعديل المادة','edit-material',m.product.id):'');
+   }));
  }
- if(sub==='transfers')return activity(period(data.records,data).filter(r=>r.kind==='transfer'));
+ if(sub==='transfers')return action('تحويل جديد','transfer-new')+activity(period(data.records,data).filter(r=>r.kind==='transfer'));
+ if(sub==='tickets')return activity(period(data.records,data).filter(r=>r.kind==='ticket'));
  if(sub==='expense')return activity(period(data.records,data).filter(r=>r.expenseRecord));
  if(sub==='income'||sub==='writeoff')return activity(period(data.records,data).filter(r=>r.kind===sub));
  return '';
@@ -169,11 +199,11 @@ function open(existing){
  if(!scope)return;
  const today=bridge().today();
  report=existing?.scope===scope&&existing.account===bridge().account()?existing:{scope,account:bridge().account(),from:today.slice(0,8)+'01',to:today,sub:'',selected:'',search:''};
- bridge().modal(title+' · '+(scope==='engineering'?'الهندسة المعمارية':'المعالجات'),style+
+ bridge().modal(title+' · '+(bridge().label?.(scope)||''),style+
   `<div class="fo-report"><div class="fo-controls">
    <label>من تاريخ<input type="date" name="fo-from" value="${escape(report.from)}" max="${today}"></label>
    <label>إلى تاريخ<input type="date" name="fo-to" value="${escape(report.to)}" max="${today}"></label>
-   ${action('عرض الفترة','apply')}${action('طباعة','print')}${action('حفظ PDF','pdf')}
+   ${action('عرض الفترة','apply')}${action('طباعة','print')}${action('حفظ PDF','pdf')}${action('تخصيص العرض','customize')}
   </div><p role="alert" data-fo-error hidden></p><div data-fo-content></div></div>`);
  draw();
 }
@@ -183,7 +213,12 @@ function draw(){
  try{
   const data=bridge().read(report.scope,report.from,report.to),{sub,selected,search}=report;
   report.data=data;
-  if(!sub){host.innerHTML=reportHtml(data);return;}
+  if(!sub){
+   host.innerHTML=(data.unknown?.length?`<p class="notice">حركات تحتاج سعر صرف حتى تدخل بالحسبة · ${data.unknown.map(escape).join('، ')}</p>`:'')+reportHtml(data);
+   const preferences=readPrefs('report',report.scope);
+   for(const group of host.querySelectorAll('[data-fo-group]'))group.hidden=preferences[group.dataset.foGroup]===false;
+   return;
+  }
   let contents,searchable=false,label=names[sub]||'تفاصيل الكشف';
   if(['customers','suppliers','debt'].includes(sub)){
    searchable=true;
@@ -235,15 +270,18 @@ function print(mode){
  if(!data)return;
  const temp=document.createElement('div');
  temp.innerHTML=reportHtml(data);
+ const prefs=readPrefs('report',report.scope);
+ for(const group of temp.querySelectorAll('[data-fo-group]'))if(prefs[group.dataset.foGroup]===false)group.remove();
  for(const button of temp.querySelectorAll('button')){
   if(button.closest('dd,td'))button.replaceWith(document.createTextNode(button.textContent));else button.remove();
  }
  bridge().print(style+`<article class="fo-report"><h2>${title}</h2><p>${escape(data.company)} · ${date(data.from)} — ${date(data.to)}</p>${temp.innerHTML}</article>`,title,mode);
 }
 document.addEventListener('click',event=>{
- const control=event.target.closest('[data-financial-overview],[data-fo-action],[data-fo-back]');
+ const control=event.target.closest('[data-financial-overview],[data-fo-action],[data-fo-back],[data-expanded-dashboard-customize]');
  if(!control)return;
  if(control.hasAttribute('data-financial-overview')){open();return;}
+ if(control.hasAttribute('data-expanded-dashboard-customize')){customizeDashboard();return;}
  if(!report||bridge()?.scope()!==report.scope||bridge().account()!==report.account)return;
  if(control.hasAttribute('data-fo-back')){open(report);return;}
  const {foAction:type,foId:id}=control.dataset;
@@ -258,6 +296,11 @@ document.addEventListener('click',event=>{
   Object.assign(report,{sub:type==='view'?id:type,selected:id,search:''});draw();return;
  }
  if(type==='cash'){bridge().cash(id,report);appendBack();return;}
+ if(type==='partner-book'){bridge().partnerBook();appendBack();return;}
+ if(type==='transfer-new'){window.HASectionRegisters?.transfer(undefined,'cash',()=>open(report));appendBack();return;}
+ if(type==='customize'){customizeReport();return;}
+ if(type==='save-report-prefs'){saveReportPrefs();return;}
+ if(type==='cancel-report-prefs'){open(report);return;}
  if(type==='partner'){bridge().partner(id);appendBack();return;}
  if(type==='voucher'){
   const ref=refFrom(id);
@@ -276,5 +319,107 @@ document.addEventListener('click',event=>{
  const record=report.data?.records.find(row=>idOf(row)===id)||report.data?.invoices.find(row=>idOf(row)===id);
  if(record&&(type==='record'||type==='edit'))openRecord(record,type==='edit');
 },true);
-window.HAFinancialOverview={totals,reportHtml};
+function prefsKey(type,scope){
+ return 'ha-accounting:overview:'+bridge().account()+':'+scope+':'+type;
+}
+function readPrefs(type,scope){
+ try{return JSON.parse(localStorage.getItem(prefsKey(type,scope))||'{}')||{};}catch{return {};}
+}
+function storePrefs(form,type,scope){
+ const prefs=readPrefs(type,scope);
+ for(const option of form.querySelectorAll('[type=checkbox]'))prefs[option.value]=option.checked;
+ try{localStorage.setItem(prefsKey(type,scope),JSON.stringify(prefs));return true;}
+ catch{
+  form.querySelector('[role=alert]').textContent='تعذّر حفظ تفضيل العرض على هذا الجهاز.';
+  return false;
+ }
+}
+function preferenceInputs(options,prefs){
+ return options.map(item=>`<label><input type="checkbox" value="${escape(item.key)}" ${prefs[item.key]===false?'':'checked'}>${escape(item.label)}</label>`).join('');
+}
+function customizeReport(){
+ const data=report.data;
+ if(!data)return;
+ const hidden=new Set([
+  ...(!data.hasTickets?['tickets']:[]),...(data.hasPartners===false?['partners']:[]),
+  ...(data.hasStock===false?['stock']:[]),...(data.hasPurchases===false?['purchase']:[])
+ ]);
+ const choices=groupKeys.map((key,i)=>({key,label:groupLabels[i]})).filter(item=>!hidden.has(item.key));
+ bridge().modal('تخصيص الكشف المالي',style+`<form class="fo-custom" data-expanded-report-prefs>
+  <fieldset><legend>الأقسام الظاهرة</legend>${preferenceInputs(choices,readPrefs('report',report.scope))}</fieldset>
+  <p role="alert"></p><div>${action('حفظ العرض','save-report-prefs')}${action('إلغاء','cancel-report-prefs')}</div>
+ </form>`);
+}
+function saveReportPrefs(){
+ const form=document.querySelector('[data-expanded-report-prefs]');
+ if(form&&storePrefs(form,'report',report.scope))open(report);
+}
+function dashboardItems(){
+ const root=document.querySelector('#view');
+ if(!root)return [];
+ const groups=[
+  {key:'tiles',label:'الاختصارات',selector:'.dashboard-tiles > button,.personal-quick-card,.haym-quick button'},
+  {key:'stats',label:'الأرصدة والإحصائيات',selector:'.dashboard-summary-cards > .stat,.simple-home .cards > .stat,.service-center .cards > .stat,.haym-card'}
+ ];
+ return groups.map(group=>{
+  const items=[...root.querySelectorAll(group.selector)].flatMap(node=>{
+   const name=node.querySelector('.label,strong,h3,b')?.textContent.trim()||node.getAttribute('aria-label')||'';
+   if(!name)return [];
+   const key=group.key+':'+(node.dataset.dashboardDetail||node.dataset.quick||node.dataset.personalMoney||node.dataset.go&&node.dataset.go+':'+name||name);
+   return [{node,key,label:name}];
+  });
+  return {...group,items};
+ }).filter(group=>group.items.length);
+}
+function dashboardActive(){
+ const scope=bridge()?.scope();
+ if(!scope||['processor','engineering'].includes(scope))return '';
+ const page=window.HA_SECTION_REGISTERS?.page();
+ return page==='dashboard'||scope==='service'&&page==='service'||scope==='workshop'&&page==='yemen'?scope:'';
+}
+function mountDashboard(){
+ const scope=dashboardActive();
+ if(!scope)return;
+ const root=document.querySelector('#view'),groups=dashboardItems();
+ if(!groups.length)return;
+ const prefs=readPrefs('dashboard',scope);
+ for(const {items} of groups)for(const {node,key} of items)node.toggleAttribute('data-expanded-hidden',prefs[key]===false);
+ const head=root.querySelector('.page-head,.haym-hero,.service-center .panel-head');
+ if(!head||head.querySelector('[data-expanded-dashboard-customize]'))return;
+ const button=document.createElement('button');
+ button.type='button';button.className='btn secondary small';button.dataset.expandedDashboardCustomize='';
+ button.textContent='تخصيص مربعات اللوحة';head.append(button);
+}
+function customizeDashboard(){
+ const scope=dashboardActive();
+ if(!scope)return;
+ const account=bridge().account(),prefs=readPrefs('dashboard',scope);
+ bridge().modal('تخصيص مربعات اللوحة',style+`<form class="fo-custom" id="expandedDashboardPrefs">
+  ${dashboardItems().map(group=>`<fieldset><legend>${group.label}</legend>${preferenceInputs(
+   [...new Map(group.items.map(item=>[item.key,item])).values()],prefs)}</fieldset>`).join('')}
+  <p role="alert"></p><div><button type="submit" class="btn">حفظ العرض</button></div>
+ </form>`);
+ const form=document.getElementById('expandedDashboardPrefs');
+ form.onsubmit=event=>{
+  event.preventDefault();
+  if(scope!==dashboardActive()||account!==bridge().account()||!storePrefs(form,'dashboard',scope))return;
+  document.getElementById('modal').close();mountDashboard();
+ };
+}
+const dashboardStyle=document.createElement('style');
+dashboardStyle.textContent='#view [data-expanded-hidden]{display:none!important}';
+document.head.append(dashboardStyle);
+const dashboardRoot=document.getElementById('view');
+if(dashboardRoot){
+ let queued=false;
+ const schedule=()=>{
+  if(queued)return;
+  queued=true;requestAnimationFrame(()=>{queued=false;mountDashboard();});
+ };
+ new MutationObserver(schedule).observe(dashboardRoot,{childList:true,subtree:true});
+ window.addEventListener('ha-accounting-auth-ready',schedule);
+ schedule();
+}
+
+window.HAFinancialOverview={totals,reportHtml,mountDashboard};
 })();

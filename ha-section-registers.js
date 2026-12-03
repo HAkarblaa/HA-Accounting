@@ -5,11 +5,12 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const number=value=>Number(value)||0;
 const key=value=>String(value??'').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,' ').trim();
 const format=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
-const money=value=>format.format(number(value))+' د.ع';
+const currency=()=>{const c=api()?.currency?.();return !c||c==='IQD'?'د.ع':c;};
+const money=value=>format.format(number(value))+' '+esc(currency());
 const qty=value=>new Intl.NumberFormat('en-US',{maximumFractionDigits:3}).format(number(value));
 const amount=(rows,field)=>rows.reduce((sum,row)=>sum+number(row[field]),0);
 const titles={sale:'فرز مبيعات الزبائن',purchase:'فرز مشتريات المجهزين',materials:'كشف حركة المواد',activity:'كشف الحركات',transfer:'تحويل بين الصندوق والمصرف'};
-const labels={sale:'فاتورة بيع',purchase:'فاتورة شراء',receipt:'سند قبض',expense:'مصروف / سند دفع',return:'مرتجع',stocktake:'جرد مخزون',adjustment:'تسوية مخزون',writeoff:'استهلاك / تالف',income:'إيراد خارجي',partner:'حركة شريك',transfer:'تحويل نقدي'};
+const labels={sale:'فاتورة بيع',purchase:'فاتورة شراء',receipt:'سند قبض',expense:'مصروف / سند دفع',return:'مرتجع',stocktake:'جرد مخزون',adjustment:'تسوية مخزون',writeoff:'استهلاك / تالف',income:'إيراد خارجي',partner:'حركة شريك',transfer:'تحويل نقدي',ticket:'وصل صيانة / استبدال',entry:'قيد مالي'};
 const button=(text,action,value='')=>`<button type="button" class="btn secondary small" data-sr-action="${action}" data-sr-value="${esc(value)}">${text}</button>`;
 const table=(heads,rows)=>`<div class="table-wrap"><table><thead><tr>${heads.map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${heads.length}">ماكو سجلات ضمن الفلتر.</td></tr>`}</tbody></table></div>`;
 const row=(...cells)=>'<tr>'+cells.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>';
@@ -106,9 +107,9 @@ function open(type,options={}){
  controls?.addEventListener('input',draw);controls?.addEventListener('change',draw);
  draw();
 }
-function transfer(id,from='cash'){
+function transfer(id,from='cash',onSaved){
  const scope=api()?.scope();
- if(!scope)return;
+ if(!scope||scope==='workshop')return;
  const [cash,bank]=api().balances();
  const existing=id?api().read().records.find(r=>r.kind==='transfer'&&r.id===id):null;
  if(id&&!existing)return;
@@ -116,7 +117,7 @@ function transfer(id,from='cash'){
   <label>الاتجاه<select name="direction"><option value="cash" ${(existing?.from||from)==='cash'?'selected':''}>من الصندوق إلى المصرف</option>
   <option value="bank" ${(existing?.from||from)==='bank'?'selected':''}>من المصرف إلى الصندوق</option></select></label>
   <label>التاريخ<input type="date" name="date" value="${esc(existing?.date||api().today())}" required></label>
-  <label>المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" value="${esc(existing?.amount)}" required></label>
+  <label>المبلغ (${esc(currency())})<input name="amount" type="number" min="0.01" step="0.01" value="${esc(existing?.amount)}" required></label>
   <label>البيان<input name="note" maxlength="250" value="${esc(existing?.note)}" required></label></div>
   <p class="hint">الصندوق ${money(cash)} · المصرف ${money(bank)}. المبلغ يطلع من الحساب المصدر ويدخل للحساب الثاني.</p><p role="alert" data-sr-error hidden></p>
   <div class="form-actions"><button class="btn" type="submit">حفظ التحويل</button>${button('إلغاء','close')}</div></form>`);
@@ -127,7 +128,8 @@ function transfer(id,from='cash'){
   if(saved||api().scope()!==scope)return;
   try{
    api().saveTransfer({...Object.fromEntries(new FormData(form)),id,revision:existing?.revision});
-   saved=true;api().close();api().refresh();open('activity',{filter:'transfer'});
+   saved=true;api().close();api().refresh();
+   if(onSaved)onSaved();else open('activity',{filter:'transfer'});
   }catch(error){const el=form.querySelector('[data-sr-error]');el.hidden=false;el.textContent=error.message;}
  };
 }
@@ -161,20 +163,22 @@ function inventoryDemand(data,end){
 }
 function demandLevel(count){return count>=10?'high':count>0?'medium':'none';}
 function mountDemand(root,route){
- if(!['processor-inventory','engineering-inventory'].includes(route)||root.querySelector('[data-sr-demand-controls]'))return;
- const edit=route==='processor-inventory'?'[data-processor-product-edit]':'[data-engx="material"][data-engx-id]';
+ if(!['processor-inventory','engineering-inventory','inventory'].includes(route)||root.querySelector('[data-sr-demand-controls]'))return;
+ const edit=route==='processor-inventory'?'[data-processor-product-edit]':route==='engineering-inventory'?
+  '[data-engx="material"][data-engx-id]':'[data-edit-product]';
  const buttons=[...root.querySelectorAll('tbody '+edit)];
  if(!buttons.length)return;
  const totals=inventoryDemand(api().demand(),api().today());
  const rows=buttons.map((button,index)=>{
-  const id=button.dataset.processorProductEdit||button.dataset.engxId;
+  const id=button.dataset.processorProductEdit||button.dataset.engxId||button.dataset.editProduct;
   const tr=button.closest('tr'),count=totals.get(id)||0,level=demandLevel(count);
   const tag=document.createElement('span');
   tag.className='sr-demand-tag sr-demand-'+level;
   tag.textContent=demandLabels[level]+' · '+qty(count);
   tag.title='صافي الوحدات المباعة خلال آخر 30 يوم';
   tr.dataset.srDemandLevel=level;
-  tr.cells[0].append(document.createElement('br'),tag);
+  const prior=tr.querySelector('.demand-badge');
+  if(prior)prior.replaceWith(tag);else tr.cells[0].append(document.createElement('br'),tag);
   return {tr,count,level,index};
  });
  const table=rows[0].tr.closest('.table-wrap')||rows[0].tr.closest('table');
@@ -189,7 +193,7 @@ function mountDemand(root,route){
  </div>`);
  const controls=table.previousElementSibling,filter=controls.querySelector('[data-sr-demand-filter]'),sorter=controls.querySelector('[data-sr-demand-sort]');
  controls.addEventListener('change',event=>{
-  for(const item of rows)item.tr.hidden=!!filter.value&&item.level!==filter.value;
+  for(const item of rows)item.tr.toggleAttribute('data-sr-demand-hidden',!!filter.value&&item.level!==filter.value);
   if(event.target===sorter){
    const body=rows[0].tr.parentNode;
    const sorted=[...rows].sort((a,b)=>(sorter.checked?b.count-a.count:0)||a.index-b.index);
@@ -201,11 +205,14 @@ function mount(root){
  if(!api()?.scope()||!root||root.hidden)return;
  const route=api().page();
  mountDemand(root,route);
- const head=root.querySelector('.page-head');
+ const head=root.querySelector('.page-head,.haym-hero,.service-center .panel-head');
  if(!head||head.querySelector('[data-sr-toolbar]'))return;
- const focus=route.endsWith('sales')||route.endsWith('pos')?['sale']:route.endsWith('purchases')?['purchase']:route.endsWith('inventory')||route.endsWith('stocktake')?['materials']:['sale','purchase','materials','activity','transfer'];
- const main=['sale','purchase','materials','activity','transfer'];
+ const scope=api().scope();
+ const main=['sale',...(scope==='service'?[]:['purchase']),...(scope==='personal'?[]:['materials']),'activity',...(scope==='workshop'?[]:['transfer'])];
+ const focus=route.endsWith('sales')||route.endsWith('pos')?['sale']:route.endsWith('purchases')?['purchase']:
+  route.endsWith('inventory')||route.endsWith('stocktake')?['materials']:[];
  head.insertAdjacentHTML('beforeend',`<div class="sr-toolbar" data-sr-toolbar>${[...new Set([...focus,...main])].map(type=>button(titles[type],type)).join('')}</div>`);
+ if(!['processor','engineering'].includes(scope))return;
  const shortcuts=[
   [/^(إجمالي )?المبيعات$/,'sale',''],
   [/^(إجمالي )?المشتريات$/,'purchase',''],
@@ -260,6 +267,17 @@ document.addEventListener('click',event=>{
  if(action==='edit'){if(record.kind==='transfer')transfer(record.id);else api().openRecord(record,true);}
 },true);
 window.HASectionRegisters={mount,parties,materialRows,range,inventoryDemand,demandLevel,transfer};
-window.addEventListener('ha-accounting-auth-ready',()=>mount(document.getElementById('view')));
-mount(document.getElementById('view'));
+const mainView=document.getElementById('view');
+const stockStyle=document.createElement('style');
+stockStyle.textContent='[data-sr-demand-hidden]{display:none!important}';
+document.head.append(stockStyle);
+window.addEventListener('ha-accounting-auth-ready',()=>mount(mainView));
+if(mainView){
+ let workshopPending=false;
+ new MutationObserver(()=>{
+  if(api()?.scope()!=='workshop'||workshopPending)return;
+  workshopPending=true;requestAnimationFrame(()=>{workshopPending=false;mount(mainView);});
+ }).observe(mainView,{childList:true,subtree:true});
+ mount(mainView);
+}
 })();
