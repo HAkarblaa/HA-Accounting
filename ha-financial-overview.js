@@ -183,9 +183,12 @@ function partiesTable(groups,filter){
     sideLabel(value)+' '+money(Math.abs(value)),money(r.overdue));
   }));
 }
-function freightTable(data,showOutstanding=false){
+function freightTable(data,showOutstanding=false,search=''){
  const charged=period(data.freight?.charges||[],data);
- const entries=showOutstanding?(data.freight?.charges||[]).filter(r=>r.date>=data.from||r.remaining>0||r.unsettledLegacy):charged;
+ const query=String(search).trim().toLocaleLowerCase();
+ const entries=(showOutstanding?(data.freight?.charges||[]).filter(r=>r.date>=data.from||r.remaining>0||r.unsettledLegacy):charged)
+  .filter(r=>[r.number,r.party].some(value=>String(value||'').toLocaleLowerCase().includes(query)))
+  .sort((a,b)=>b.date.localeCompare(a.date));
  const credits=period(data.freight?.credits||[],data);
  return metrics([['أجور النقل خلال الفترة',money(sum(charged,'amount'))],
   ['أجور النقل المسترجعة خلال الفترة',money(sum(credits,'amount'))],
@@ -195,7 +198,7 @@ function freightTable(data,showOutstanding=false){
    row(action(r.number||'فتح الفاتورة','voucher',refToken(r.ref)),date(r.date),escape(r.party||'—'),
     r.included?'مع الفاتورة':'منفصل',money(r.amount),r.unsettledLegacy?'غير موثّق':money(r.paid),
     r.remaining==null?'—':money(r.remaining),r.unsettledLegacy?'تحتاج مراجعة':r.remaining?(r.paid?'مدفوع جزئياً':'آجل'):'مسدّد',
-    action('تعديل الحالة','freight-edit',r.id))));
+    action('ربط / فصل','freight-edit',r.id))));
 }
 function detailHtml(data,sub,q){
  const model=totals(data);
@@ -230,7 +233,7 @@ function detailHtml(data,sub,q){
  if(sub==='transfers')return action('تحويل جديد','transfer-new')+activity(period(data.records,data).filter(r=>r.kind==='transfer'));
  if(['vouchers','receipts','payments'].includes(sub))return voucherDetails(data,sub,q);
  if(sub==='tickets')return activity(period(data.records,data).filter(r=>r.kind==='ticket'));
- if(sub==='freight')return freightTable(data,true);
+ if(sub==='freight')return freightTable(data,true,q);
  if(sub==='expense'){
   const rows=period(data.records,data).filter(r=>r.expenseRecord&&!String(r.id).startsWith('freight:'));
   return activity(rows)+(data.freight?section('أجور النقل والتوصيل',freightTable(data)):'' );
@@ -238,11 +241,11 @@ function detailHtml(data,sub,q){
  if(sub==='income'||sub==='writeoff')return activity(period(data.records,data).filter(r=>r.kind===sub));
  return '';
 }
-function open(existing){
+function open(existing,initialSub=''){
  const scope=bridge()?.scope();
  if(!scope)return;
  const today=bridge().today();
- report=existing?.scope===scope&&existing.account===bridge().account()?existing:{scope,account:bridge().account(),from:today.slice(0,8)+'01',to:today,sub:'',selected:'',search:''};
+ report=existing?.scope===scope&&existing.account===bridge().account()?existing:{scope,account:bridge().account(),from:initialSub==='freight'?'2000-01-01':today.slice(0,8)+'01',to:today,sub:initialSub,selected:'',search:''};
  bridge().modal(title+' · '+(bridge().label?.(scope)||''),style+
   `<div class="fo-report"><div class="fo-controls">
    <label>من تاريخ<input type="date" name="fo-from" value="${escape(report.from)}" max="${today}"></label>
@@ -282,7 +285,7 @@ function draw(){
       i.price==null?'—':money(i.price),r.edit?action('تعديل','edit',idOf(r)):'')));
    }
   }else{
-   searchable=['stock','vouchers','receipts','payments'].includes(sub);contents=detailHtml(data,sub,search);
+   searchable=['stock','vouchers','receipts','payments','freight'].includes(sub);contents=detailHtml(data,sub,search);
   }
   host.innerHTML=`${action('رجوع للكشف الشامل','view','')}${heading(label)}${searchable?`<label class="fo-search">بحث بالاسم أو الرقم <input type="search" data-fo-search value="${escape(search)}"></label>`:''}${contents||'<p>ماكو تفاصيل لهذه الحركة.</p>'}`;
   const field=host.querySelector('[data-fo-search]');
@@ -316,7 +319,7 @@ function print(mode){
  const voucherView=['vouchers','receipts','payments'].includes(report.sub);
  const freightView=report.sub==='freight';
  const paperTitle=voucherView||freightView?names[report.sub]:title;
- temp.innerHTML=freightView?freightTable(data,true):voucherView?voucherDetails(data,report.sub,report.search):reportHtml(data);
+ temp.innerHTML=freightView?freightTable(data,true,report.search):voucherView?voucherDetails(data,report.sub,report.search):reportHtml(data);
  const prefs=readPrefs('report',report.scope);
  for(const group of temp.querySelectorAll('[data-fo-group]'))if(prefs[group.dataset.foGroup]===false)group.remove();
  for(const button of temp.querySelectorAll('button')){
@@ -327,7 +330,7 @@ function print(mode){
 document.addEventListener('click',event=>{
  const control=event.target.closest('[data-financial-overview],[data-fo-action],[data-fo-back],[data-expanded-dashboard-customize]');
  if(!control)return;
- if(control.hasAttribute('data-financial-overview')){open();return;}
+ if(control.hasAttribute('data-financial-overview')){open(undefined,control.dataset.financialOverview==='freight'?'freight':'');return;}
  if(control.hasAttribute('data-expanded-dashboard-customize')){customizeDashboard();return;}
  if(!report||bridge()?.scope()!==report.scope||bridge().account()!==report.account)return;
  if(control.hasAttribute('data-fo-back')){open(report);return;}
@@ -337,7 +340,7 @@ document.addEventListener('click',event=>{
   if(!from||!to||from>to||to>bridge().today()){
    warning.hidden=false;warning.textContent='اختار فترة صحيحة ونهايتها ما تتجاوز اليوم.';return;
   }
-  warning.hidden=true;Object.assign(report,{from,to,sub:'',search:''});draw();return;
+  warning.hidden=true;Object.assign(report,{from,to,sub:report.sub==='freight'?'freight':'',search:''});draw();return;
  }
  if(type==='view'||type==='party'||type==='material'){
   Object.assign(report,{sub:type==='view'?id:type,selected:id,search:''});draw();return;

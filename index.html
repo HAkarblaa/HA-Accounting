@@ -1,10 +1,15 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261204-return-shortcuts-v123">
+<meta name="ha-app-build" content="20261204-freight-shortcut-v124">
 <style>
 .invoice-entry-tabs,.invoice-return-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .invoice-entry-tabs button{flex:1 1 135px;max-width:240px}
+.freight-placement,.freight-payment{border:1px solid #d0dcec;border-radius:10px;margin:10px 0;padding:10px}
+.freight-placement legend,.freight-payment legend{font-weight:700;color:#18536d;padding:0 6px}
+.freight-placement label{display:flex;align-items:center;gap:10px;padding:8px;margin:5px 0;background:#eef5fb;border-radius:7px;cursor:pointer}
+.freight-placement small{display:block;color:#466279;margin-block-start:3px}
+.freight-payment[hidden]{display:none!important}
 .invoice-entry-tabs [aria-current="page"]{font-weight:700}
 .invoice-return-actions+ p{margin-block:0 12px}
 #sharedReturnForm .field[hidden],#modalBody .field[hidden]:has(#prChooseMode){display:none!important}
@@ -1750,9 +1755,15 @@ function invoiceDashboardTiles(root,scope,current){
    (engineering?' data-egx-tile="returns"':'')+'><span class="module-ico dashboard-tile-icon">↩</span><strong>فواتير المرتجعات</strong><small>مرتجعات البيع والشراء</small></button>');
   returns=purchase.nextElementSibling;
  }
- if(grid.querySelector('[data-financial-overview]'))return;
- returns.insertAdjacentHTML('afterend','<button type="button" class="processor-module-card" style="--card-color:#168776" data-financial-overview'+
-  (engineering?' data-egx-tile="financial-accounts"':'')+'><span class="module-ico dashboard-tile-icon">▥</span><strong>الحسابات</strong><small>الكشف المالي الشامل</small></button>');
+ let accounts=grid.querySelector('[data-financial-overview=""]');
+ if(!accounts){
+  returns.insertAdjacentHTML('afterend','<button type="button" class="processor-module-card" style="--card-color:#168776" data-financial-overview'+
+   (engineering?' data-egx-tile="financial-accounts"':'')+'><span class="module-ico dashboard-tile-icon">▥</span><strong>الحسابات</strong><small>الكشف المالي الشامل</small></button>');
+  accounts=returns.nextElementSibling;
+ }
+ if(!grid.querySelector('[data-financial-overview="freight"]'))accounts.insertAdjacentHTML('afterend',
+  '<button type="button" class="processor-module-card" style="--card-color:#9b6a31" data-financial-overview="freight"'+
+  (engineering?' data-egx-tile="freight-link-split"':'')+'><span class="module-ico dashboard-tile-icon">↔</span><strong>ربط وفصل أجور النقل</strong><small>ضمن الفاتورة أو كمصروف مستقل</small></button>');
 }
 
 function purchaseSaleReturnTab(current,scope){
@@ -2528,7 +2539,7 @@ function processorDashboardLayoutModel(root,value){
  return groups.map(([id,title,selector])=>{
   const host=root.querySelector(selector),items=Array.from(host?.children||[]).map((node,index)=>{
    const label=node.querySelector('strong,.label')?.textContent.trim()||'مربع';
-   const key=id==='sections'?'section:'+(node.hasAttribute('data-financial-overview')?'financial-accounts':node.dataset.go||node.dataset.quick||(node.dataset.prReturnType?'return-'+node.dataset.prReturnType:'external-income')):'stat:'+label;
+   const key=id==='sections'?'section:'+(node.hasAttribute('data-financial-overview')?(node.dataset.financialOverview||'financial-accounts'):node.dataset.go||node.dataset.quick||(node.dataset.prReturnType?'return-'+node.dataset.prReturnType:'external-income')):'stat:'+label;
    if(!node.dataset.dashboardDefaultIndex)node.dataset.dashboardDefaultIndex=String(index+1);
    node.dataset.dashboardTile=key;
    return {key,label,node,index:+node.dataset.dashboardDefaultIndex};
@@ -3695,16 +3706,24 @@ function freightChangeModal(id,scope,resume){
  if(!doc)return;
  const before=JSON.stringify(doc),included=freightIncluded(doc),canSwitch=canChangeFreight(doc,scope);
  const row=overviewFreight(scope,iso()).charges.find(r=>r.id===doc.id);
- openModal('أجرة النقل · '+esc(doc.number),`<form id="haFreightEdit">
-  <div class="form-grid">
-   <div class="field"><label>حساب أجرة النقل</label><select name="mode" ${canSwitch?'':'disabled'}>
-    <option value="included" ${included?'selected':''}>ضمن إجمالي الفاتورة</option>
-    <option value="separate" ${included?'':'selected'}>مصروف مستقل عن الفاتورة</option>
-   </select></div>
-   <div class="field"><label>تسجيل دفعة نقل مستقلة</label><input type="number" name="amount" min="0" step="0.01" value="0"></div>
-   <div class="field"><label>تاريخ السداد</label><input type="date" name="date" min="${esc(doc.date)}" max="${iso()}" value="${iso()}"></div>
-   <div class="field"><label>السداد من</label><select name="channel"><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></div>
-  </div>
+ const goods=processorReturnRound(dsNumber(doc.amount)-(included?dsNumber(doc.deliveryFee):0));
+ openModal('ربط وفصل أجور النقل · '+esc(doc.number),`<form id="haFreightEdit">
+  <fieldset class="freight-placement" ${canSwitch?'':'disabled'}>
+   <legend>وين تنحسب أجرة النقل؟</legend>
+   <label><input type="radio" name="mode" value="included" ${included?'checked':''}>
+    <span><strong>ربط النقل بالفاتورة</strong><small>إجمالي الفاتورة ${esc(engineeringMoney(goods+dsNumber(doc.deliveryFee)))} </small></span></label>
+   <label><input type="radio" name="mode" value="separate" ${included?'':'checked'}>
+    <span><strong>فصل النقل عن الفاتورة</strong><small>إجمالي الفاتورة ${esc(engineeringMoney(goods))} · النقل مصروف مستقل</small></span></label>
+  </fieldset>
+  <p class="hint">الحالة الحالية · ${included?'مرتبط بالفاتورة':'مصروف مستقل'}</p>
+  <fieldset class="freight-payment" data-freight-payment ${included||!canSwitch?'hidden disabled':''}>
+   <legend>دفعة النقل المستقل</legend>
+   <div class="form-grid">
+    <div class="field"><label>المبلغ المدفوع الآن</label><input type="number" name="amount" min="0" step="0.01" value="0"></div>
+    <div class="field"><label>تاريخ السداد</label><input type="date" name="date" min="${esc(doc.date)}" max="${iso()}" value="${iso()}"></div>
+    <div class="field"><label>السداد من</label><select name="channel"><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></div>
+   </div>
+  </fieldset>
   <p class="hint">${esc('أجرة النقل '+engineeringMoney(doc.deliveryFee)+' · المسدد '+engineeringMoney(row?.paid||0))}.</p>
   <p class="hint">النقل المنفصل يبقى آجلاً لحد تسجيل الدفع. النقل المدمج يتسدد من دفعات الفاتورة. إذا حالة النقل القديم غير موثّقة، أدخل السداد فقط إذا تأكدت منه.</p>
   ${canSwitch?'':'<p class="notice">تغيير طريقة الحساب يحتاج معالجة الأقساط أو المرتجعات المرتبطة أو سعر الصرف أولاً.</p>'}
@@ -3712,7 +3731,13 @@ function freightChangeModal(id,scope,resume){
   <div class="form-actions"><button type="submit" class="btn">حفظ الحالة</button>
   ${included&&row?.remaining>0?'<button type="button" class="btn secondary" data-freight-invoice-settle>تسديد من الفاتورة</button>':''}</div>
  </form>`);
- const form=document.getElementById('haFreightEdit');
+ const form=document.getElementById('haFreightEdit'),payment=form.querySelector('[data-freight-payment]');
+ form.addEventListener('change',event=>{
+  if(event.target.name!=='mode')return;
+  const separate=event.target.value==='separate'&&canSwitch;
+  payment.hidden=!separate;
+  payment.disabled=!separate;
+ });
  form.querySelector('[data-freight-invoice-settle]')?.addEventListener('click',()=>{
   if(sectionRegisterScope()!==scope||!freightRecords(scope).some(d=>d===doc&&JSON.stringify(d)===before))return;
   if(scope==='processor')processorSettle(doc.id);else engineeringSettle(doc.id);
@@ -5535,14 +5560,14 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-personal-print-center.js?v=2-paper-templates"></script>
 <script defer src="./ha-daily-profit.js?v=5-sold-cost"></script>
 <script defer src="./ha-section-registers.js?v=6-overview"></script>
-<script defer src="./ha-financial-overview.js?v=4"></script>
+<script defer src="./ha-financial-overview.js?v=5"></script>
 <script defer src="./ha-admin-demo.js?v=4-demand"></script>
 <script defer src="./supabase-2.118.0.js"></script>
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-staff.js?v=9-engineering"></script>
 <script defer src="./auth-client.js?v=102-invoice-review"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=123"></script>
+<script defer src="./ha-app-update.js?v=124"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');

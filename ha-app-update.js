@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261204-return-shortcuts-v123';
+  const build = '20261204-freight-shortcut-v124';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
