@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261204-freight-v121';
+  const build = '20261204-return-invoices-v122';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
