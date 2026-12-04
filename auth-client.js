@@ -15,10 +15,20 @@ function watchWorkspace(user){
  if(staffContext||window.HA_ADMIN_DEMO)return;
  if(!client||!user?.id)return;
  if(workspaceChannel)client.removeChannel(workspaceChannel);
+ const liveMarket=moduleType==='market';
+ let requestedRevision=0, realtimeReady=false;
  const receiveWorkspace=payload=>{
   const remote=payload?.new?.data,revision=payload?.new?.updated_at;
-  if(!remote||typeof remote!=='object'||logoutRequested||currentUser?.id!==user.id)return;
-  const knownRevision=localStorage.getItem(revisionKey(user.id));if(revision&&knownRevision&&Date.parse(revision)<=Date.parse(knownRevision))return;
+  if(logoutRequested||currentUser?.id!==user.id)return;
+  const revisionTime=Date.parse(revision)||0;
+  const knownRevision=localStorage.getItem(revisionKey(user.id));
+  if(revision&&knownRevision&&revisionTime<=Date.parse(knownRevision))return;
+  if(liveMarket&&revisionTime&&(!remote||window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open)){
+   requestedRevision=Math.max(requestedRevision,revisionTime);
+   scheduleLivePull();
+   return;
+  }
+  if(!remote||typeof remote!=='object')return;
   const applyWhenSafe=()=>{
    if(logoutRequested||currentUser?.id!==user.id||window.HA_ADMIN_DEMO)return;
    if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open)return;
@@ -66,30 +76,58 @@ function watchWorkspace(user){
   };
   applyWhenSafe();
  };
- workspaceChannel=client.channel('ha-accounting-workspace-'+user.id)
-  .on('postgres_changes',{event:'*',schema:'public',table:'accounting_workspaces',filter:`user_id=eq.${user.id}`},receiveWorkspace)
-  .subscribe(status=>{
-   const ready=status==='SUBSCRIBED';
-   if(!ready&&(status==='CHANNEL_ERROR'||status==='TIMED_OUT'))console.warn('HA workspace realtime unavailable; using periodic refresh.');
-  });
  if(workspacePollTimer)clearInterval(workspacePollTimer);
- let polling=false;
- const pollWorkspace=async()=>{
-  if(polling||!currentUser||currentUser.id!==user.id||!navigator.onLine||document.visibilityState==='hidden'||localStorage.getItem(pendingKey(user.id))==='1'||window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open)return;
+ let polling=false,livePullTimer=0;
+ const isActive=()=>!logoutRequested&&currentUser?.id===user.id&&navigator.onLine;
+ const isBusy=()=>window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open;
+ function scheduleLivePull(delay=0){
+  if(polling||livePullTimer||!isActive())return;
+  livePullTimer=setTimeout(()=>{
+   livePullTimer=0;
+   if(workspaceChannel!==channel||!isActive())return;
+   if(isBusy()){scheduleLivePull(400);return;}
+   void pollWorkspace(true);
+  },delay);
+ }
+ const pollWorkspace=async(realtime=false)=>{
+  if(polling||!isActive()||(!realtime&&document.visibilityState==='hidden')||localStorage.getItem(pendingKey(user.id))==='1'||isBusy())return;
+  const revisionWhenStarted=requestedRevision;
   polling=true;
   try{await withSyncDeadline(async signal=>{
    const {data:metadata,error:metadataError}=await syncQuery(client.from('accounting_workspaces').select('updated_at').eq('user_id',user.id).maybeSingle(),signal);
    if(metadataError)throw metadataError;
-   if(!metadata?.updated_at||logoutRequested||currentUser?.id!==user.id)return;
+   if(!metadata?.updated_at||!isActive())return;
    const known=localStorage.getItem(revisionKey(user.id));
    if(known&&Date.parse(metadata.updated_at)<=Date.parse(known))return;
    if(localStorage.getItem(pendingKey(user.id))==='1')return;
    const {data,error}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
    if(error)throw error;if(data?.data)receiveWorkspace({new:data});
-  });}catch(error){console.warn('HA workspace refresh failed',error);}finally{polling=false;}
+  });}catch(error){console.warn('HA workspace refresh failed',error);}finally{
+   polling=false;
+   const known=Date.parse(localStorage.getItem(revisionKey(user.id)))||0;
+   if(known>=requestedRevision)requestedRevision=0;
+   if(requestedRevision>revisionWhenStarted||requestedRevision&&isBusy())scheduleLivePull(400);
+  }
  };
- refreshWorkspaceOnResume=pollWorkspace;
- workspacePollTimer=setInterval(pollWorkspace,45000);
+ const channel=client.channel('ha-accounting-workspace-'+user.id)
+  .on('postgres_changes',{event:'*',schema:'public',table:'accounting_workspaces',filter:`user_id=eq.${user.id}`},receiveWorkspace);
+ workspaceChannel=channel;
+ channel.subscribe(status=>{
+  if(workspaceChannel!==channel)return;
+  realtimeReady=status==='SUBSCRIBED';
+  if(liveMarket&&(realtimeReady||status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'))scheduleLivePull();
+  if(!realtimeReady&&(status==='CHANNEL_ERROR'||status==='TIMED_OUT'))console.warn('HA workspace realtime unavailable; using periodic refresh.');
+ });
+ refreshWorkspaceOnResume=()=>pollWorkspace();
+ if(liveMarket){
+  let lastCheck=Date.now();
+  workspacePollTimer=setInterval(()=>{
+   if(requestedRevision||Date.now()-lastCheck>=(realtimeReady?30000:5000)){
+    lastCheck=Date.now();
+    void pollWorkspace();
+   }
+  },5000);
+ }else workspacePollTimer=setInterval(pollWorkspace,45000);
 }
 
 const showMessage=(text,ok=false)=>{msg.textContent=text;msg.classList.toggle('success',ok);};
@@ -163,7 +201,7 @@ window.addEventListener('ha-accounting-save',()=>{
  const user=currentUser;
  localStorage.setItem(pendingKey(user.id),'1');
  showWorkspaceMessage(navigator.onLine?'محفوظ على الجهاز · جارٍ الرفع للسحابة':'محفوظ على الجهاز · بانتظار الإنترنت');
- if(navigator.onLine)queueWorkspaceUpload(user);
+ if(navigator.onLine)queueWorkspaceUpload(user,moduleType==='market'?0:900);
 });
 if(!window.supabase?.createClient||!cfg.url||!cfg.publishableKey){
  if(startOfflineFromCache())return;
