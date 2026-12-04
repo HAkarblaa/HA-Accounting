@@ -11,9 +11,9 @@ const money=value=>{
 };
 const rate=value=>value==null?'—':decimal.format(value)+'٪';
 const title='الكشف المالي الشامل';
-const groupKeys=['funds','parties','sales','purchase','stock','pnl','summary','partners','tickets'];
-const groupLabels=['الأموال والأرصدة','الزبائن والمجهّزون','المبيعات','المشتريات','المخزون','المصروفات والإيرادات','الملخص النهائي','الشركاء','وصولات الصيانة'];
-const names={tickets:'وصولات الصيانة والاستبدال',cash:'الصندوق',bank:'المصرف',sale:'المبيعات',purchase:'المشتريات',stock:'المخزون',expense:'المصروفات',income:'الإيرادات الخارجية',profit:'الربح والخسارة',partners:'الشركاء',debt:'أرصدة الجهات',transfers:'التحويلات'};
+const groupKeys=['funds','vouchers','parties','sales','purchase','stock','pnl','summary','partners','tickets'];
+const groupLabels=['الأموال والأرصدة','سندات القبض والدفع','الزبائن والمجهّزون','المبيعات','المشتريات','المخزون','المصروفات والإيرادات','الملخص النهائي','الشركاء','وصولات الصيانة'];
+const names={vouchers:'سندات القبض والدفع',receipts:'سندات القبض',payments:'سندات الدفع',tickets:'وصولات الصيانة والاستبدال',cash:'الصندوق',bank:'المصرف',sale:'المبيعات',purchase:'المشتريات',stock:'المخزون',expense:'المصروفات',income:'الإيرادات الخارجية',profit:'الربح والخسارة',partners:'الشركاء',debt:'أرصدة الجهات',transfers:'التحويلات'};
 const sum=(rows,field)=>rows.reduce((n,row)=>n+number(row[field]),0);
 const period=(rows,report)=>rows.filter(row=>row.date>=report.from&&row.date<=report.to);
 const action=(label,type,id='')=>`<button type="button" class="btn secondary small" data-fo-action="${type}" data-fo-id="${escape(id)}">${escape(label)}</button>`;
@@ -74,6 +74,25 @@ function totals(data){
   assets:historical?null:moneyOnHand+data.stock+receivable,
   netAssets:historical?null:moneyOnHand+data.stock+receivable-payable};
 }
+function vouchersInPeriod(data,kind){
+ return period(data.vouchers||[],data).filter(v=>!kind||v.kind===kind);
+}
+function voucherSummary(data){
+ const receipts=vouchersInPeriod(data,'receipt'),payments=vouchersInPeriod(data,'payment');
+ return metrics([
+  ['عدد سندات القبض',String(receipts.length),'receipts'],['إجمالي سندات القبض',money(sum(receipts,'amount')),'receipts'],
+  ['عدد سندات الدفع',String(payments.length),'payments'],['إجمالي سندات الدفع',money(sum(payments,'amount')),'payments']
+ ]);
+}
+function voucherDetails(data,view,search){
+ const kind=view==='receipts'?'receipt':view==='payments'?'payment':'';
+ const query=String(search||'').trim().toLocaleLowerCase();
+ const rows=vouchersInPeriod(data,kind).filter(v=>[v.number,v.party].some(t=>String(t||'').toLocaleLowerCase().includes(query)))
+  .sort((a,b)=>b.date.localeCompare(a.date));
+ return table(['نوع السند','رقم السند','التاريخ','الجهة','المبلغ المسجّل','البيان'],rows.map(v=>
+  row(v.kind==='receipt'?'قبض':'دفع',v.ref?action(v.number||'فتح السند','voucher',refToken(v.ref)):escape(v.number||'—'),
+   date(v.date),escape(v.party||'—'),money(v.amount),escape(v.note||'—'))));
+}
 function reportHtml(data){
  const model=totals(data),profit=data.profit;
  const cash=data.cards.map(r=>row(action(names[r.side],'cash',r.side),money(r.opening),money(r.debit),money(r.credit),money(r.closing)));
@@ -88,6 +107,8 @@ function reportHtml(data){
  return section('الأموال والأرصدة',metrics([['مجموع النقد المتوفر',money(model.moneyOnHand),'funds']])+
   table(['الحساب','رصيد البداية','الداخل','الخارج','رصيد النهاية'],cash)+
   (data.hasTransfers!==false?action('كشف التحويلات','view','transfers')+action('تحويل جديد','transfer-new'):''),'','funds')+
+ section('سندات القبض والدفع',voucherSummary(data)+
+  '<p class="hint">المجاميع حسب مبالغ السندات الأصلية المسجلة في الفترة. حركات الإرجاع والتحويلات تظهر في كشوفها.</p>','vouchers','vouchers')+
  section('الزبائن والمجهّزون',metrics([
   ['إجمالي المبالغ إلك',money(model.receivable),'debt'],
   ['إجمالي المبالغ عليك',money(model.payable),'debt'],
@@ -189,6 +210,7 @@ function detailHtml(data,sub,q){
    }));
  }
  if(sub==='transfers')return action('تحويل جديد','transfer-new')+activity(period(data.records,data).filter(r=>r.kind==='transfer'));
+ if(['vouchers','receipts','payments'].includes(sub))return voucherDetails(data,sub,q);
  if(sub==='tickets')return activity(period(data.records,data).filter(r=>r.kind==='ticket'));
  if(sub==='expense')return activity(period(data.records,data).filter(r=>r.expenseRecord));
  if(sub==='income'||sub==='writeoff')return activity(period(data.records,data).filter(r=>r.kind===sub));
@@ -238,9 +260,9 @@ function draw(){
       i.price==null?'—':money(i.price),r.edit?action('تعديل','edit',idOf(r)):'')));
    }
   }else{
-   searchable=sub==='stock';contents=detailHtml(data,sub,search);
+   searchable=['stock','vouchers','receipts','payments'].includes(sub);contents=detailHtml(data,sub,search);
   }
-  host.innerHTML=`${action('رجوع للكشف الشامل','view','')}${heading(label)}${searchable?`<label class="fo-search">بحث بالاسم <input type="search" data-fo-search value="${escape(search)}"></label>`:''}${contents||'<p>ماكو تفاصيل لهذه الحركة.</p>'}`;
+  host.innerHTML=`${action('رجوع للكشف الشامل','view','')}${heading(label)}${searchable?`<label class="fo-search">بحث بالاسم أو الرقم <input type="search" data-fo-search value="${escape(search)}"></label>`:''}${contents||'<p>ماكو تفاصيل لهذه الحركة.</p>'}`;
   const field=host.querySelector('[data-fo-search]');
   field?.addEventListener('change',()=>{report.search=field.value;draw();});
  }catch(error){
@@ -269,13 +291,15 @@ function print(mode){
  const data=report.data;
  if(!data)return;
  const temp=document.createElement('div');
- temp.innerHTML=reportHtml(data);
+ const voucherView=['vouchers','receipts','payments'].includes(report.sub);
+ const paperTitle=voucherView?names[report.sub]:title;
+ temp.innerHTML=voucherView?voucherDetails(data,report.sub,report.search):reportHtml(data);
  const prefs=readPrefs('report',report.scope);
  for(const group of temp.querySelectorAll('[data-fo-group]'))if(prefs[group.dataset.foGroup]===false)group.remove();
  for(const button of temp.querySelectorAll('button')){
   if(button.closest('dd,td'))button.replaceWith(document.createTextNode(button.textContent));else button.remove();
  }
- bridge().print(style+`<article class="fo-report"><h2>${title}</h2><p>${escape(data.company)} · ${date(data.from)} — ${date(data.to)}</p>${temp.innerHTML}</article>`,title,mode);
+ bridge().print(style+`<article class="fo-report"><h2>${paperTitle}</h2><p>${escape(data.company)} · ${date(data.from)} — ${date(data.to)}</p>${temp.innerHTML}</article>`,paperTitle,mode);
 }
 document.addEventListener('click',event=>{
  const control=event.target.closest('[data-financial-overview],[data-fo-action],[data-fo-back],[data-expanded-dashboard-customize]');
