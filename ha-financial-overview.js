@@ -183,7 +183,7 @@ function partiesTable(groups,filter){
     sideLabel(value)+' '+money(Math.abs(value)),money(r.overdue));
   }));
 }
-function freightTable(data,showOutstanding=false,search=''){
+function freightTable(data,showOutstanding=false,search='',bulk=false){
  const charged=period(data.freight?.charges||[],data);
  const query=String(search).trim().toLocaleLowerCase();
  const entries=(showOutstanding?(data.freight?.charges||[]).filter(r=>r.date>=data.from||r.remaining>0||r.unsettledLegacy):charged)
@@ -194,8 +194,13 @@ function freightTable(data,showOutstanding=false,search=''){
   ['أجور النقل المسترجعة خلال الفترة',money(sum(credits,'amount'))],
   ['صافي مصروف النقل خلال الفترة',money(data.freightCost)]])+
   '<p class="hint">المدفوع والمتبقي لغاية نهاية الفترة المحددة. الكشف يضم ما سبق وبقي مستحقاً.</p>'+
-  table(['الفاتورة','التاريخ','الجهة','حساب النقل','الأجرة الأصلية','المدفوع','المتبقي','الحالة','الإجراء'],entries.map(r=>
-   row(action(r.number||'فتح الفاتورة','voucher',refToken(r.ref)),date(r.date),escape(r.party||'—'),
+  (bulk?'<div class="form-actions fo-freight-tools"><label><input type="checkbox" data-fo-freight-all '+(entries.some(r=>r.canBulk)?'':'disabled')+
+   '> تحديد الكل الظاهر</label><span data-fo-freight-count role="status">المحدد 0</span>'+
+   action('ربط المحدد بالفواتير','freight-bulk','included')+action('فصل النقل عن المحدد','freight-bulk','separate')+'</div>'+
+   '<p role="status" data-fo-freight-message></p>':'')+
+  table([...(bulk?['تحديد']:[]),'الفاتورة','التاريخ','الجهة','حساب النقل','الأجرة الأصلية','المدفوع','المتبقي','الحالة','الإجراء'],entries.map(r=>
+   row(...(bulk?[r.canBulk?`<input type="checkbox" aria-label="تحديد فاتورة ${escape(r.number)}" data-fo-freight-id="${escape(r.id)}">`:'—']:[]),
+    action(r.number||'فتح الفاتورة','voucher',refToken(r.ref)),date(r.date),escape(r.party||'—'),
     r.included?'مع الفاتورة':'منفصل',money(r.amount),r.unsettledLegacy?'غير موثّق':money(r.paid),
     r.remaining==null?'—':money(r.remaining),r.unsettledLegacy?'تحتاج مراجعة':r.remaining?(r.paid?'مدفوع جزئياً':'آجل'):'مسدّد',
     action('ربط / فصل','freight-edit',r.id))));
@@ -233,7 +238,7 @@ function detailHtml(data,sub,q){
  if(sub==='transfers')return action('تحويل جديد','transfer-new')+activity(period(data.records,data).filter(r=>r.kind==='transfer'));
  if(['vouchers','receipts','payments'].includes(sub))return voucherDetails(data,sub,q);
  if(sub==='tickets')return activity(period(data.records,data).filter(r=>r.kind==='ticket'));
- if(sub==='freight')return freightTable(data,true,q);
+ if(sub==='freight')return freightTable(data,true,q,true);
  if(sub==='expense'){
   const rows=period(data.records,data).filter(r=>r.expenseRecord&&!String(r.id).startsWith('freight:'));
   return activity(rows)+(data.freight?section('أجور النقل والتوصيل',freightTable(data)):'' );
@@ -288,12 +293,44 @@ function draw(){
    searchable=['stock','vouchers','receipts','payments','freight'].includes(sub);contents=detailHtml(data,sub,search);
   }
   host.innerHTML=`${action('رجوع للكشف الشامل','view','')}${heading(label)}${searchable?`<label class="fo-search">بحث بالاسم أو الرقم <input type="search" data-fo-search value="${escape(search)}"></label>`:''}${contents||'<p>ماكو تفاصيل لهذه الحركة.</p>'}`;
+  if(sub==='freight')bindFreightSelection(host);
   const field=host.querySelector('[data-fo-search]');
   field?.addEventListener('change',()=>{report.search=field.value;draw();});
  }catch(error){
   const warning=document.querySelector('[data-fo-error]');
   warning.hidden=false;warning.textContent=error.message;
  }
+}
+function bindFreightSelection(host){
+ const all=host.querySelector('[data-fo-freight-all]'),count=host.querySelector('[data-fo-freight-count]');
+ if(!all||!count)return;
+ const boxes=[...host.querySelectorAll('[data-fo-freight-id]')];
+ const buttons=host.querySelectorAll('[data-fo-action="freight-bulk"]');
+ const update=()=>{
+  const checked=boxes.filter(box=>box.checked).length;
+  all.checked=checked>0&&checked===boxes.length;
+  all.indeterminate=checked>0&&checked<boxes.length;
+  count.textContent='المحدد '+checked;
+  for(const button of buttons)button.disabled=checked===0;
+ };
+ all.addEventListener('change',()=>{for(const box of boxes)box.checked=all.checked;update();});
+ for(const box of boxes)box.addEventListener('change',update);
+ update();
+}
+function applyFreightBatch(included){
+ const rows=new Map((report.data?.freight?.charges||[]).map(r=>[String(r.id),r]));
+ const selected=[...document.querySelectorAll('[data-fo-freight-id]:checked')]
+  .map(box=>rows.get(box.dataset.foFreightId)).filter(r=>r?.canBulk&&r.included!==included)
+  .map(({id,bulkRevision:revision})=>({id,revision}));
+ const message=()=>document.querySelector('[data-fo-freight-message]');
+ if(!selected.length){message().textContent='الفواتير المحددة بالحالة المطلوبة أصلاً.';return;}
+ if(!window.confirm((included?'ربط أجور النقل بـ ':'فصل أجور النقل عن ')+selected.length+' فاتورة؟'))return;
+ try{
+  const changed=bridge().freightBatch(report.scope,selected,included);
+  draw();
+  const output=message();
+  if(output)output.textContent='تم تعديل أجور النقل لـ '+changed+' فاتورة.';
+ }catch(error){const output=message();if(output)output.textContent=error.message;}
 }
 function appendBack(actions=''){
  const body=document.getElementById('modalBody');
@@ -352,6 +389,7 @@ document.addEventListener('click',event=>{
  if(type==='save-report-prefs'){saveReportPrefs();return;}
  if(type==='cancel-report-prefs'){open(report);return;}
  if(type==='partner'){bridge().partner(id);appendBack();return;}
+ if(type==='freight-bulk'){applyFreightBatch(id==='included');return;}
  if(type==='freight-edit'){bridge().freight(id,()=>open(report));appendBack();return;}
  if(type==='voucher'){
   const ref=refFrom(id);
