@@ -6,6 +6,21 @@ const adminLayer=document.getElementById('subscriberAdmin'),adminMessage=documen
 let client=null,currentUser=null,isAdmin=false,moduleType='full',syncTimer=0,workspaceChannel=null,workspacePollTimer=0,refreshWorkspaceOnResume=null,logoutRequested=false,reconnectRunning=false,needsReconnect=false,displayedModuleType=null,staffContext=null;
 const selfWriteSnapshots=new Map();
 const workspaceWrites=new Map();
+let retryAt=0,retryDelay=15000,uploadRunning=false;
+const isWorkspacePending=user=>!!user?.id&&localStorage.getItem(pendingKey(user.id))==='1';
+const canSync=user=>!!(client&&user?.id&&currentUser?.id===user.id&&!logoutRequested&&navigator.onLine&&!window.HA_ADMIN_DEMO);
+const syncFormOpen=()=>!!(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open);
+function syncError(text,code){
+ const error=new Error(text);error.syncCode=code;return error;
+}
+function reportSyncFailure(error){
+ const reason=error?.message||'تعذّرت مزامنة البيانات.';
+ retryAt=Date.now()+retryDelay;
+ retryDelay=Math.min(retryDelay*2,120000);
+ showWorkspaceMessage(reason+(error?.syncCode==='conflict'?'':' راح نحاول تلقائياً.'));
+}
+function resetSyncRetry(){retryAt=0;retryDelay=15000;}
+window.HA_ACCOUNTING_SYNC_BUSY=()=>uploadRunning||reconnectRunning||!!document.getElementById('manualSyncButton')?.disabled||!!currentUser&&workspaceWrites.has(currentUser.id);
 function rememberSelfWrite(userId,data){const token={signature:stableJson(data)};selfWriteSnapshots.set(userId,token);setTimeout(()=>{if(selfWriteSnapshots.get(userId)===token)selfWriteSnapshots.delete(userId);},30000);}
 const userKey=id=>'ha-accounting-v1:'+id;
 const pendingKey=id=>'ha-accounting-pending-sync:'+id;
@@ -86,7 +101,10 @@ function watchWorkspace(user){
    if(localStorage.getItem(pendingKey(user.id))==='1')return;
    const {data,error}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
    if(error)throw error;if(data?.data)receiveWorkspace({new:data});
-  });}catch(error){console.warn('HA workspace refresh failed',error);}finally{polling=false;}
+  });}catch(error){
+   if(canSync(user)){console.warn('HA workspace refresh failed',error);needsReconnect=true;
+    reportSyncFailure(syncError('تعذّر جلب تحديثات البيانات من السحابة.','connection'));}
+  }finally{polling=false;}
  };
  refreshWorkspaceOnResume=pollWorkspace;
  workspacePollTimer=setInterval(pollWorkspace,45000);
@@ -139,24 +157,34 @@ document.getElementById('logoutButton').addEventListener('click',async()=>{
  try{const projectRef=new URL(cfg.url).hostname.split('.')[0];localStorage.removeItem(cfg.auth?.storageKey||`sb-${projectRef}-auth-token`);}catch{}
  try{if(client)await Promise.race([client.auth.signOut({scope:'local'}),new Promise(resolve=>setTimeout(resolve,1200))]);}catch{}finally{location.reload();}
 });
-window.addEventListener('offline',()=>{needsReconnect=true;});
+window.addEventListener('offline',()=>{
+ needsReconnect=true;
+ if(currentUser&&!window.HA_ADMIN_DEMO)showWorkspaceMessage('الاتصال منقطع. المزامنة ترجع تلقائياً عند رجوع الإنترنت.');
+});
 function queueWorkspaceUpload(user,delay=900){
  clearTimeout(syncTimer);
  syncTimer=setTimeout(async()=>{
-  if(logoutRequested||currentUser?.id!==user.id||!navigator.onLine||!client)return;
-  if(localStorage.getItem(pendingKey(user.id))!=='1')return;
+  syncTimer=0;
+  if(!canSync(user)||staffContext||!isWorkspacePending(user)||uploadRunning||reconnectRunning||needsReconnect||manualSyncButton?.disabled)return;
+  uploadRunning=true;
   try{
    const data=JSON.parse(localStorage.getItem(userKey(user.id))||'null');
    if(!data)return;
    const before=stableJson(data);
-   await pushLocalWorkspace(user,data);
+   await withSyncDeadline(signal=>pushLocalWorkspace(user,data,{signal}));
+   resetSyncRetry();
    applySyncedWorkspace(user,before);
   }catch(error){
-   needsReconnect=true;
-   console.error('HA cloud sync requires review',error);
-   showWorkspaceMessage(error?.message||'المزامنة تنتظر مراجعة تعارض البيانات.');
+   if(canSync(user)){
+    needsReconnect=error?.syncCode==='session';
+    reportSyncFailure(error);
+    console.warn('HA cloud sync delayed',error);
+   }
+  }finally{
+   uploadRunning=false;
+   if(canSync(user)&&isWorkspacePending(user))queueWorkspaceUpload(user,Math.max(900,retryAt-Date.now()));
   }
- },delay);
+ },Math.max(delay,retryAt-Date.now()));
 }
 window.addEventListener('ha-accounting-save',()=>{
  if(!currentUser||staffContext||window.HA_ADMIN_DEMO)return;
@@ -175,11 +203,17 @@ const manualSyncButton=document.getElementById('manualSyncButton');
 let syncToastTimer=0;
 function showSyncToast(text,ok=false){let toast=document.getElementById('manualSyncToast');if(!toast){toast=document.createElement('div');toast.id='manualSyncToast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');toast.style.cssText='position:fixed;z-index:2000;right:50%;bottom:22px;transform:translateX(50%);max-width:calc(100vw - 24px);padding:12px 16px;border-radius:12px;background:#173f5f;color:#fff;box-shadow:0 8px 28px #102a4340;font:600 13px Tahoma,Arial,sans-serif;text-align:center;';document.body.appendChild(toast);}const activeModal=document.getElementById('modal'),host=activeModal?.open?document.getElementById('modalBody'):document.body;if(toast.parentNode!==host)host.appendChild(toast);toast.style.position=activeModal?.open?'relative':'fixed';toast.style.transform=activeModal?.open?'none':'translateX(50%)';toast.style.right=activeModal?.open?'auto':'50%';toast.style.bottom=activeModal?.open?'auto':'22px';toast.style.background=ok?'#087c69':'#173f5f';toast.textContent=text;toast.hidden=false;clearTimeout(syncToastTimer);syncToastTimer=setTimeout(()=>{toast.hidden=true;},4500);}
 function syncQuery(query,signal){return signal?query.abortSignal(signal):query;}
+function workspaceRequestError(error,fallback){
+ const status=String(error?.status||error?.code||'');
+ if(['401','PGRST301','PGRST303'].includes(status))return syncError('جلسة المزامنة تحتاج تجديد. إذا استمر التنبيه سجّل الدخول من جديد.','session');
+ if(['403','42501'].includes(status))return syncError('خدمة السحابة رفضت صلاحية مزامنة هذا الحساب. التعديلات محفوظة على الجهاز.','permission');
+ return syncError(fallback,'connection');
+}
 async function withSyncDeadline(task,ms=20000){const controller=new AbortController();let timer;try{return await Promise.race([task(controller.signal),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('انتهت مهلة التحديث؛ بياناتك محفوظة. حاول مجدداً عند استقرار الاتصال.'));},ms);})]);}finally{clearTimeout(timer);}}
 async function performManualSync(user,signal,allowReadOnlyModal=false){
  if(staffContext){await window.HAStaff.refresh();return;}
  const {data,error}=await client.auth.getSession();if(signal.aborted)throw new Error('تم إيقاف محاولة التحديث.');if(error)throw error;
- if(!data?.session||data.session.user.id!==user.id)throw new Error('تعذر تجديد الاتصال بالحساب. بقيت بياناتك محفوظة؛ حاول مجدداً عند استقرار الاتصال.');
+ if(!data?.session||data.session.user.id!==user.id)throw syncError('تعذّر تجديد جلسة الحساب. إذا انتهت الجلسة سجّل الدخول من جديد على نفس الحساب.','session');
  const before=localStorage.getItem(userKey(user.id));await prepareWorkspace(user,{signal});if(signal.aborted||logoutRequested||currentUser?.id!==user.id)return;
  if(allowReadOnlyModal&&document.getElementById('modal')?.open&&!document.getElementById('modalBody').querySelector('form')){const latest=JSON.parse(localStorage.getItem(userKey(user.id))||'null');if(latest)window.HA_APPLY_REMOTE_WORKSPACE?.(latest);}else applySyncedWorkspace(user,(()=>{try{return stableJson(JSON.parse(before||'null'));}catch{return 'null';}})());
 }
@@ -190,25 +224,27 @@ async function manualRefreshAccounting({allowReadOnlyModal=false}={}){
  if(!navigator.onLine){showSyncToast('ماكو إنترنت حالياً. بياناتك محفوظة بهذا الجهاز وتنتظر المزامنة.');return;}
  if(!client||!currentUser){showSyncToast('تعذر تحديد جلسة الحساب. حدّث الصفحة عند توفر الاتصال.');return;}
  const user=currentUser;manualSyncButton.disabled=true;const oldText=manualSyncButton.textContent;manualSyncButton.textContent='جارٍ التحديث…';
- try{clearTimeout(syncTimer);await withSyncDeadline(signal=>performManualSync(user,signal,allowReadOnlyModal));needsReconnect=localStorage.getItem(pendingKey(user.id))==='1';
+ try{clearTimeout(syncTimer);syncTimer=0;await withSyncDeadline(signal=>performManualSync(user,signal,allowReadOnlyModal));needsReconnect=localStorage.getItem(pendingKey(user.id))==='1';
  if(needsReconnect){
   showSyncToast('توجد تعديلات على هذا الجهاز بانتظار اكتمال الرفع.');
   return false;
  }
- showSyncToast('تم تحديث البيانات ومزامنة التعديلات.',true);return true;}
- catch(error){needsReconnect=true;console.error('HA manual sync failed',error);showWorkspaceMessage(error?.message||'تعذّر التحديث؛ بياناتك محفوظة.');showSyncToast(error?.message||'تعذّر التحديث؛ بياناتك محفوظة. حاول مجدداً.');return false;}
+ resetSyncRetry();showWorkspaceMessage('تمت مزامنة البيانات مع السحابة',true);showSyncToast('تم تحديث البيانات ومزامنة التعديلات.',true);return true;}
+ catch(error){needsReconnect=error?.syncCode!=='conflict';console.error('HA manual sync failed',error);reportSyncFailure(error);showSyncToast(error?.message||'تعذّر التحديث؛ بياناتك محفوظة.');return false;}
  finally{manualSyncButton.disabled=false;manualSyncButton.textContent=oldText;}
 }
 window.HA_MANUAL_REFRESH=manualRefreshAccounting;manualSyncButton?.addEventListener('click',manualRefreshAccounting);
-async function checkAccess(user){
- staffContext=null;
- const adminResult=await client.from('super_admins').select('user_id').eq('user_id',user.id).maybeSingle();
+async function checkAccess(user,signal){
+ const adminResult=await syncQuery(client.from('super_admins').select('user_id').eq('user_id',user.id).maybeSingle(),signal);
+ if(signal?.aborted)throw new Error('تم إيقاف فحص الحساب.');
  if(adminResult.error)throw new Error('تعذر التحقق من صلاحيات الحساب. تأكد من تشغيل ملفات SQL في Supabase.');
- if(adminResult.data){isAdmin=true;moduleType='full';return;}
- const subResult=await client.from('subscriptions').select('active,expires_at,module_type').eq('user_id',user.id).maybeSingle();
+ if(adminResult.data){staffContext=null;isAdmin=true;moduleType='full';return;}
+ const subResult=await syncQuery(client.from('subscriptions').select('active,expires_at,module_type').eq('user_id',user.id).maybeSingle(),signal);
+ if(signal?.aborted)throw new Error('تم إيقاف فحص الحساب.');
  if(subResult.error)throw new Error('تعذر التحقق من الاشتراك.');
  const sub=subResult.data;
- if(!sub){const result=await client.functions.invoke('accounting-staff',{body:{action:'context'}});let detail=result.data;if(result.error){try{detail=await result.error.context?.json();}catch{}}if(detail?.error==='staff_access_denied')throw new Error('هذا الحساب غير مفعّل للاستخدام. راجع الأدمن.');if(result.error)throw new Error('تعذر الاتصال للتحقق من حساب الموظف. تبقى النسخة المحلية متاحة للحساب المسجل سابقاً.');if(detail?.role!=='staff')throw new Error('هذا الحساب غير مفعّل للاستخدام. راجع الأدمن.');staffContext={...detail,userId:user.id};isAdmin=false;moduleType=staffContext.moduleType;return;}
+ if(!sub){const result=await client.functions.invoke('accounting-staff',{body:{action:'context'},signal});if(signal?.aborted)throw new Error('تم إيقاف فحص الحساب.');let detail=result.data;if(result.error){try{detail=await result.error.context?.json();}catch{}}if(detail?.error==='staff_access_denied')throw new Error('هذا الحساب غير مفعّل للاستخدام. راجع الأدمن.');if(result.error)throw new Error('تعذر الاتصال للتحقق من حساب الموظف. تبقى النسخة المحلية متاحة للحساب المسجل سابقاً.');if(detail?.role!=='staff')throw new Error('هذا الحساب غير مفعّل للاستخدام. راجع الأدمن.');staffContext={...detail,userId:user.id};isAdmin=false;moduleType=staffContext.moduleType;return;}
+ staffContext=null;
  if(!sub.active)throw new Error('الاشتراك موقوف حالياً. راجع الأدمن.');
  if(sub.expires_at&&new Date(sub.expires_at).getTime()<Date.now())throw new Error('انتهت مدة الاشتراك. راجع الأدمن للتجديد.');
  isAdmin=false;moduleType=['restaurant','wholesale','market','engineering','processor','yemen','simple','service','personal','generator','full'].includes(sub.module_type)?sub.module_type:'full';
@@ -264,21 +300,21 @@ async function writeWorkspace(user,data,{signal}={}){
  const inputSignature=stableJson(data);
  const key=userKey(user.id),baseText=localStorage.getItem(baseKey(user.id)),base=(()=>{try{return JSON.parse(baseText||'null');}catch{return null;}})(),baseRevision=localStorage.getItem(revisionKey(user.id));
  const {data:remoteRow,error:readError}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
- if(readError){localStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر فحص آخر نسخة قبل المزامنة. بقيت الفواتير محفوظة بهذا الجهاز وستتم إعادة المحاولة عند عودة الاتصال.');}
+ if(readError){localStorage.setItem(pendingKey(user.id),'1');throw workspaceRequestError(readError,'تعذّر جلب آخر نسخة من السحابة.');}
  let outgoing=data,mergedRemote=false;
  if(remoteRow?.data){
-  if(!baseRevision&&!base&&stableJson(data)!==stableJson(remoteRow.data)){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'لا توجد نسخة مقارنة لهذا الجهاز. التعديلات محفوظة محلياً ولم نستبدل نسخة السحابة.'}}));throw new Error('توجد نسخة سحابية سابقة ولا توجد نسخة مقارنة لهذا الجهاز. بقيت التعديلات محلياً حتى لا نستبدل بيانات الحساب.');}
+  if(!baseRevision&&!base&&stableJson(data)!==stableJson(remoteRow.data)){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'لا توجد نسخة مقارنة لهذا الجهاز. التعديلات محفوظة محلياً ولم نستبدل نسخة السحابة.'}}));throw syncError('توجد نسخة سحابية سابقة ولا توجد نسخة مقارنة لهذا الجهاز. بقيت التعديلات محلياً حتى لا نستبدل بيانات الحساب.','conflict');}
   const changed=baseRevision&&remoteRow.updated_at?Date.parse(remoteRow.updated_at)!==Date.parse(baseRevision):stableJson(base)!==stableJson(remoteRow.data);
-  if(changed){if(!base){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.'}}));throw new Error('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. احتفظنا بالتعديلات محلياً وأوقفنا الاستبدال حتى لا تضيع الفواتير.');}
+  if(changed){if(!base){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.'}}));throw syncError('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. بقيت التعديلات بهذا الجهاز.','conflict');}
    const result=mergeWorkspaces(base,data,remoteRow.data);
-   if(result.conflicts.length){const names=result.conflicts.map(id=>(data.products||[]).find(p=>String(p.id)===id)?.name||(remoteRow.data.products||[]).find(p=>String(p.id)===id)?.name||'صنف '+id.slice(0,8));localStorage.setItem(pendingKey(user.id),'1');const warning='تعارض كمية أو تعديل متزامن: '+names.join('، ')+'. بقيت التعديلات بهذا الجهاز ولم نستبدل نسخة السحابة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning+' راجع الكميات في الجهازين قبل المتابعة.');}
+   if(result.conflicts.length){const names=result.conflicts.map(id=>(data.products||[]).find(p=>String(p.id)===id)?.name||(remoteRow.data.products||[]).find(p=>String(p.id)===id)?.name||'صنف '+id.slice(0,8));localStorage.setItem(pendingKey(user.id),'1');const warning='تعارض كمية أو تعديل متزامن: '+names.join('، ')+'. بقيت التعديلات بهذا الجهاز ولم نستبدل نسخة السحابة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw syncError(warning+' راجع السجل على الجهازين قبل المتابعة.','conflict');}
    outgoing=result.data;mergedRemote=true;
   }
- }else if(baseRevision){localStorage.setItem(pendingKey(user.id),'1');throw new Error('نسخة السحابة غير موجودة بعد مزامنة سابقة. بقيت البيانات محلياً ولم نرفعها فوق نسخة غير معروفة.');}
+ }else if(baseRevision){localStorage.setItem(pendingKey(user.id),'1');throw syncError('نسخة السحابة غير موجودة بعد مزامنة سابقة. بقيت البيانات محلياً.','conflict');}
  outgoing={...outgoing,documents:(outgoing.documents||[]).map(d=>({...d,syncStatus:'synced'}))};const previousTime=Date.parse(remoteRow?.updated_at||'');const revision=new Date(Math.max(Date.now(),Number.isFinite(previousTime)?previousTime+1:0)).toISOString();rememberSelfWrite(user.id,outgoing);let writeError=null;
- if(remoteRow){const {data:written,error}=await syncQuery(client.from('accounting_workspaces').update({data:outgoing,updated_at:revision}).eq('user_id',user.id).eq('updated_at',remoteRow.updated_at).select('updated_at').maybeSingle(),signal);writeError=error;if(!error&&!written){localStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning);}}
+ if(remoteRow){const {data:written,error}=await syncQuery(client.from('accounting_workspaces').update({data:outgoing,updated_at:revision}).eq('user_id',user.id).eq('updated_at',remoteRow.updated_at).select('updated_at').maybeSingle(),signal);writeError=error;if(!error&&!written){localStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw syncError(warning,'revision');}}
  else{const {error}=await syncQuery(client.from('accounting_workspaces').insert({user_id:user.id,data:outgoing,updated_at:revision}),signal);writeError=error;}
- if(writeError){localStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر مزامنة البيانات مع السحابة. بقيت الفواتير محفوظة بهذا الجهاز.');}
+ if(writeError){localStorage.setItem(pendingKey(user.id),'1');throw workspaceRequestError(writeError,'تعذّر رفع التعديلات للسحابة. بقيت محفوظة بهذا الجهاز.');}
  let currentLocal=null;try{currentLocal=JSON.parse(localStorage.getItem(key)||'null');}catch{}const newerLocal=stableJson(currentLocal)!==inputSignature;
  if(newerLocal){
   // The server just confirmed our own snapshot. A later invoice on this device
@@ -310,7 +346,7 @@ async function prepareWorkspace(user,{signal}={}){
  const key=userKey(user.id);
  const {data,error}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
  if(signal?.aborted)throw new Error('تم إيقاف محاولة التحديث.');
- if(error)throw new Error('تعذر تحميل بيانات الحساب من السحابة.');
+ if(error)throw workspaceRequestError(error,'تعذّر تحميل بيانات الحساب من السحابة.');
  const pending=localStorage.getItem(pendingKey(user.id))==='1';
  if(data?.data&&!pending){localStorage.setItem(key,JSON.stringify(data.data));localStorage.setItem(baseKey(user.id),JSON.stringify(data.data));if(data.updated_at)localStorage.setItem(revisionKey(user.id),data.updated_at);return;}
  let initial=null;try{initial=JSON.parse(localStorage.getItem(key)||'null');}catch{}
@@ -349,29 +385,41 @@ form.addEventListener('submit',async e=>{
  finally{loginBtn.disabled=false;}
 });
 async function reconnectAccount(){
- if(!client||!currentUser||logoutRequested||!navigator.onLine||reconnectRunning)return;
+ if(!canSync(currentUser)||reconnectRunning||uploadRunning||manualSyncButton?.disabled||syncFormOpen()&&!staffContext)return;
  reconnectRunning=true;const user=currentUser;
  try{
-  const {data,error}=await client.auth.getSession();if(error)throw error;
-  if(!data?.session||data.session.user.id!==user.id)throw new Error('تعذر تجديد جلسة الاتصال. تبقى بيانات الحساب المحلي متاحة.');
-  await checkAccess(data.session.user);if(logoutRequested||currentUser?.id!==user.id)return;rememberAccess(user);needsReconnect=false;showApp();if(staffContext){await window.HAStaff.refresh();return;}watchWorkspace(data.session.user);if(window.HA_ADMIN_DEMO)return;
+  const {data,error}=await withSyncDeadline(()=>client.auth.getSession());if(error)throw error;
+  if(!data?.session||data.session.user.id!==user.id)throw syncError('ماكو جلسة سحابية لهذا الحساب. سجّل الدخول من جديد حتى تشتغل المزامنة.','session');
+  await withSyncDeadline(signal=>checkAccess(data.session.user,signal));if(logoutRequested||currentUser?.id!==user.id)return;rememberAccess(user);needsReconnect=false;showApp();if(staffContext){await window.HAStaff.refresh();return;}watchWorkspace(data.session.user);if(window.HA_ADMIN_DEMO)return;
   let local=null;try{local=JSON.parse(localStorage.getItem(userKey(user.id))||'null');}catch{}
-  if(local){const before=stableJson(local);let base=null;try{base=JSON.parse(localStorage.getItem(baseKey(user.id))||'null');}catch{}const dirty=localStorage.getItem(pendingKey(user.id))==='1'||(base&&stableJson(base)!==before);if(dirty)await pushLocalWorkspace(user,local);else await withSyncDeadline(signal=>prepareWorkspace(user,{signal}));applySyncedWorkspace(user,before);}
+  if(local){const before=stableJson(local);let base=null;try{base=JSON.parse(localStorage.getItem(baseKey(user.id))||'null');}catch{}const dirty=localStorage.getItem(pendingKey(user.id))==='1'||(base&&stableJson(base)!==before);if(dirty)await withSyncDeadline(signal=>pushLocalWorkspace(user,local,{signal}));else await withSyncDeadline(signal=>prepareWorkspace(user,{signal}));applySyncedWorkspace(user,before);}
+  resetSyncRetry();showWorkspaceMessage(isWorkspacePending(user)?'التعديلات محفوظة على الجهاز وبانتظار الرفع.':'تمت مزامنة البيانات مع السحابة',!isWorkspacePending(user));
  }catch(err){
   if(logoutRequested)return;
   if(isAccessDenied(err)){denyCachedAccess(user,err);return;}
-  needsReconnect=true;const cached=readCachedAccess(user.id);if(cached?.active){applyCachedAccess(cached);showApp();}showMessage('الاتصال بالخدمة غير مستقر؛ بقي الحساب والواجهة والبيانات محفوظة، وستُعاد المزامنة عند عودة الاتصال.');
+  if(currentUser?.id!==user.id)return;
+  needsReconnect=err?.syncCode!=='conflict';
+  const cached=readCachedAccess(user.id);if(cached?.active){applyCachedAccess(cached);showApp();}
+  reportSyncFailure(err);
  }finally{reconnectRunning=false;}
 }
-window.addEventListener('online',()=>{needsReconnect=true;reconnectAccount();});
-function resumeAccountingSync(){
- if(document.visibilityState==='hidden'||!navigator.onLine||!currentUser||window.HA_ADMIN_DEMO)return;
- if(needsReconnect||staffContext||localStorage.getItem(pendingKey(currentUser.id))==='1')reconnectAccount();
- else refreshWorkspaceOnResume?.();
+window.addEventListener('online',()=>{
+ needsReconnect=true;resetSyncRetry();resumeAccountingSync();
+});
+function resumeAccountingSync(periodic=false){
+ if(document.visibilityState==='hidden'||!canSync(currentUser)||Date.now()<retryAt||manualSyncButton?.disabled)return;
+ if(needsReconnect||staffContext){
+  if(!periodic||needsReconnect)reconnectAccount();
+ }else if(isWorkspacePending(currentUser)){
+  if(!syncTimer&&!uploadRunning)queueWorkspaceUpload(currentUser,0);
+ }else if(!periodic)refreshWorkspaceOnResume?.();
 }
-window.addEventListener('pageshow',resumeAccountingSync);
-document.addEventListener('visibilitychange',resumeAccountingSync);
-setInterval(()=>{if(needsReconnect)resumeAccountingSync();},45000);
+window.addEventListener('pageshow',()=>resumeAccountingSync());
+window.addEventListener('focus',()=>resumeAccountingSync());
+document.addEventListener('visibilitychange',()=>resumeAccountingSync());
+document.addEventListener('close',()=>resumeAccountingSync(),true);
+setInterval(()=>resumeAccountingSync(true),10000);
+setTimeout(()=>resumeAccountingSync(),3000);
 const adminDeleteStyles=document.createElement('style');adminDeleteStyles.textContent='#subscriberAdmin .admin-card{width:min(1000px,100%)}#subscriberAdmin .subscriber-row{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}#subscriberAdmin .subscriber-row [data-sub-delete]:hover{background:#ffdede}@media(max-width:700px){#subscriberAdmin .subscriber-row{grid-template-columns:1fr 1fr}#subscriberAdmin .subscriber-row button{grid-column:1/-1}}';document.head.appendChild(adminDeleteStyles);
 document.getElementById('openAdmin').addEventListener('click',()=>{adminLayer.classList.add('open');adminLayer.setAttribute('aria-hidden','false');loadSubscribers();});
 document.getElementById('closeAdmin').addEventListener('click',()=>{adminLayer.classList.remove('open');adminLayer.setAttribute('aria-hidden','true');});
