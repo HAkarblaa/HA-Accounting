@@ -1,7 +1,7 @@
-const CACHE='ha-accounting-shell-v1170-automatic-updates';
-const SHELL_BUILD='20261204-automatic-updates-v117';
-const ASSETS=['./ha-dashboard-tiles.css?v=2','./ha-polish.css?v=1','./ha-workspace-tabs.js?v=5-partner-input','./ha-section-registers.js?v=6-overview','./ha-financial-overview.js?v=2','./ha-admin-demo.js?v=4-demand','./ha-generator-demo.html?v=1','./ha-daily-profit.js?v=5-sold-cost','./ha-engineering-upgrade.js?v=15-iqd','./ha-engineering-upgrade.css?v=1','./ha-processor-partners.js?v=9-overview','./ha-processor-partners.css?v=1','./ha-bottom-submenus.js?v=1','./ha-bottom-submenus.css?v=1','./ha-voucher-design.css?v=2-fitted','./ha-voucher-design.js?v=3-stability','./ha-section-sidebar.js?v=2-engineering','./ha-processor-sidebar.css?v=1','./ha-processor-sidebar.js?v=3-partners','./ha-processor-design.css?v=2-fitted','./ha-processor-design.js?v=6-stability','./ha-processor-mobile.css?v=2','./ha-paper-templates.js?v=1','./ha-barcode-scanner.js?v=3-bounds','./ha-zxing-0.21.3.min.js','./ha-staff.js?v=9-engineering','./ha-form-recovery.js?v=1','./ha-html2canvas-1.4.1.min.js','./ha-invoice-layout.js?v=14-a4-contrast','./ha-invoice-trash.js?v=1','./ha-app-update.js?v=117','./','./index.html','./yemen-section.js?v=13-compact','./yemen-section.css?v=2-customer-requests-maintenance','./ha-language.js?v=1','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./ha-accounting-product-photos.js','./ha-business-print.js?v=9-full-inventory-report','./ha-personal-print-center.js?v=2-paper-templates','./supabase-2.118.0.js','./auth-client.js?v=101-auto-sync','./supabase-config.js','./ha-pos-operations.js?v=2-stability'];
-const SHELL_REQUIRED=['./index.html','./ha-app-update.js?v=117','./auth-client.js?v=101-auto-sync','./supabase-2.118.0.js','./supabase-config.js','./ha-financial-overview.js?v=2','./ha-section-registers.js?v=6-overview','./ha-processor-partners.js?v=9-overview'];
+const CACHE='ha-accounting-shell-v1180-quiet-updates';
+const SHELL_BUILD='20261204-quiet-updates-v118';
+const ASSETS=['./ha-dashboard-tiles.css?v=2','./ha-polish.css?v=1','./ha-workspace-tabs.js?v=5-partner-input','./ha-section-registers.js?v=6-overview','./ha-financial-overview.js?v=2','./ha-admin-demo.js?v=4-demand','./ha-generator-demo.html?v=1','./ha-daily-profit.js?v=5-sold-cost','./ha-engineering-upgrade.js?v=15-iqd','./ha-engineering-upgrade.css?v=1','./ha-processor-partners.js?v=9-overview','./ha-processor-partners.css?v=1','./ha-bottom-submenus.js?v=1','./ha-bottom-submenus.css?v=1','./ha-voucher-design.css?v=2-fitted','./ha-voucher-design.js?v=3-stability','./ha-section-sidebar.js?v=2-engineering','./ha-processor-sidebar.css?v=1','./ha-processor-sidebar.js?v=3-partners','./ha-processor-design.css?v=2-fitted','./ha-processor-design.js?v=6-stability','./ha-processor-mobile.css?v=2','./ha-paper-templates.js?v=1','./ha-barcode-scanner.js?v=3-bounds','./ha-zxing-0.21.3.min.js','./ha-staff.js?v=9-engineering','./ha-form-recovery.js?v=1','./ha-html2canvas-1.4.1.min.js','./ha-invoice-layout.js?v=14-a4-contrast','./ha-invoice-trash.js?v=1','./ha-app-update.js?v=118','./','./index.html','./yemen-section.js?v=13-compact','./yemen-section.css?v=2-customer-requests-maintenance','./ha-language.js?v=1','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./ha-accounting-product-photos.js','./ha-business-print.js?v=9-full-inventory-report','./ha-personal-print-center.js?v=2-paper-templates','./supabase-2.118.0.js','./auth-client.js?v=100-partner-books','./supabase-config.js','./ha-pos-operations.js?v=2-stability'];
+const SHELL_REQUIRED=['./index.html','./ha-app-update.js?v=118','./auth-client.js?v=100-partner-books','./supabase-2.118.0.js','./supabase-config.js','./ha-financial-overview.js?v=2','./ha-section-registers.js?v=6-overview','./ha-processor-partners.js?v=9-overview'];
 function matchesBuild(html,build){return html.match(/name="ha-app-build" content="([^"]+)"/)?.[1]===build;}
 async function fetchForInstall(url){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);
@@ -53,7 +53,14 @@ self.addEventListener('fetch',event=>{
     // Register the lifetime promise synchronously while the FetchEvent is dispatching.
     let networkPromise;
     const network=()=>networkPromise||(networkPromise=networkNavigation());
-    if(requestUrl.searchParams.has('ha_update')){event.respondWith(network().catch(async error=>{const cached=await cachedNavigation;if(cached)return cached;throw error;}));return;}
+    if(requestUrl.searchParams.has('ha_update')){
+      const expected=requestUrl.searchParams.get('ha_update');
+      event.respondWith(cachedNavigation.then(cached=>{
+        if(cached&&expected===SHELL_BUILD)return cached;
+        return network().catch(error=>{if(cached)return cached;throw error;});
+      }));
+      return;
+    }
     event.waitUntil(cachedNavigation.then(()=>network()).then(()=>{},()=>{}));
     event.respondWith(cachedNavigation.then(cached=>cached||network()));
     return;
