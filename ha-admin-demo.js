@@ -138,7 +138,196 @@ function addDemandExamples(s,env,version){
  }
  version.stockDemand=done;
 }
+function addRetailAndProcessingExamples(s,env,version){
+ const {date:day,partners,trash}=env;
+ const main='warehouse-main',side='demo-market-warehouse';
+ const barcode=index=>{
+  const body='2900000101'+String(index).padStart(2,'0');
+  const sum=[...body].reduce((n,d,i)=>n+(+d)*(i%2?3:1),0);
+  return body+(10-sum%10)%10;
+ };
+ const account=code=>{
+  const row=s.accounts.find(a=>a.code===code);
+  if(!row)throw Error('حساب التجربة غير موجود: '+code);
+  return row.id;
+ };
+ const dr=(code,amount)=>({accountId:account(code),debit:amount,credit:0});
+ const cr=(code,amount)=>({accountId:account(code),debit:0,credit:amount});
+ const add=(rows,row)=>{if(!rows.some(x=>x.id===row.id))rows.push(row);};
+ function entry(id,number,date,memo,lines,extra={}){
+  return {id,number,date,memo,lines,total:lines.reduce((sum,l)=>sum+l.debit,0),...extra};
+ }
+ const customer={id:'demo-market-customer',name:'متجر الربيع — زبون تجريبي',kind:'customer',phone:'',address:'الحي التجريبي',balance:0};
+ const supplier={id:'demo-market-supplier',name:'مجهز السلة — مجهز تجريبي',kind:'supplier',phone:'',address:'سوق الجملة التجريبي',balance:0};
+ if(!version.marketDetails&&(s.documents||[]).some(doc=>doc.id==='demo-doc-sale-1')){
+  s.warehouses ||= [];
+  s.productCategories ||= [];
+  s.invoiceReviews ||= [];
+  add(s.warehouses,{id:side,name:'مخزن الفرع التجريبي'});
+  const inventory=[
+   ['milk','بريملاك تجريبي','أغذية أطفال',2400,3500,35,6],
+   ['rice','رز عنبر تجريبي','مواد غذائية',2500,3500,20,8],
+   ['tea','شاي أسود تجريبي','مواد غذائية',1200,1700,23,12],
+   ['oil','زيت طبخ تجريبي','مواد غذائية',3000,4200,15,6],
+   ['tissue','مناديل تجريبية','مواد منزلية',900,1400,18,12],
+   ['soap','صابون تجريبي','مواد منزلية',700,1100,24,10]
+  ];
+  const products=inventory.map(([key,name,category,cost,salePrice,qty,cartonUnits],i)=>({
+   id:'demo-market-'+key,name,category,unit:'عبوة',sku:'DEMO-MKT-'+(i+1),barcode:barcode(i+1),
+   qty,openingQty:qty,openingCost:cost,cost,purchasePrice:cost,salePrice,minQty:5,openingWarehouseId:main,
+   cartonUnits,cartonPurchasePrice:cost*cartonUnits,cartonSalePrice:salePrice*cartonUnits,
+   expiryDate:i===0?day(5):i<4?day(45):''
+  }));
+  add(s.contacts,customer);add(s.contacts,supplier);
+  for(const [i,name] of ['أغذية أطفال','مواد غذائية','مواد منزلية'].entries()){
+   if(!s.productCategories.some(c=>c.name===name))add(s.productCategories,{id:'demo-market-category-'+i,name,color:['#8b5cf6','#008b77','#3f7cff'][i]});
+  }
+  products.forEach(product=>add(s.products,product));
+  const opening=products.reduce((sum,p)=>sum+p.openingQty*p.openingCost,0);
+  add(s.entries,entry('demo-market-opening','DEMO-MKT-OPEN',day(-12),'الرصيد الافتتاحي لأصناف التجربة',[dr('1301',opening),cr('3101',opening)],{source:'opening'}));
+  function invoice(key,kind,offset,party,product,qty,price,mode,paid,warehouseId=main){
+   const sale=kind==='sale',date=day(offset),id='demo-market-doc-'+key,number='DEMO-MKT-'+key.toUpperCase();
+   const amount=qty*price,remaining=amount-paid,cost=product?qty*product.cost:0;
+   const [firstDue,secondDue]=[day(5),day(35)];
+   const installments=mode==='installment'?[firstDue,secondDue].map((dueDate,i)=>({id:id+'-due-'+i,dueDate,amount:remaining/2,paid:0})):[];
+   const doc={id,kind,number,date,party:party.name,warehouseId,currency:'IQD',amount,subtotal:amount,discount:0,tax:0,taxRate:0,
+    paymentMode:mode,downPayment:paid,payments:0,firstDue,installments,paid:!remaining,memo:'فاتورة تجريبية قابلة للمعاينة',items:[{
+     productId:product?.id||'',name:product?.name||'خدمة توصيل تجريبية',qty,stockQty:qty,price,unitType:'piece',unitsPerPackage:1,unitLabel:product?.unit||'خدمة'
+    }],device:{id:'demo-market-device-one',label:'حاسبة الكاشير التجريبية'}};
+   const lines=[];
+   if(sale){
+    if(paid)lines.push(dr('1101',paid));
+    if(remaining)lines.push(dr('1201',remaining));
+    lines.push(cr('4101',amount));
+    if(cost)lines.push(dr('5101',cost),cr('1301',cost));
+   }else{
+    lines.push(dr('1301',amount));
+    if(paid)lines.push(cr('1102',paid));
+    if(remaining)lines.push(cr('2101',remaining));
+   }
+   const journal=entry(id+'-entry','JE-'+number,date,doc.memo,lines,{source:'document',docId:id});
+   const move=product&&{id:id+'-move',docId:id,entryId:journal.id,kind:sale?'out':'in',productId:product.id,warehouseId,date,qty,unitCost: sale?product.cost:price,total:sale?cost:amount,memo:doc.memo,createdAt:100+offset};
+   return {doc,journal,move};
+  }
+  const post=({doc,journal,move})=>{
+   if(s.documents.some(row=>row.id===doc.id))return;
+   add(s.documents,doc);add(s.entries,journal);
+   if(move){
+    add(s.stockMovements,move);
+    const p=s.products.find(p=>p.id===move.productId);
+    p.qty+=move.kind==='in'?move.qty:-move.qty;
+   }
+  };
+  post(invoice('pi-101','purchase',-8,supplier,products[0],18,2400,'credit',8000));
+  post(invoice('pi-102','purchase',-7,supplier,products[1],10,2500,'cash',25000,side));
+  post(invoice('si-101','sale',-3,customer,products[0],14,3500,'cash',49000));
+  post(invoice('si-102','sale',-2,customer,products[2],4,1700,'credit',1800));
+  post(invoice('si-103','sale',-1,customer,products[1],6,3500,'installment',5000,side));
+  const approved=invoice('si-104','sale',0,customer,products[0],4,3500,'cash',14000);
+  const reviewId='demo-market-review-approved';
+  const reviewDoc={...approved.doc,id:reviewId,number:'DEMO-MKT-ORIGINAL-104'};
+  approved.doc.reviewOrigin={sourceId:reviewId,number:reviewDoc.number,date:reviewDoc.date,approvedBy:approved.doc.device};
+  post(approved);
+  add(s.invoiceReviews,{id:reviewId,doc:reviewDoc,origin:'offline',status:'approved',synced:true,device:approved.doc.device,
+   originalNumber:reviewDoc.number,postedId:approved.doc.id,postedNumber:approved.doc.number,reviewedAt:Date.parse(day(0))});
+  for(const [i,status,synced] of [[1,'pending',false],[2,'pending',true],[3,'rejected',true]]){
+   const {doc}=invoice('review-'+i,'sale',0,customer,products[i],1,products[i].salePrice,'cash',products[i].salePrice);
+   const device={id:'demo-market-device-two',label:'موبايل الكاشير التجريبي'};
+   doc.reviewCashId=account('1101');doc.device=device;
+   add(s.invoiceReviews,{id:doc.id,doc,origin:'offline',status,synced,device,originalNumber:doc.number,
+    ...(status==='rejected'?{reason:'فاتورة تجريبية مستبعدة أثناء المراجعة',reviewedAt:Date.parse(day(0))}:{})});
+  }
+  const oil=s.products.find(p=>p.id===products[3].id);
+  add(s.stockMovements,{id:'demo-market-transfer-stock',date:day(-4),productId:oil.id,kind:'transfer',qty:5,
+   fromWarehouseId:main,toWarehouseId:side,unitCost:oil.cost,total:5*oil.cost,memo:'تحويل للمخزن الفرعي',createdAt:96});
+  const tissue=s.products.find(p=>p.id===products[4].id);
+  add(s.entries,entry('demo-market-count-entry','DEMO-MKT-ADJ',day(-1),'تسوية جرد تجريبية',[dr('5202',tissue.cost),cr('1301',tissue.cost)],{source:'stock'}));
+  add(s.stockMovements,{id:'demo-market-count-stock',entryId:'demo-market-count-entry',date:day(-1),productId:tissue.id,kind:'count',
+   qty:1,delta:-1,unitCost:tissue.cost,total:tissue.cost,warehouseId:main,memo:'فرق جرد عبوة واحدة',createdAt:99});
+  tissue.qty-=1;
+  s.simpleStocktakes ||= [];
+  add(s.simpleStocktakes,{id:'demo-market-stocktake',number:'DEMO-MKT-ADJ',date:day(-1),warehouseId:main,
+   warehouseName:'المخزن الرئيسي',entryId:'demo-market-count-entry',createdAt:Date.parse(day(-1)),
+   items:[{productId:tissue.id,name:tissue.name,unit:tissue.unit,expected:tissue.openingQty,counted:tissue.qty,delta:-1}]});
+  add(s.entries,entry('demo-market-transfer-cash','DEMO-MKT-TR',day(0),'إيداع من الصندوق إلى المصرف',[dr('1102',22000),cr('1101',22000)],
+   {kind:'transfer',source:'treasury',cashId:account('1101')}));
+  add(s.entries,entry('demo-market-receipt','DEMO-MKT-RV',day(0),'قبض جزء من حساب الزبون',[dr('1101',2000),cr('1201',2000)],
+   {kind:'receipt',source:'treasury',cashId:account('1101'),contactId:customer.id,contactName:customer.name,contactKind:'customer'}));
+  add(s.entries,entry('demo-market-payment','DEMO-MKT-PV',day(0),'تسديد جزء من حساب المجهز',[dr('2101',5000),cr('1102',5000)],
+   {kind:'payment',source:'treasury',cashId:account('1102'),contactId:supplier.id,contactName:supplier.name,contactKind:'supplier'}));
+  const expense={id:'demo-market-expense',entryId:'demo-market-expense-entry',number:'DEMO-MKT-EXP',date:day(0),category:'نقل',
+   description:'تحميل بضاعة الفرع التجريبي',amount:3500,accountName:'النقل والاتصالات',expenseId:account('6103'),cashId:account('1101')};
+  add(s.simpleExpenses,expense);
+  add(s.entries,entry(expense.entryId,expense.number,expense.date,expense.description,[dr('6103',expense.amount),cr('1101',expense.amount)],
+   {source:'simple-expense',simpleExpenseId:expense.id,processorExpense:false}));
+  add(s.entries,entry('demo-market-income','DEMO-MKT-INC',day(0),'إيراد تغليف تجريبي خارج المبيعات',[dr('1101',5000),cr('4201',5000)],{source:'journal'}));
+  if(trash){
+   const {doc,journal}=invoice('si-deleted','sale',0,customer,null,1,3500,'cash',3500);
+   s.invoiceTrash ||= [];
+   const after={documents:s.documents,entries:s.entries,products:s.products,stockMovements:s.stockMovements};
+   const before={...after,documents:[...after.documents,doc],entries:[...after.entries,journal]};
+   add(s.invoiceTrash,{id:'demo-market-invoice-trash',at:Date.parse(day(0)),record:doc,actor:'الأدمن التجريبي',
+    restorePlan:{changes:trash.diff(before,after),productIds:[],afterStock:trash.fingerprint({docs:s.documents,moves:s.stockMovements},[],'0000-01-01')}});
+  }
+  version.marketDetails=1;
+ }
+ if(partners&&!version.marketPartners&&version.marketDetails){
+  s.generalPartnerBooks ||= {};
+  if(!s.generalPartnerBooks.general){
+   let model={accounts:s.accounts,book:partners.book(),entries:[]},index=0;
+   const post=(type,input)=>{model=partners.apply(model,{type,input},{today:day(0),uid:()=> 'demo-market-partners-'+(++index),now:index});};
+   post('profile',{name:'شريك الأسواق الأول — تجربة',date:day(-10)});
+   post('profile',{name:'شريك الأسواق الثاني — تجربة',date:day(-10)});
+   const [a,b]=model.book.partners;
+   post('plan',{date:day(-10),shares:[{partnerId:a.id,profit:60,loss:60},{partnerId:b.id,profit:40,loss:40}]});
+   post('transaction',{partnerId:a.id,kind:'contribution',date:day(-9),cashId:account('1101'),amount:600000});
+   post('transaction',{partnerId:b.id,kind:'contribution',date:day(-9),cashId:account('1102'),amount:400000});
+   s.generalPartnerBooks.general=model.book;s.accounts=model.accounts;
+   for(const row of model.entries)add(s.entries,{...row,sectionPartnerBook:'general'});
+  }
+  version.marketPartners=1;
+ }
+ const p=s.processorData;
+ if(!version.processingDetails&&p?.docs?.some(d=>d.id==='demo-pr-purchase')){
+  const material={id:'demo-proc-material',name:'طحين أبيض تجريبي',unit:'كيس',barcode:barcode(20),category:'مواد تجهيز',
+   qty:10,batchBaseQty:10,batchBaseCost:8000,cost:8000,price:12000,lastPurchaseCost:8000,lots:[],batchTrackingVersion:1};
+  add(p.products,material);
+  p.categories ||= [];
+  if(!p.categories.some(c=>c.name===material.category))add(p.categories,{id:'demo-proc-category',name:material.category});
+  const vendor={...supplier,id:'demo-proc-supplier',name:'مجهز الطحين — تجربة المعالجات'};
+  const client={...customer,id:'demo-proc-customer',name:'مخبز الغد — تجربة المعالجات'};
+  add(p.contacts,vendor);add(p.contacts,client);
+  function document({id,kind,date,qty,price,paid,paymentMode,deliveryFee=0,separate=false,installments=[]}){
+   const goods=qty*price,amount=goods+(separate?0:deliveryFee),party=kind==='purchase'?vendor.name:client.name;
+   return {id,kind,date,number:id.replace('demo-proc-','DEMO-PR-').toUpperCase(),party,amount,subtotal:goods,goodsAmount:goods,discount:0,taxRate:0,taxAmount:0,
+    currency:'IQD',exchangeRate:1,foreignSubtotal:goods,foreignGoodsAmount:goods,foreignAmount:amount,foreignPaid:paid,
+    foreignDeliveryFee:deliveryFee,deliveryFee,deliveryInTotal:!separate,deliverySeparate:separate,deliveryMode:separate?'paid':'invoice',
+    deliveryPaymentStatus:deliveryFee?'credit':'invoice',...(separate?{freightPayments:[]}:{}),
+    batchTracked:true,createdAt:Date.parse(date),paymentMode,downPayment:paid,paid,firstDue:day(14),installments,
+    payments:paid?[{id:id+'-paid',date,amount:paid,channel:'bank',kind:'paid'}]:[],memo:'حركة توضيحية للأدمن الرئيسي',
+    items:[{productId:material.id,name:material.name,qty,unit:material.unit,price,cost:material.cost,expiryDate:day(30)}]};
+  }
+  add(p.docs,document({id:'demo-proc-pi-linked',kind:'purchase',date:day(-7),qty:15,price:8000,paid:42000,paymentMode:'credit',deliveryFee:12000}));
+  add(p.docs,document({id:'demo-proc-pi-separate',kind:'purchase',date:day(-6),qty:10,price:8000,paid:80000,paymentMode:'cash',deliveryFee:9000,separate:true}));
+  const separate=p.docs.find(d=>d.id==='demo-proc-pi-separate');
+ separate.freightPayments=[{id:'demo-proc-freight-payment',date:day(-2),channel:'bank',amount:3000}];
+ const sale='demo-proc-si-installments';
+  add(p.docs,document({id:sale,kind:'sale',date:day(0),qty:8,price:12000,paid:36000,paymentMode:'installment',
+   installments:[{id:sale+'-1',amount:30000,paid:0,dueDate:day(14)},{id:sale+'-2',amount:30000,paid:0,dueDate:day(44)}]}));
+  p.externalIncome ||= [];
+  add(p.externalIncome,{id:'demo-proc-external-income',number:'DEMO-PR-INC',date:day(0),amount:14000,paidAmount:14000,
+   paymentChannel:'cash',type:'external_income',memo:'إيراد خدمة تجهيز خارج الفاتورة',party:client.name});
+  const expense={id:'demo-proc-expense',entryId:'demo-proc-expense-entry',number:'DEMO-PR-EXP',date:day(0),category:'تشغيل',
+   description:'تحميل وتغليف مواد تجريبية',amount:6500,accountName:'مصروفات عامة',expenseId:account('6104'),cashId:account('1101'),payee:'عامل تحميل تجريبي'};
+  add(s.simpleExpenses,expense);
+  add(s.entries,entry(expense.entryId,expense.number,expense.date,expense.description,[dr('6104',expense.amount),cr('1101',expense.amount)],
+   {source:'simple-expense',simpleExpenseId:expense.id,processorExpense:true}));
+  version.processingDetails=1;
+ }
+}
+
 function expand(source,env){
+ if(source?.adminDemoSandbox!==true)return source;
  const s=clone(source),day=env.date,api=env.partners;let seq=0;const uid=()=> 'demo-extra-'+(++seq),version={...(s.adminDemoSections||{})},empty=keys=>keys.every(k=>!Array.isArray(s[k])||!s[k].length),aid=code=>s.accounts.find(a=>a.code===code)?.id;
  const entry=(id,number,amount,debit,credit,extra={})=>{if(!debit||!credit)throw Error('دليل حسابات التجربة غير مكتمل');s.entries.push({id,number,date:day(0),memo:'حركة توضيحية في مساحة التجربة',total:amount,lines:[{accountId:debit,debit:amount,credit:0},{accountId:credit,debit:0,credit:amount}],...extra});};
  if(!version.personal){
@@ -181,6 +370,7 @@ function expand(source,env){
  addPartnerExamples(s,env,version);
  addRegisterExamples(s,day,version);
  addDemandExamples(s,env,version);
+ addRetailAndProcessingExamples(s,env,version);
  s.adminDemoSections=version;return s;
 }
 function generator(day){const month=day(0).slice(0,7);return {settings:{name:'المولدة — تجربة الأدمن',owner:'الأدمن الرئيسي (تجربة)',phone:'',area:'منطقة افتراضية',ampPrice:18000,fuelPrice:900,oilPrice:0,workerCost:0,operatingCost:0,currency:'د.ع'},subscribers:[['أحمد — تجربة',5,'normal'],['علي — تجربة',10,'golden'],['حسين — تجربة',6,'normal']].map(([name,amps,ampType],i)=>({id:'demo-gen-sub-'+i,name,amps,ampType,phone:'',area:'حي تجريبي',address:'عنوان افتراضي '+(i+1),fuseNo:String(101+i),notes:'بيانات افتراضية',createdAt:i+1})),collections:[{id:'demo-gen-col-1',subId:'demo-gen-sub-0',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد كامل',createdAt:1},{id:'demo-gen-col-2',subId:'demo-gen-sub-1',month,amount:90000,date:day(0),method:'نقدي',notes:'تسديد جزئي',createdAt:2}],expenses:[{id:'demo-gen-expense',type:'أخرى',title:'نقل وقود — تجربة',qty:1,unitPrice:10000,amount:10000,date:day(0),notes:''}],fuel:[{id:'demo-gen-fuel',liters:100,price:900,total:90000,date:day(0),notes:'تعبئة تجريبية'}],maintenance:[{id:'demo-gen-maintenance',title:'صيانة دورية — تجربة',cost:15000,tech:'فني تجريبي',date:day(0),notes:''}]};}

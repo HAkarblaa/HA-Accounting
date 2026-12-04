@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261204-market-safe-sync-v130">
+<meta name="ha-app-build" content="20261204-admin-market-processor-demo-v131">
 <style>
 .invoice-entry-tabs,.invoice-return-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .invoice-entry-tabs button{flex:1 1 135px;max-width:240px}
@@ -5598,7 +5598,7 @@ window.HA_SECTION_REGISTERS={
 
 window.HA_ADMIN_DEMO_BRIDGE={
  allowed:()=>window.HA_ADMIN_DEMO===true&&window.HA_ACCOUNTING_IS_ADMIN===true&&KEY.endsWith(':admin-demo-v1')&&state.adminDemoSandbox===true&&!document.body.classList.contains('ha-staff-mode')&&!!document.querySelector('.layout.authenticated'),
- seed:expand=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed())return false;const before=JSON.stringify(state),next=expand(state,{date:demoDate,partners:window.HAProcessorPartners,engineering:window.HAEngineeringUpgrade});if(JSON.stringify(next)===before)return false;sharedReturnAtomic(()=>{state=next;processorData=state.processorData;});render();return true;},
+ seed:expand=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed())return false;const before=JSON.stringify(state),next=expand(state,{date:demoDate,partners:window.HAProcessorPartners,engineering:window.HAEngineeringUpgrade,trash:window.HAInvoiceTrash});if(JSON.stringify(next)===before)return false;sharedReturnAtomic(()=>{state=next;processorData=state.processorData;if(!JSON.parse(before).adminDemoSections?.processingDetails&&next.adminDemoSections?.processingDetails)processorRebuildProductLots(['demo-proc-material']);});render();return true;},
  generatorRead:()=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed())throw Error('انتهت مساحة تجربة الأدمن.');return{scope:KEY,data:JSON.parse(JSON.stringify(state.generatorDemoData))};},
  generatorSave:(scope,data,revision)=>{if(!window.HA_ADMIN_DEMO_BRIDGE.allowed()||scope!==KEY)throw Error('تغير الحساب؛ أعد فتح تجربة المولدة.');if(revision!==JSON.stringify(state.generatorDemoData))throw Error('تغيرت بيانات التجربة؛ أعد فتح قسم المولدات.');if(!data?.settings||['subscribers','collections','expenses','fuel','maintenance'].some(k=>!Array.isArray(data[k])))throw Error('صيغة بيانات تجربة المولدة غير صالحة.');sharedReturnAtomic(()=>{state.generatorDemoData=JSON.parse(JSON.stringify(data));});return true;}
 };
@@ -5634,13 +5634,13 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-daily-profit.js?v=5-sold-cost"></script>
 <script defer src="./ha-section-registers.js?v=6-overview"></script>
 <script defer src="./ha-financial-overview.js?v=6"></script>
-<script defer src="./ha-admin-demo.js?v=4-demand"></script>
+<script defer src="./ha-admin-demo.js?v=131-market-processor"></script>
 <script defer src="./supabase-2.118.0.js"></script>
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-staff.js?v=9-engineering"></script>
 <script defer src="./auth-client.js?v=130-market-safe-sync"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=130"></script>
+<script defer src="./ha-app-update.js?v=131"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
