@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261204-market-live-sync-v129';
+  const build = '20261204-market-safe-sync-v130';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

@@ -255,8 +255,33 @@ function rememberAccess(user){localStorage.setItem('ha-accounting-access:'+user.
 function hasTransactions(data){return ['invoiceTrash','entries','documents','contacts','products','stockMovements','employees','payroll','personalAppointments'].some(k=>Array.isArray(data?.[k])&&data[k].length>0)||['products','contacts','docs','returns'].some(k=>Array.isArray(data?.processorData?.[k])&&data.processorData[k].length>0)||['partners','transactions','plans','distributions'].some(k=>Array.isArray(data?.processorData?.partnership?.[k])&&data.processorData.partnership[k].length>0)||['engineeringTransactions','engineeringMaterials','engineeringProjects','engineeringQuotes','engineeringWriteoffs'].some(k=>Array.isArray(data?.[k])&&data[k].length>0)||!!data?.engineeringPartnerData?.book?.partners?.length||Object.values(data?.generalPartnerBooks||{}).some(book=>book.partners?.length);}
 function stableJson(value){return JSON.stringify(value??null,(key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.keys(item).sort().reduce((sorted,name)=>{sorted[name]=item[name];return sorted;},{}):item); }
 function stockTouched(base,next){const before=new Map((base?.stockMovements||[]).map(x=>[x.id,stableJson(x)])),after=new Map((next?.stockMovements||[]).map(x=>[x.id,stableJson(x)])),products=new Set();for(const m of [...(base?.stockMovements||[]),...(next?.stockMovements||[])])if(before.get(m.id)!==after.get(m.id)&&m.productId)products.add(String(m.productId));const bp=new Map((base?.products||[]).map(x=>[x.id,stableJson(x)])),ap=new Map((next?.products||[]).map(x=>[x.id,stableJson(x)]));for(const p of [...(base?.products||[]),...(next?.products||[])])if(bp.get(p.id)!==ap.get(p.id))products.add(String(p.id));return products;}
+function stockChanges(base,next){
+ const byProduct=new Map();
+ for(const key of ['stockMovements','products']){
+  const before=new Map((base?.[key]||[]).map(row=>[row.id,row]));
+  const after=new Map((next?.[key]||[]).map(row=>[row.id,row]));
+  for(const id of new Set([...before.keys(),...after.keys()])){
+   const oldRow=before.get(id),newRow=after.get(id);
+   const nextSignature=stableJson(newRow);
+   if(stableJson(oldRow)===nextSignature)continue;
+   for(const productId of new Set(key==='products'?[id]:[oldRow?.productId,newRow?.productId])){
+    if(!productId)continue;
+    const changes=byProduct.get(String(productId))||[];
+    changes.push([key,id,nextSignature]);
+    byProduct.set(String(productId),changes);
+   }
+  }
+ }
+ return new Map([...byProduct].map(([id,changes])=>[id,stableJson(changes.sort((a,b)=>String(a[0]+a[1]).localeCompare(b[0]+b[1])))]));
+}
 function mergeWorkspaces(base,local,remote){
+ const market=moduleType==='market';
  const merged={...remote,...local},conflicts=new Set();
+ if(market){
+  for(const key of Object.keys(merged)){
+   if(stableJson(local?.[key])===stableJson(base?.[key]))merged[key]=remote?.[key];
+  }
+ }
  // Keep remote dashboard preferences when this device did not edit its layout.
  merged.processorDashboardLayout=stableJson(local?.processorDashboardLayout)!==stableJson(base?.processorDashboardLayout)?local?.processorDashboardLayout:remote?.processorDashboardLayout;
  const processorBundle=x=>({data:x?.processorData||null,expenses:x?.simpleExpenses||[],vouchers:(x?.entries||[]).filter(e=>e.processorVoucher||e.processorPartnerId&&!e.sectionPartnerBook||e.source==='simple-expense')}),pb=stableJson(processorBundle(base)),pl=stableJson(processorBundle(local)),pr=stableJson(processorBundle(remote));if(pl!==pb&&pr!==pb&&pl!==pr)conflicts.add('processor-workspace');merged.processorData=pl!==pb?local?.processorData:remote?.processorData;merged.simpleExpenses=pl!==pb?local?.simpleExpenses:remote?.simpleExpenses;
@@ -273,11 +298,42 @@ function mergeWorkspaces(base,local,remote){
   if(book)partnerBooks[key]=book;
  }
  if(Object.keys(partnerBooks).length||local?.generalPartnerBooks||remote?.generalPartnerBooks)merged.generalPartnerBooks=partnerBooks;
- const lm=stockTouched(base,local),rm=stockTouched(base,remote);for(const id of lm)if(rm.has(id))conflicts.add(id);
+ if(market){
+  const localChanges=stockChanges(base,local),remoteChanges=stockChanges(base,remote);
+  for(const [id,changes] of localChanges)if(remoteChanges.has(id)&&remoteChanges.get(id)!==changes)conflicts.add(id);
+ }else{
+  const localChanges=stockTouched(base,local),remoteChanges=stockTouched(base,remote);
+  for(const id of localChanges)if(remoteChanges.has(id))conflicts.add(id);
+ }
  for(const key of ['invoiceTrash','invoiceReviews','accounts','entries','documents','contacts','products','productCategories','stockMovements','employees','payroll','recurringExpenses','warehouses','cashierShifts','personalAppointments','serviceExpenses','sharedReturnsRecords','sharedReturnGroups','engineeringProjects','engineeringMaterials','engineeringTransactions','engineeringPayees','engineeringMaterialCategories']){
   const b=new Map((base?.[key]||[]).filter(x=>x?.id).map(x=>[String(x.id),x])),l=new Map((local?.[key]||[]).filter(x=>x?.id).map(x=>[String(x.id),x])),r=new Map((remote?.[key]||[]).filter(x=>x?.id).map(x=>[String(x.id),x])),ids=new Set([...b.keys(),...l.keys(),...r.keys()]),out=[];
-  for(const id of ids){const bv=b.get(id),lv=l.get(id),rv=r.get(id),lc=stableJson(lv)!==stableJson(bv),rc=stableJson(rv)!==stableJson(bv);if(lc&&rc&&stableJson(lv)!==stableJson(rv)){conflicts.add(id);continue;}const selected=lc?lv:rc?rv:bv;if(selected)out.push(selected);}
+  const signature=row=>{
+   if(!market||!row||key!=='documents')return stableJson(row);
+   const {syncStatus,...record}=row;
+   return stableJson(record);
+  };
+  for(const id of ids){
+   const bv=b.get(id),lv=l.get(id),rv=r.get(id),before=signature(bv),left=signature(lv),right=signature(rv);
+   const lc=left!==before,rc=right!==before;
+   if(lc&&rc&&left!==right){conflicts.add(id);continue;}
+   const selected=lc&&!rc?lv:rc?rv:bv;
+   if(selected)out.push(selected);
+  }
   merged[key]=out;
+ }
+ if(market){
+  const numberKey=invoice=>JSON.stringify([invoice.kind,String(invoice.number).trim().toUpperCase()]);
+  const original=new Map((base?.documents||[]).map(invoice=>[String(invoice.id),numberKey(invoice)]));
+  const grouped=new Map();
+  for(const invoice of merged.documents||[]){
+   if(!String(invoice.number||'').trim())continue;
+   const key=numberKey(invoice),group=grouped.get(key)||[];
+   group.push(invoice);
+   grouped.set(key,group);
+  }
+  for(const [key,group] of grouped){
+   if(group.length>1&&group.some(invoice=>original.get(String(invoice.id))!==key))conflicts.add('رقم فاتورة مكرّر: '+group[0].number);
+  }
  }
  return {data:merged,conflicts:[...conflicts]};
 }
@@ -296,9 +352,10 @@ async function pushLocalWorkspace(user,fallback,{signal}={}){
  workspaceWrites.set(user.id,next);
  try{return await next;}finally{if(workspaceWrites.get(user.id)===next)workspaceWrites.delete(user.id);}
 }
-async function writeWorkspace(user,data,{signal}={}){
+async function writeWorkspace(user,data,{signal,attempt=0}={}){
  if(window.HA_ADMIN_DEMO||data?.adminDemoSandbox)throw new Error('بيانات التجربة منفصلة ولا تُرفع إلى دفتر الحساب الحقيقي.');
  if(signal?.aborted)throw new Error('تم إيقاف محاولة التحديث.');
+ if(logoutRequested||currentUser&&currentUser.id!==user.id)return;
  const inputSignature=stableJson(data);
  const key=userKey(user.id),baseText=localStorage.getItem(baseKey(user.id)),base=(()=>{try{return JSON.parse(baseText||'null');}catch{return null;}})(),baseRevision=localStorage.getItem(revisionKey(user.id));
  const {data:remoteRow,error:readError}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
@@ -309,14 +366,20 @@ async function writeWorkspace(user,data,{signal}={}){
   const changed=baseRevision&&remoteRow.updated_at?Date.parse(remoteRow.updated_at)!==Date.parse(baseRevision):stableJson(base)!==stableJson(remoteRow.data);
   if(changed){if(!base){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.'}}));throw new Error('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. احتفظنا بالتعديلات محلياً وأوقفنا الاستبدال حتى لا تضيع الفواتير.');}
    const result=mergeWorkspaces(base,data,remoteRow.data);
-   if(result.conflicts.length){const names=result.conflicts.map(id=>(data.products||[]).find(p=>String(p.id)===id)?.name||(remoteRow.data.products||[]).find(p=>String(p.id)===id)?.name||'صنف '+id.slice(0,8));localStorage.setItem(pendingKey(user.id),'1');const warning='تعارض كمية أو تعديل متزامن: '+names.join('، ')+'. بقيت التعديلات بهذا الجهاز ولم نستبدل نسخة السحابة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning+' راجع الكميات في الجهازين قبل المتابعة.');}
+   if(result.conflicts.length){const names=result.conflicts.map(id=>(data.products||[]).find(p=>String(p.id)===id)?.name||(remoteRow.data.products||[]).find(p=>String(p.id)===id)?.name||(id.startsWith('رقم فاتورة مكرّر: ')?id:'سجل '+id.slice(0,8)));localStorage.setItem(pendingKey(user.id),'1');const warning='تعارض كمية أو تعديل متزامن: '+names.join('، ')+'. بقيت التعديلات بهذا الجهاز ولم نستبدل نسخة السحابة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning+' راجع الكميات في الجهازين قبل المتابعة.');}
    outgoing=result.data;mergedRemote=true;
   }
  }else if(baseRevision){localStorage.setItem(pendingKey(user.id),'1');throw new Error('نسخة السحابة غير موجودة بعد مزامنة سابقة. بقيت البيانات محلياً ولم نرفعها فوق نسخة غير معروفة.');}
  outgoing={...outgoing,documents:(outgoing.documents||[]).map(d=>({...d,syncStatus:'synced'})),
   ...(Array.isArray(outgoing.invoiceReviews)?{invoiceReviews:outgoing.invoiceReviews.map(r=>r.origin==='offline'?{...r,synced:true}:r)}:{})};const previousTime=Date.parse(remoteRow?.updated_at||'');const revision=new Date(Math.max(Date.now(),Number.isFinite(previousTime)?previousTime+1:0)).toISOString();rememberSelfWrite(user.id,outgoing);let writeError=null;
- if(remoteRow){const {data:written,error}=await syncQuery(client.from('accounting_workspaces').update({data:outgoing,updated_at:revision}).eq('user_id',user.id).eq('updated_at',remoteRow.updated_at).select('updated_at').maybeSingle(),signal);writeError=error;if(!error&&!written){localStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning);}}
- else{const {error}=await syncQuery(client.from('accounting_workspaces').insert({user_id:user.id,data:outgoing,updated_at:revision}),signal);writeError=error;}
+ if(remoteRow){const {data:written,error}=await syncQuery(client.from('accounting_workspaces').update({data:outgoing,updated_at:revision}).eq('user_id',user.id).eq('updated_at',remoteRow.updated_at).select('updated_at').maybeSingle(),signal);writeError=error;if(!error&&!written){
+  if(moduleType==='market'&&attempt<3)return writeWorkspace(user,data,{signal,attempt:attempt+1});
+  localStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning);}}
+ else{
+  const {error}=await syncQuery(client.from('accounting_workspaces').insert({user_id:user.id,data:outgoing,updated_at:revision}),signal);
+  if(moduleType==='market'&&error?.code==='23505'&&attempt<3)return writeWorkspace(user,data,{signal,attempt:attempt+1});
+  writeError=error;
+ }
  if(writeError){localStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر مزامنة البيانات مع السحابة. بقيت الفواتير محفوظة بهذا الجهاز.');}
  let currentLocal=null;try{currentLocal=JSON.parse(localStorage.getItem(key)||'null');}catch{}const newerLocal=stableJson(currentLocal)!==inputSignature;
  if(newerLocal){
