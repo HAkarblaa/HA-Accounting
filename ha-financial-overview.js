@@ -13,7 +13,7 @@ const rate=value=>value==null?'—':decimal.format(value)+'٪';
 const title='الكشف المالي الشامل';
 const groupKeys=['funds','vouchers','parties','sales','purchase','stock','pnl','summary','partners','tickets'];
 const groupLabels=['الأموال والأرصدة','سندات القبض والدفع','الزبائن والمجهّزون','المبيعات','المشتريات','المخزون','المصروفات والإيرادات','الملخص النهائي','الشركاء','وصولات الصيانة'];
-const names={vouchers:'سندات القبض والدفع',receipts:'سندات القبض',payments:'سندات الدفع',tickets:'وصولات الصيانة والاستبدال',cash:'الصندوق',bank:'المصرف',sale:'المبيعات',purchase:'المشتريات',stock:'المخزون',expense:'المصروفات',income:'الإيرادات الخارجية',profit:'الربح والخسارة',partners:'الشركاء',debt:'أرصدة الجهات',transfers:'التحويلات'};
+const names={freight:'أجور النقل والتوصيل',vouchers:'سندات القبض والدفع',receipts:'سندات القبض',payments:'سندات الدفع',tickets:'وصولات الصيانة والاستبدال',cash:'الصندوق',bank:'المصرف',sale:'المبيعات',purchase:'المشتريات',stock:'المخزون',expense:'المصروفات',income:'الإيرادات الخارجية',profit:'الربح والخسارة',partners:'الشركاء',debt:'أرصدة الجهات',transfers:'التحويلات'};
 const sum=(rows,field)=>rows.reduce((n,row)=>n+number(row[field]),0);
 const period=(rows,report)=>rows.filter(row=>row.date>=report.from&&row.date<=report.to);
 const action=(label,type,id='')=>`<button type="button" class="btn secondary small" data-fo-action="${type}" data-fo-id="${escape(id)}">${escape(label)}</button>`;
@@ -68,7 +68,7 @@ function totals(data){
  const sale=period(data.invoices,data).filter(r=>r.kind==='sale'),purchase=period(data.invoices,data).filter(r=>r.kind==='purchase');
  const parties=[...data.groups.sale,...data.groups.purchase];
  const receivable=parties.reduce((n,r)=>n+Math.max(0,balance(r.kind,r.balance)),0);
- const payable=parties.reduce((n,r)=>n+Math.max(0,-balance(r.kind,r.balance)),0);
+ const payable=parties.reduce((n,r)=>n+Math.max(0,-balance(r.kind,r.balance)),0)+sum((data.freight?.charges||[]).filter(r=>!r.included),'remaining');
  const moneyOnHand=sum(data.cards,'closing'),historical=data.hasStock!==false&&data.to!==data.today;
  return {sale,purchase,receivable,payable,moneyOnHand,historical,overdue:sum(parties,'overdue'),
   assets:historical?null:moneyOnHand+data.stock+receivable,
@@ -136,6 +136,10 @@ function reportHtml(data){
  ])+`<p class="hint">الرصيد الحالي بتاريخ ${date(data.today)}، وحركة المواد حسب الفترة المختارة.</p>`,'stock','stock'))+
  section('المصروفات والإيرادات',metrics([
   expenseMetric,
+  ...(data.freight?[
+   ['أجور النقل ضمن المصروفات',money(data.freightCost),'freight'],
+   ['أجور نقل منفصلة متبقية حتى نهاية الفترة',money(sum(data.freight.charges.filter(r=>!r.included),'remaining')),'freight']
+  ]:[]),
   ...(data.workshop||data.personal?[]:[['التالف وفروقات المخزون المحتسبة',money(profit.writeoff),'writeoff']]),
   [incomeLabel,money(data.scope==='processor'||data.scope==='engineering'?sum(external,'amount'):profit.income),'income'],
   ...(['processor','engineering'].includes(data.scope)?[['صافي التوصيل',money(profit.delivery),'profit']]:[])
@@ -179,6 +183,20 @@ function partiesTable(groups,filter){
     sideLabel(value)+' '+money(Math.abs(value)),money(r.overdue));
   }));
 }
+function freightTable(data,showOutstanding=false){
+ const charged=period(data.freight?.charges||[],data);
+ const entries=showOutstanding?(data.freight?.charges||[]).filter(r=>r.date>=data.from||r.remaining>0||r.unsettledLegacy):charged;
+ const credits=period(data.freight?.credits||[],data);
+ return metrics([['أجور النقل خلال الفترة',money(sum(charged,'amount'))],
+  ['أجور النقل المسترجعة خلال الفترة',money(sum(credits,'amount'))],
+  ['صافي مصروف النقل خلال الفترة',money(data.freightCost)]])+
+  '<p class="hint">المدفوع والمتبقي لغاية نهاية الفترة المحددة. الكشف يضم ما سبق وبقي مستحقاً.</p>'+
+  table(['الفاتورة','التاريخ','الجهة','حساب النقل','الأجرة الأصلية','المدفوع','المتبقي','الحالة','الإجراء'],entries.map(r=>
+   row(action(r.number||'فتح الفاتورة','voucher',refToken(r.ref)),date(r.date),escape(r.party||'—'),
+    r.included?'مع الفاتورة':'منفصل',money(r.amount),r.unsettledLegacy?'غير موثّق':money(r.paid),
+    r.remaining==null?'—':money(r.remaining),r.unsettledLegacy?'تحتاج مراجعة':r.remaining?(r.paid?'مدفوع جزئياً':'آجل'):'مسدّد',
+    action('تعديل الحالة','freight-edit',r.id))));
+}
 function detailHtml(data,sub,q){
  const model=totals(data);
  if(sub==='funds')return table(['الحساب','بداية الفترة','الداخل','الخارج','نهاية الفترة'],data.cards.map(r=>
@@ -212,7 +230,11 @@ function detailHtml(data,sub,q){
  if(sub==='transfers')return action('تحويل جديد','transfer-new')+activity(period(data.records,data).filter(r=>r.kind==='transfer'));
  if(['vouchers','receipts','payments'].includes(sub))return voucherDetails(data,sub,q);
  if(sub==='tickets')return activity(period(data.records,data).filter(r=>r.kind==='ticket'));
- if(sub==='expense')return activity(period(data.records,data).filter(r=>r.expenseRecord));
+ if(sub==='freight')return freightTable(data,true);
+ if(sub==='expense'){
+  const rows=period(data.records,data).filter(r=>r.expenseRecord&&!String(r.id).startsWith('freight:'));
+  return activity(rows)+(data.freight?section('أجور النقل والتوصيل',freightTable(data)):'' );
+ }
  if(sub==='income'||sub==='writeoff')return activity(period(data.records,data).filter(r=>r.kind===sub));
  return '';
 }
@@ -292,8 +314,9 @@ function print(mode){
  if(!data)return;
  const temp=document.createElement('div');
  const voucherView=['vouchers','receipts','payments'].includes(report.sub);
- const paperTitle=voucherView?names[report.sub]:title;
- temp.innerHTML=voucherView?voucherDetails(data,report.sub,report.search):reportHtml(data);
+ const freightView=report.sub==='freight';
+ const paperTitle=voucherView||freightView?names[report.sub]:title;
+ temp.innerHTML=freightView?freightTable(data,true):voucherView?voucherDetails(data,report.sub,report.search):reportHtml(data);
  const prefs=readPrefs('report',report.scope);
  for(const group of temp.querySelectorAll('[data-fo-group]'))if(prefs[group.dataset.foGroup]===false)group.remove();
  for(const button of temp.querySelectorAll('button')){
@@ -326,6 +349,7 @@ document.addEventListener('click',event=>{
  if(type==='save-report-prefs'){saveReportPrefs();return;}
  if(type==='cancel-report-prefs'){open(report);return;}
  if(type==='partner'){bridge().partner(id);appendBack();return;}
+ if(type==='freight-edit'){bridge().freight(id,()=>open(report));appendBack();return;}
  if(type==='voucher'){
   const ref=refFrom(id);
   if(bridge().openVoucher(ref))appendBack(bridge().movementActions(ref));
