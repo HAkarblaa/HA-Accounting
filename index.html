@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261205-engineering-register-search-v152">
+<meta name="ha-app-build" content="20261205-engineering-search-statements-v153">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1011,6 +1011,8 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 .engineering-row-actions{display:inline-flex;flex-wrap:wrap;gap:.35rem;margin:0;vertical-align:middle}
 .eng-search-results{display:grid;gap:.5rem;max-height:min(48vh,460px);overflow:auto}
 .eng-search-results .eng-search-result{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:start;gap:.35rem;white-space:normal}
+.eng-search-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45rem;align-items:stretch}
+.eng-search-line .eng-search-statement{font-weight:700}
 .eng-search-result small{grid-column:1/-1;font-weight:normal}
 </style>
 </head>
@@ -2865,11 +2867,13 @@ function dsReturnSummaryHTML(summary){return summary?.records?.length&&window.HA
 function dsInvoiceDetail(d,processor=false){const engineering=String(d.type||'').startsWith('material_'),inDinars=(processor||engineering)&&!d.exchangeRateMissing;const rate=!inDinars&&(processor||engineering)&&d.currency==='USD'?Math.max(0.000001,+d.exchangeRate||1):1,currency=inDinars?'IQD':(d.currency||state.company.currency||'د.ع');return{record:dsRecord(engineering?'engineering-doc':processor?
  (['sale_return','purchase_return'].includes(d.kind)?'processor-return':'processor-doc'):'standard-doc',d.id),editHistory:d.editHistory||[],returnSummary:!processor&&String(d.type||'').startsWith('material_')?sharedReturnSummary('engineering',d.id,inDinars):dsReturnSummaryModel(d,processor,inDinars),items:(d.items||[]).map(i=>({name:i.name||i.productName||state.products?.find(p=>p.id===i.productId)?.name||'—',qty:dsNumber(i.qty),unit:i.unitLabel||i.unit||state.products?.find(p=>p.id===i.productId)?.unit||'—',price:dsNumber(i.price)/rate,total:(i.amount!==undefined?dsNumber(i.amount):dsNumber(i.qty)*dsNumber(i.price))/rate})),currency,rate,subtotal:d.subtotal!==undefined?dsNumber(d.subtotal)/rate:undefined,discount:d.discount!==undefined?dsNumber(d.discount)/rate:undefined,tax:d.taxAmount!==undefined?dsNumber(d.taxAmount)/rate:undefined,delivery:d.deliveryFee!==undefined?dsNumber(d.deliveryFee)/rate:undefined,amount:dsNumber(d.amount)/rate,memo:d.memo||d.note||d.reason||'',installments:(d.installments||[]).map(p=>({...p,amount:dsNumber(p.amount)/rate,paid:dsNumber(p.paid)/rate})),payments:(d.payments&&Array.isArray(d.payments)?d.payments:[]).map(p=>({...p,date:p.date||d.date,amount:dsNumber(p.amount)/rate})),deliverySeparate:!!d.deliverySeparate};}
 function dsEntryDetail(e){const d=(state.documents||[]).find(d=>d.id===e.docId);if(d)return dsInvoiceDetail(d);return{record:dsRecord(e.source==='treasury'&&e.kind!=='transfer'?'voucher':'entry',e.id),editHistory:e.processorReturnId||e.processorReversalOf?[]:(e.editHistory||[]),returnSummary:dsVoucherReturnSummary(e),memo:e.memo||'',accounts:(e.lines||[]).map(l=>({name:accountName(l.accountId),debit:dsNumber(l.debit),credit:dsNumber(l.credit)}))};}
-function dsModelTotals(model,from,to){const events=(model.events||[]).map(dsEvent).filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b)=>a.date.localeCompare(b.date)||a.createdAt-b.createdAt||a.order-b.order||a.id.localeCompare(b.id)),opening=dsRound(dsNumber(model.baseBalance)+events.filter(e=>e.date<from).reduce((n,e)=>n+e.debit-e.credit,0)),selected=events.filter(e=>e.date>=from&&e.date<=to);let balance=opening,debit=0,credit=0;const rows=selected.map(e=>{debit+=e.debit;credit+=e.credit;balance=dsRound(balance+e.debit-e.credit);return{...e,balance}});return{opening,debit:dsRound(debit),credit:dsRound(credit),closing:balance,rows};}
+function dsModelTotals(model,from,to){
+ const round=model.digits===3?value=>Math.round((dsNumber(value)+Number.EPSILON)*1000)/1000:dsRound;
+ const events=(model.events||[]).map(dsEvent).filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b)=>a.date.localeCompare(b.date)||a.createdAt-b.createdAt||a.order-b.order||a.id.localeCompare(b.id)),opening=round(dsNumber(model.baseBalance)+events.filter(e=>e.date<from).reduce((n,e)=>n+e.debit-e.credit,0)),selected=events.filter(e=>e.date>=from&&e.date<=to);let balance=opening,debit=0,credit=0;const rows=selected.map(e=>{debit+=e.debit;credit+=e.credit;balance=round(balance+e.debit-e.credit);return{...e,balance}});return{opening,debit:round(debit),credit:round(credit),closing:balance,rows};}
 function dsFormat(value,currency='د.ع',digits=2){return new Intl.NumberFormat('en-US',{maximumFractionDigits:digits}).format(dsNumber(value))+' '+(currency==='IQD'?'د.ع':currency==='USD'?'$':currency);}
 function dsDetailHTML(detail){if(!detail)return '';const cur=detail.currency||'د.ع',fmt=n=>dsFormat(n,cur),items=detail.items||[];return `${items.length?`<table class="ds-items"><thead><tr><th>المادة</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>القيمة</th></tr></thead><tbody>${items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${esc(i.unit||'—')}</td><td>${dsFormat(i.price,cur,4)}</td><td>${fmt(i.total)}</td></tr>`).join('')}</tbody></table><div class="ds-breakdown">${detail.subtotal!==undefined?`<span>المواد قبل الخصم: ${fmt(detail.subtotal)}</span>`:''}${detail.discount!==undefined?`<span>الخصم: ${fmt(detail.discount)}</span>`:''}${detail.tax!==undefined?`<span>الضريبة: ${fmt(detail.tax)}</span>`:''}${detail.delivery!==undefined?`<span>التوصيل${detail.deliverySeparate?' (خارج إجمالي الأصل)':''}: ${fmt(detail.delivery)}</span>`:''}<b>إجمالي المستند: ${fmt(detail.amount)}</b>${cur==='USD'?`<span>سعر صرف الأصل: ${detail.rate} د.ع لكل دولار</span>`:''}</div>`:''}${detail.payments?.length?`<div class="ds-payment-detail"><b>دفعات الفاتورة المسجلة حتى نهاية الفترة — للبيان فقط</b> ${detail.payments.map(p=>`${fmtDate(p.date||'')} · ${p.channel==='bank'||p.paymentChannel==='bank'?'المصرف':'الصندوق'}: ${fmt(p.amount)}`).join(' | ')}</div>`:''}${detail.installments?.length?`<details class="ds-schedule"><summary>جدول الاستحقاقات الحالي — للبيان، لا يُجمع مرة ثانية</summary><table class="ds-items"><thead><tr><th>القسط</th><th>الاستحقاق</th><th>المبلغ</th><th>المسدد حالياً</th></tr></thead><tbody>${detail.installments.map((p,i)=>`<tr><td>${i+1}</td><td>${fmtDate(p.dueDate)}</td><td>${fmt(p.amount)}</td><td>${fmt(p.paid)}</td></tr>`).join('')}</tbody></table></details>`:''}${detail.accounts?.length?`<div class="ds-entry-accounts">الحسابات: ${detail.accounts.map(l=>`${esc(l.name)}${l.debit?' · مدين '+dsFormat(l.debit):''}${l.credit?' · دائن '+dsFormat(l.credit):''}`).join(' | ')}</div>`:''}${dsReturnSummaryHTML(detail.returnSummary)}${window.HAInvoiceLayout?.renderEdits?.(detail.editHistory)||''}${detail.memo?`<div class="ds-memo"><b>الملاحظات:</b> ${esc(detail.memo)}</div>`:''}`;}
-function dsStatementHTML(model,from,to,controls=true){const data=dsModelTotals(model,from,to),cur=model.currency||'د.ع',fmt=n=>dsFormat(n,cur),style=`.ds-statement{font:12px Tahoma,Arial;color:#1b3249;line-height:1.6;direction:rtl;background:#fff}.ds-heading{text-align:center;margin:0 0 14px}.ds-heading h2,.ds-heading h3{margin:4px}.ds-meta{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.ds-period,.ds-actions,.ds-totals{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.ds-period label{display:grid;gap:4px;min-width:150px}.ds-period input{max-width:100%;padding:9px;border:1px solid #d8e0e8;border-radius:6px}.ds-scroll{overflow-x:auto;max-width:100%}.ds-main{width:100%;border-collapse:collapse;table-layout:fixed;min-width:720px}.ds-main>thead th,.ds-main>tbody>tr>td,.ds-main>tfoot td{border:1px solid #cbd5df;padding:7px;vertical-align:top;overflow-wrap:anywhere}.ds-main>thead th{background:#eef2f5;color:#243c53}.ds-main .ds-movement{background:#f5f8fb;font-weight:700}.ds-main .ds-movement.ds-return{color:#9e3131;background:#fff1ef}.ds-main .ds-movement.ds-payment{color:#126277;background:#eef9fb}.ds-main tbody.ds-group{break-inside:avoid}.ds-main .ds-detail-cell{padding:8px 12px;background:#fff}.ds-items{width:100%;border-collapse:collapse;min-width:0;table-layout:auto;font-size:11px}.ds-items th,.ds-items td{border:1px solid #dce2e8;padding:5px;text-align:right;white-space:normal;overflow-wrap:anywhere}.ds-items th{background:#f2f4f6}.ds-items th:first-child{width:48%}.ds-breakdown{display:flex;gap:12px;flex-wrap:wrap;padding:6px 0}.ds-memo{white-space:pre-wrap;margin-top:5px}.ds-totals>div{padding:9px 12px;background:#f1f5f8;border:1px solid #dce4eb;border-radius:6px;flex:1;min-width:150px}.ds-totals b{display:block}.ds-opening,.ds-closing{background:#f1f5f8;font-weight:700}.ds-note{font-size:11px;color:#596d7f}.ds-error{color:#b12f2f}.ds-entry-accounts{font-size:10px;color:#52687a}.ds-print-period{display:block}@media print{.ds-no-print{display:none!important}.ds-scroll{overflow:visible}.ds-main{min-width:0;font-size:10px}.ds-main>thead{display:table-header-group}.ds-main>tfoot{display:table-row-group}.ds-items thead{display:table-row-group}.ds-movement{break-after:avoid}.ds-group{break-inside:auto}.ds-items tr{break-inside:avoid}.ds-statement details>summary{display:none}.ds-statement details>*:not(summary){display:block}.ds-statement{font-size:11px}.ds-heading{break-after:avoid}}`;
-return `<section class="ds-statement"><style>${style}</style><header class="ds-heading">${state.company.logoData?`<img src="${esc(state.company.logoData)}" style="max-height:55px;max-width:120px;object-fit:contain" alt="شعار الشركة">`:''}<h3>${esc(state.company.name||'HA محاسبة')}</h3><div>${esc(state.company.phone||'')} ${esc(state.company.address||'')}</div><h2>${esc(model.title)}</h2><div class="ds-meta"><b>${esc(model.party||'')}</b><span>${esc(model.phone||'')}</span><span>${esc(model.address||'')}</span></div><div class="ds-print-period">الفترة: ${fmtDate(from)} — ${fmtDate(to)} · العملة: ${esc(cur==='IQD'?'دينار عراقي':cur)}</div></header>${controls?`<div class="ds-period ds-no-print"><label>من تاريخ<input type="date" data-ds-from value="${from}"></label><label>إلى تاريخ<input type="date" data-ds-to value="${to}"></label><button class="btn secondary" type="button" data-ds-apply>عرض الفترة</button><button class="btn secondary" type="button" data-ds-all>كل الحركات</button></div><div class="ds-error ds-no-print" data-ds-error role="alert"></div>`:''}<p class="ds-note">${esc(model.note||'المدين يزيد الرصيد، والدائن ينقصه. الموجب مبلغ إليك، والسالب مبلغ عليك.')} ${model.memo?esc(model.memo):''}</p><div class="ds-scroll"><table class="ds-main"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:19%"><col style="width:13%"><col style="width:13%"><col style="width:14%"><col style="width:17%"></colgroup><thead><tr><th>التاريخ</th><th>رقم المستند</th><th>نوع الحركة / مرجع الأصل</th><th>${esc(model.debitLabel||'مدين')}</th><th>${esc(model.creditLabel||'دائن')}</th><th>الرصيد</th><th>البيان</th></tr></thead><tbody><tr class="ds-opening"><td colspan="5">رصيد بداية الفترة — قبل ${fmtDate(from)}</td><td>${fmt(data.opening)}</td><td>مرحل</td></tr></tbody>${data.rows.map(e=>{const details=dsDetailHTML(e.detail?{...e.detail,returnSummary:dsReturnSummaryAt(e.detail.returnSummary,to),editHistory:(e.detail.editHistory||[]).filter(h=>(h.date||String(h.at||'').slice(0,10))<=to),payments:(e.detail.payments||[]).filter(p=>!p.date||p.date<=to)}:null);return`<tbody class="ds-group"><tr class="ds-movement ${e.returned?'ds-return':e.payment?'ds-payment':''}"><td>${fmtDate(e.date)}</td><td>${dsStatementRecordButton(e.number,e,model.key,controls)}</td><td>${esc(e.kind||'حركة')}${e.sourceNumber?`<br><small>الأصل: ${esc(e.sourceNumber)}</small>`:''}</td><td>${e.debit?fmt(e.debit):'—'}</td><td>${e.credit?fmt(e.credit):'—'}</td><td>${fmt(e.balance)}</td><td>${esc(e.memo||'—')}</td></tr>${details?`<tr><td colspan="7" class="ds-detail-cell">${details}</td></tr>`:''}</tbody>`}).join('')||'<tbody><tr><td colspan="7">لا توجد حركات ضمن الفترة المختارة.</td></tr></tbody>'}<tfoot><tr class="ds-closing"><td colspan="3">مجموع حركة الفترة</td><td>${fmt(data.debit)}</td><td>${fmt(data.credit)}</td><td>${fmt(data.closing)}</td><td>الرصيد النهائي</td></tr></tfoot></table></div><div class="ds-totals"><div>رصيد البداية<b>${fmt(data.opening)}</b></div><div>${esc(model.debitLabel||'مجموع المدين')}<b>${fmt(data.debit)}</b></div><div>${esc(model.creditLabel?'صافي المدفوع والسلف':'مجموع الدائن')}<b>${fmt(data.credit)}</b></div><div>رصيد نهاية الفترة<b>${fmt(data.closing)}</b></div></div>${controls?`<div class="ds-actions ds-no-print"><button class="btn secondary" type="button" data-ds-print>طباعة الكشف</button><button class="btn secondary" type="button" data-ds-pdf>حفظ PDF</button><button class="btn secondary" type="button" data-ds-close>إغلاق</button></div>`:''}</section>`;}
+function dsStatementHTML(model,from,to,controls=true){const data=dsModelTotals(model,from,to),cur=model.currency||'د.ع',fmt=n=>dsFormat(n,cur,model.digits??2),style=`.ds-statement{font:12px Tahoma,Arial;color:#1b3249;line-height:1.6;direction:rtl;background:#fff}.ds-heading{text-align:center;margin:0 0 14px}.ds-heading h2,.ds-heading h3{margin:4px}.ds-meta{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.ds-period,.ds-actions,.ds-totals{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.ds-period label{display:grid;gap:4px;min-width:150px}.ds-period input{max-width:100%;padding:9px;border:1px solid #d8e0e8;border-radius:6px}.ds-scroll{overflow-x:auto;max-width:100%}.ds-main{width:100%;border-collapse:collapse;table-layout:fixed;min-width:720px}.ds-main>thead th,.ds-main>tbody>tr>td,.ds-main>tfoot td{border:1px solid #cbd5df;padding:7px;vertical-align:top;overflow-wrap:anywhere}.ds-main>thead th{background:#eef2f5;color:#243c53}.ds-main .ds-movement{background:#f5f8fb;font-weight:700}.ds-main .ds-movement.ds-return{color:#9e3131;background:#fff1ef}.ds-main .ds-movement.ds-payment{color:#126277;background:#eef9fb}.ds-main tbody.ds-group{break-inside:avoid}.ds-main .ds-detail-cell{padding:8px 12px;background:#fff}.ds-items{width:100%;border-collapse:collapse;min-width:0;table-layout:auto;font-size:11px}.ds-items th,.ds-items td{border:1px solid #dce2e8;padding:5px;text-align:right;white-space:normal;overflow-wrap:anywhere}.ds-items th{background:#f2f4f6}.ds-items th:first-child{width:48%}.ds-breakdown{display:flex;gap:12px;flex-wrap:wrap;padding:6px 0}.ds-memo{white-space:pre-wrap;margin-top:5px}.ds-totals>div{padding:9px 12px;background:#f1f5f8;border:1px solid #dce4eb;border-radius:6px;flex:1;min-width:150px}.ds-totals b{display:block}.ds-opening,.ds-closing{background:#f1f5f8;font-weight:700}.ds-note{font-size:11px;color:#596d7f}.ds-error{color:#b12f2f}.ds-entry-accounts{font-size:10px;color:#52687a}.ds-print-period{display:block}@media print{.ds-no-print{display:none!important}.ds-scroll{overflow:visible}.ds-main{min-width:0;font-size:10px}.ds-main>thead{display:table-header-group}.ds-main>tfoot{display:table-row-group}.ds-items thead{display:table-row-group}.ds-movement{break-after:avoid}.ds-group{break-inside:auto}.ds-items tr{break-inside:avoid}.ds-statement details>summary{display:none}.ds-statement details>*:not(summary){display:block}.ds-statement{font-size:11px}.ds-heading{break-after:avoid}}`;
+return `<section class="ds-statement"><style>${style}</style><header class="ds-heading">${state.company.logoData?`<img src="${esc(state.company.logoData)}" style="max-height:55px;max-width:120px;object-fit:contain" alt="شعار الشركة">`:''}<h3>${esc(state.company.name||'HA محاسبة')}</h3><div>${esc(state.company.phone||'')} ${esc(state.company.address||'')}</div><h2>${esc(model.title)}</h2><div class="ds-meta"><b>${esc(model.party||'')}</b><span>${esc(model.phone||'')}</span><span>${esc(model.address||'')}</span></div><div class="ds-print-period">الفترة: ${fmtDate(from)} — ${fmtDate(to)} · العملة: ${esc(cur==='IQD'?'دينار عراقي':cur)}</div></header>${controls?`<div class="ds-period ds-no-print"><label>من تاريخ<input type="date" data-ds-from value="${from}"></label><label>إلى تاريخ<input type="date" data-ds-to value="${to}"></label><button class="btn secondary" type="button" data-ds-apply>عرض الفترة</button><button class="btn secondary" type="button" data-ds-all>كل الحركات</button></div><div class="ds-error ds-no-print" data-ds-error role="alert"></div>`:''}<p class="ds-note">${esc(model.note||'المدين يزيد الرصيد، والدائن ينقصه. الموجب مبلغ إليك، والسالب مبلغ عليك.')} ${model.memo?esc(model.memo):''}</p><div class="ds-scroll"><table class="ds-main"><colgroup><col style="width:11%"><col style="width:13%"><col style="width:19%"><col style="width:13%"><col style="width:13%"><col style="width:14%"><col style="width:17%"></colgroup><thead><tr><th>التاريخ</th><th>رقم المستند</th><th>نوع الحركة / مرجع الأصل</th><th>${esc(model.debitLabel||'مدين')}</th><th>${esc(model.creditLabel||'دائن')}</th><th>الرصيد</th><th>البيان</th></tr></thead><tbody><tr class="ds-opening"><td colspan="5">رصيد بداية الفترة — قبل ${fmtDate(from)}</td><td>${fmt(data.opening)}</td><td>مرحل</td></tr></tbody>${data.rows.map(e=>{const details=dsDetailHTML(e.detail?{...e.detail,returnSummary:dsReturnSummaryAt(e.detail.returnSummary,to),editHistory:(e.detail.editHistory||[]).filter(h=>(h.date||String(h.at||'').slice(0,10))<=to),payments:(e.detail.payments||[]).filter(p=>!p.date||p.date<=to)}:null);return`<tbody class="ds-group"><tr class="ds-movement ${e.returned?'ds-return':e.payment?'ds-payment':''}"><td>${fmtDate(e.date)}</td><td>${dsStatementRecordButton(e.number,e,model.key,controls)}</td><td>${esc(e.kind||'حركة')}${e.sourceNumber?`<br><small>الأصل: ${esc(e.sourceNumber)}</small>`:''}</td><td>${e.debit?fmt(e.debit):'—'}</td><td>${e.credit?fmt(e.credit):'—'}</td><td>${fmt(e.balance)}</td><td>${esc(e.memo||'—')}</td></tr>${details?`<tr><td colspan="7" class="ds-detail-cell">${details}</td></tr>`:''}</tbody>`}).join('')||'<tbody><tr><td colspan="7">لا توجد حركات ضمن الفترة المختارة.</td></tr></tbody>'}<tfoot><tr class="ds-closing"><td colspan="3">مجموع حركة الفترة</td><td>${fmt(data.debit)}</td><td>${fmt(data.credit)}</td><td>${fmt(data.closing)}</td><td>الرصيد النهائي</td></tr></tfoot></table></div><div class="ds-totals"><div>رصيد البداية<b>${fmt(data.opening)}</b></div><div>${esc(model.debitLabel||'مجموع المدين')}<b>${fmt(data.debit)}</b></div><div>${esc(model.creditTotalLabel||(model.creditLabel?'صافي المدفوع والسلف':'مجموع الدائن'))}<b>${fmt(data.credit)}</b></div><div>رصيد نهاية الفترة<b>${fmt(data.closing)}</b></div></div>${controls?`<div class="ds-actions ds-no-print"><button class="btn secondary" type="button" data-ds-print>طباعة الكشف</button><button class="btn secondary" type="button" data-ds-pdf>حفظ PDF</button><button class="btn secondary" type="button" data-ds-close>إغلاق</button></div>`:''}</section>`;}
 function dsRange(model){const dates=(model.events||[]).map(e=>e.date).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=iso()).sort();return detailedStatementRanges.get(model.key)||{from:dates[0]||iso(),to:iso()};}
 function dsShow(provider,options={}){const model=provider();if(!model)return;const range=dsRange(model);detailedStatementActive={provider,options,key:model.key,from:range.from,to:range.to};const cashAction=options.allowTransfer!==false&&/^(processor-cash-(cash|bank)|engineering-(cash|bank)-|overview-[a-z]+-(cash|bank)$)/.test(model.key)
  ?`<div class="form-actions"><button type="button" class="btn" data-sr-action="transfer" data-sr-direction="${model.key.endsWith('-bank')||model.key.includes('-bank-')?'bank':'cash'}">تحويل بين الصندوق والمصرف</button></div>`:'';
@@ -2995,7 +2999,7 @@ document.addEventListener('click',event=>{
  },{extra:`<div class="form-actions ds-no-print"><button type="button" class="btn secondary" data-eng-worker-ledgers="${esc(projectId)}">رجوع إلى حسابات الأسطة</button></div>`});
 });
 
-function dsEngineeringModel(scope,id,includeDetail=true){engineeringEnsure();const project=state.engineeringProjects.find(p=>p.id===id),payee=state.engineeringPayees.find(p=>p.id===id),party=scope==='payee'?payee?.name:scope==='party'?id:'',all=state.engineeringTransactions||[],rows=all.filter(t=>scope==='project'?t.projectId===id:scope==='payee'?t.payeeId===id||t.payee===party||t.party===party||t.supplier===party||t.customer===party:scope==='party'?t.party===party||t.supplier===party||t.customer===party||t.payee===party:true),events=[],cashScope=scope==='cash'||scope==='bank',projectScope=scope==='project'||scope==='all';for(const t of rows){
+function dsEngineeringModel(scope,id,includeDetail=true,select=null){engineeringEnsure();const project=state.engineeringProjects.find(p=>p.id===id),payee=state.engineeringPayees.find(p=>p.id===id),party=scope==='payee'?payee?.name:scope==='party'?id:'',all=state.engineeringTransactions||[],rows=all.filter(select||(t=>scope==='project'?t.projectId===id:scope==='payee'?t.payeeId===id||t.payee===party||t.party===party||t.supplier===party||t.customer===party:scope==='party'?t.party===party||t.supplier===party||t.customer===party||t.payee===party:true)),events=[],cashScope=scope==='cash'||scope==='bank',projectScope=scope==='project'||scope==='all';for(const t of rows){
  if(['project_material_transfer','project_material_use','purchase_payment'].includes(t.type))continue;
  if(t.type==='funds_transfer'){
   if(cashScope)events.push(dsEvent({id:'eng-transfer-'+t.id,record:dsRecord('section-transfer',t.id),date:t.date,number:t.number,kind:'تحويل بين الصندوق والمصرف',
@@ -4754,7 +4758,162 @@ function openEngineeringSearchResult(result){
   revealEngineeringStage(context==='stage'?id:context,context==='stage'?'':id);
  }
 }
-function openEngineeringSearch(){
+function engineeringSearchHasStatement({type,context}){
+ return ['المراحل','المشاريع','المواد','الزبائن','المجهزون','المندوبون','المهندسون','المقاولون','الأسطاوات','العمال',
+  'المستلمون','الشركاء','حركات الشركاء','المرتجعات'].includes(type)||['doc','transfer','usage','writeoff'].includes(context);
+}
+function engineeringMaterialStatement(id,projectId=''){
+ const material=state.engineeringMaterials.find(p=>p.id===id);
+ if(!material)return null;
+ const events=[],docs=state.engineeringTransactions;
+ const match=project=>!projectId||project===projectId;
+ const materialId=item=>item.materialId||item.productId;
+ const add=(row,kind,qty,side,ref=null,suffix='',project=row.projectId)=>{
+  if(!qty)return;
+  events.push(dsEvent({id:row.id+':'+suffix,date:row.date,number:row.number,kind,record:ref,
+   debit:side==='in'?qty:0,credit:side==='out'?qty:0,
+   memo:[engineeringProjectName(project),row.note||row.memo].filter(Boolean).join(' · '),createdAt:row.createdAt}));
+ };
+ for(const lot of material.batches||[]){
+  if(lot.opening&&match(lot.projectId))add({...lot,number:lot.reference||'افتتاحي'},'رصيد افتتاحي مسجل',dsNumber(lot.purchasedQty),'in');
+ }
+ for(const row of docs){
+  if(row.sharedReturnId)continue;
+  if(row.type==='project_material_transfer'&&row.materialId===id){
+   if(match(row.projectId))add(row,'نقل صادر',dsNumber(row.quantity),'out',null,'out');
+   if(row.destinationKind==='project'&&row.destinationProjectId&&match(row.destinationProjectId))
+    add(row,'نقل وارد',dsNumber(row.quantity),'in',null,'in',row.destinationProjectId);
+  }
+  if(!match(row.projectId))continue;
+  if(row.type==='project_material_use'&&row.materialId===id)add(row,'صرف للمرحلة',dsNumber(row.quantity),'out');
+  if(!row.directSale&&['material_purchase','material_sale'].includes(row.type)){
+   const incoming=row.type==='material_purchase';
+   const qty=(row.items||[]).filter(i=>materialId(i)===id).reduce((n,i)=>n+dsNumber(i.stockQty??i.qty),0);
+   add(row,incoming?'شراء مواد':'بيع مواد',qty,incoming?'in':'out',dsRecord('engineering-doc',row.id));
+  }
+ }
+ const sources=new Map(docs.map(row=>[row.id,row]));
+ for(const row of sharedReturnRows('engineering')){
+  const source=sources.get(row.sourceId),ownProject=row.projectId||source?.projectId;
+  if(row.sourceClass!=='doc'||!match(ownProject))continue;
+  const qty=(row.items||[]).reduce((sum,item)=>{
+   if(item.outsideStock||item.priceAdjustment)return sum;
+   const original=source?.items?.[item.lineIndex];
+   if((materialId(item)||materialId(original||{}))!==id||source?.directSale)return sum;
+   const moved=item.returnLayers?.length?item.returnLayers.reduce((n,l)=>n+dsNumber(l.qty),0):dsNumber(item.stockQty??item.qty);
+   return sum+moved;
+  },0);
+  const incoming=row.sourceKind==='sale';
+  add(row,incoming?'مرتجع بيع':'مرتجع شراء',qty,incoming?'in':'out',dsRecord('engineering-return',row.id),'',ownProject);
+ }
+ for(const row of state.engineeringWriteoffs||[])if(row.materialId===id&&match(row.projectId))
+  add(row,row.kind==='use'?'استهلاك':'تالف / إخراج',dsNumber(row.qty),'out');
+ // Warehouse-wide counts have no project attribution.
+ if(!projectId)for(const row of state.engineeringStocktakes||[]){
+  const delta=(row.items||[]).filter(i=>materialId(i)===id).reduce((n,i)=>n+dsNumber(i.difference),0);
+  add(row,'فرق الجرد',Math.abs(delta),delta>0?'in':'out');
+ }
+ const project=state.engineeringProjects.find(p=>p.id===projectId),unit=material.unit||'وحدة';
+ const current=projectId?engineeringProjectLots(projectId,material).reduce((n,lot)=>n+dsNumber(lot.qty),0):dsNumber(material.qty);
+ return {key:'engineering-search-material-'+id+'-'+projectId,title:'كشف حركة المادة',party:[material.name,project?.name].filter(Boolean).join(' · '),
+  currency:unit,digits:3,debitLabel:'وارد',creditLabel:'صادر',creditTotalLabel:'إجمالي الصادر',events,
+  note:'الرصيد الحالي بالمخزون '+dsFormat(current,unit,3)+' · كشف الفترة حسب الحركات المحفوظة.'};
+}
+function engineeringSearchStatementModel(result,projectFilter){
+ const {id,context,type}=result;
+ const projectId=result.projectId||projectFilter||'';
+ const docs=state.engineeringTransactions,returns=sharedReturnRows('engineering');
+ const onlyProject=row=>!projectId||row.projectId===projectId;
+ const title=(name,tag)=>[name,tag].filter(Boolean).join(' · ');
+ const wrap=(model,name,party=result.title)=>({...model,key:'engineering-search-'+context+'-'+id+'-'+projectId,title:name,party});
+ const selected=(scope,test,manual=()=>false)=>{
+  const ids=new Set(docs.filter(row=>!row.sharedReturnId&&onlyProject(row)&&test(row)).map(row=>row.id));
+  const returnIds=new Set(returns.filter(r=>ids.has(r.sourceId)||r.manual&&onlyProject(r)&&manual(r)).map(r=>r.id));
+  return dsEngineeringModel(scope,scope==='project'?projectId:'',true,row=>ids.has(row.id)||returnIds.has(row.sharedReturnId));
+ };
+ if(context==='project')return dsEngineeringModel('project',id);
+ if(context==='material'||['transfer','usage','writeoff'].includes(context)){
+  const source=context==='writeoff'?(state.engineeringWriteoffs||[]).find(t=>t.id===id):docs.find(t=>t.id===id);
+  return engineeringMaterialStatement(context==='material'?id:source?.materialId,projectId);
+ }
+ if(type==='المراحل'){
+  const project=state.engineeringProjects.find(p=>p.id===projectId);
+  const stage=project&&engineeringConstructionStages(project).find(s=>s.id===(context==='stage'?id:context));
+  const item=context==='stage'?null:stage?.items?.find(i=>i.id===id);
+  if(!stage||context!=='stage'&&!item)return null;
+  return wrap(selected('project',row=>row.stageId===stage.id&&(!item||row.stageItemId===item.id)),
+   'كشف المستندات المالية للمرحلة',title(item?.name||stage.name,project.name));
+ }
+ if(context==='supplier'||context==='customer'){
+  const project=state.engineeringProjects.find(p=>p.id===projectId);
+  const party=project?.projectContacts?.find(p=>p.id===id&&p.kind===context);
+  if(!party)return null;
+  const name=value=>normalizeEngineeringSearch(value)===normalizeEngineeringSearch(party.name);
+  const allowed=context==='supplier'?['material_purchase','expense']:['material_sale','receipt'];
+  // Legacy payment records may carry a payee profile ID for a team member with the same name.
+  const matches=row=>allowed.includes(row.type)&&(row.contactId?row.contactId===id:
+   !row.payeeId&&name(context==='supplier'?row.supplier||row.party||row.payee:row.customer||row.party));
+  const model=selected('party',matches,r=>r.contactId===id);
+  return wrap({...model,phone:party.phone},'كشف حساب '+(context==='supplier'?'المجهز':'الزبون'),title(party.name,project.name));
+ }
+ if(context==='representatives'){
+  const rep=state.engineeringRepresentatives.find(r=>r.id===id);
+  if(!rep)return null;
+  return wrap(selected('project',row=>row.representativeId?row.representativeId===id:
+   normalizeEngineeringSearch(row.representative)===normalizeEngineeringSearch(rep.name)),'كشف حركات المندوب',rep.name);
+ }
+ const person=state.engineeringPayees.find(row=>row.id===id);
+ if(person&&(['payee','workers','foremen','engineers','contractors'].includes(context))){
+  const role=engineeringTeamRoles.find(([key])=>key===context)?.[2]||'المستلم';
+  const model=dsEngineeringWorkerModel(person,projectId,docs,returns,state.engineeringPayees);
+  return wrap({...model,creditTotalLabel:'صافي المدفوع والسلف',
+   note:'الرصيد الموجب مبلغ باقي للمستلم، والسالب مبالغ مدفوعة أو سلف تتجاوز المستحقات المسجلة.'},
+   'كشف حساب '+role,title(person.name,state.engineeringProjects.find(p=>p.id===projectId)?.name));
+ }
+ if(context==='doc'){
+  const doc=docs.find(t=>t.id===id&&!t.sharedReturnId);
+  if(!doc)return null;
+  const sourceId=doc.type==='purchase_payment'?doc.purchaseInvoiceId:doc.id;
+  const source=docs.find(t=>t.id===sourceId);
+  if(!source)return null;
+  return wrap(selected('party',row=>row.id===sourceId),doc.type==='purchase_payment'?'كشف الفاتورة المرتبطة بالسند':'كشف حركة المستند',
+   title(source.number,source.payee||source.party));
+ }
+ if(context==='return'){
+  const row=returns.find(r=>r.id===id);
+  if(!row)return null;
+  return wrap(dsEngineeringModel('party','',true,t=>t.sharedReturnId===id),'كشف حركة المرتجع',title(row.number,row.party));
+ }
+ return null;
+}
+function openEngineeringSearchStatement(result,filters){
+ if(!window.HA_ENGINEERING_BRIDGE?.allowed())return;
+ if(result.context==='partner'||result.context==='partner-move'){
+  const partnerId=result.context==='partner'?result.id:
+   state.engineeringPartnerData?.book?.transactions?.find(t=>t.id===result.id)?.partnerId;
+  if(partnerId){
+   window.HAProcessorPartners?.action('ledger',partnerId);
+   const statement=document.querySelector('#modalBody .pp-statement');
+   if(statement){
+    const back=document.createElement('button');
+    back.type='button';back.className='btn secondary';back.textContent='رجوع للبحث';
+    const account=KEY;
+    back.onclick=()=>{if(KEY===account)openEngineeringSearch(filters);};
+    statement.parentElement.after(back);
+   }
+  }
+  return;
+ }
+ const account=KEY;
+ const provider=()=>{
+  if(KEY!==account||!window.HA_ENGINEERING_BRIDGE?.allowed())return null;
+  return engineeringSearchStatementModel(result,filters.project);
+ };
+ const extra='<div class="form-actions ds-no-print"><button type="button" class="btn secondary" data-engineering-search-back>رجوع للبحث</button></div>';
+ dsShow(provider,{extra,searchBack:()=>openEngineeringSearch(filters)});
+}
+
+function openEngineeringSearch(filters={}){
  if(!window.HA_ENGINEERING_BRIDGE?.allowed())return;
  const account=KEY,rows=engineeringSearchRecords(),types=[...new Set(rows.map(r=>r.type))].sort((a,b)=>a.localeCompare(b,'ar'));
  openModal('بحث الهندسة المعمارية',`<div data-eng-search-root dir="rtl">
@@ -4770,25 +4929,33 @@ function openEngineeringSearch(){
  const root=document.querySelector('[data-eng-search-root]'),q=root.querySelector('[data-eng-search-text]');
  const type=root.querySelector('[data-eng-search-type]'),project=root.querySelector('[data-eng-search-project]');
  const list=root.querySelector('[data-eng-search-results]'),count=root.querySelector('[data-eng-search-count]');
+ q.value=filters.query||'';type.value=types.includes(filters.type)?filters.type:'';
+ project.value=state.engineeringProjects.some(p=>p.id===filters.project)?filters.project:'';
  let visible=[];
  const refresh=()=>{
   const needle=normalizeEngineeringSearch(q.value),tokens=needle.split(' ').filter(Boolean);
   if(!tokens.length&&!type.value&&!project.value){visible=[];list.textContent='';count.textContent='اكتب كلمة أو اختَر فلتر للبحث.';return;}
-  const hits=rows.filter(row=>(!type.value||type.value===row.type)&&(!project.value||project.value===row.projectId)&&
+  const hits=rows.filter(row=>(!type.value||type.value===row.type)&&(!project.value||project.value===row.projectId||row.context==='material')&&
    tokens.every(token=>row.searchable.includes(token)));
   if(needle)hits.sort((a,b)=>Number(normalizeEngineeringSearch(b.title).startsWith(needle))-Number(normalizeEngineeringSearch(a.title).startsWith(needle)));
   visible=hits.slice(0,50);
   count.textContent=hits.length>50?`تظهر 50 من ${hits.length} نتيجة. ضيّق البحث حتى تظهر البقية.`:`${hits.length} نتيجة`;
-  list.innerHTML=visible.map((row,i)=>`<button type="button" class="btn secondary eng-search-result" data-eng-search-hit="${i}">
-   <strong>${esc(row.title)}</strong><span>${esc(row.type)}</span><small>${esc(row.meta||'الهندسة المعمارية')}</small></button>`).join('')||
+  list.innerHTML=visible.map((row,i)=>`<div class="eng-search-line"><button type="button" class="btn secondary eng-search-result" data-eng-search-hit="${i}">
+   <strong>${esc(row.title)}</strong><span>${esc(row.type)}</span><small>${esc(row.meta||'الهندسة المعمارية')}</small></button>
+   ${engineeringSearchHasStatement(row)?`<button type="button" class="btn secondary eng-search-statement" data-eng-search-statement="${i}" aria-label="كشف ${esc(row.title)}">الكشف</button>`:''}</div>`).join('')||
    '<p class="hint">ماكو نتيجة تطابق البحث.</p>';
  };
  q.oninput=type.onchange=project.onchange=refresh;
  list.onclick=event=>{
-  const button=event.target.closest('[data-eng-search-hit]');
+  const button=event.target.closest('[data-eng-search-hit],[data-eng-search-statement]');
   if(!button||KEY!==account)return;
-  const result=visible[Number(button.dataset.engSearchHit)];
-  if(result)openEngineeringSearchResult(result);
+  const statement=button.dataset.engSearchStatement;
+  const result=visible[Number(statement??button.dataset.engSearchHit)];
+  if(!result)return;
+  if(statement!==undefined){
+   try{openEngineeringSearchStatement(result,{query:q.value,type:type.value,project:project.value});}
+   catch(error){count.textContent=error.message;}
+  }else openEngineeringSearchResult(result);
  };
  refresh();q.focus();
 }
@@ -5055,6 +5222,7 @@ function handleEngineeringRecordAction(action,kind,id){
 }
 document.addEventListener('click',event=>{
  if(event.target.closest('[data-engineering-search]')){openEngineeringSearch();return;}
+ if(event.target.closest('[data-engineering-search-back]')){detailedStatementActive?.options?.searchBack?.();return;}
  if(event.target.closest('[data-engineering-directory]')){openEngineeringTeamDirectory();return;}
  const button=event.target.closest('[data-eng-record-action]');
  if(!button||!window.HA_ENGINEERING_BRIDGE?.allowed())return;
@@ -8438,7 +8606,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=151-engineering-drafts"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=152"></script>
+<script defer src="./ha-app-update.js?v=153"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');

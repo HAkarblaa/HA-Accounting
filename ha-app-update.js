@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261205-engineering-register-search-v152';
+  const build = '20261205-engineering-search-statements-v153';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
