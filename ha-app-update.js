@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261205-engineering-worker-statement-v136';
+  const build = '20261205-unified-return-invoice-v137';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
