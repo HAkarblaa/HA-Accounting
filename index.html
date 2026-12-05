@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261206-workspace-search-v157">
+<meta name="ha-app-build" content="20261206-search-record-cards-v158">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1013,6 +1013,10 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 .eng-search-results .eng-search-result{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:start;gap:.35rem;white-space:normal}
 .eng-search-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45rem;align-items:stretch}
 .eng-search-line .eng-search-statement{font-weight:700}
+.eng-search-result small{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
+[data-search-card]{display:grid;gap:12px}
+[data-search-card] h3{margin-block:0}
+.search-card-image{display:block;max-width:200px;max-height:140px;object-fit:contain;border-radius:8px}
 
 
 #modal:has([data-eng-full]){width:min(960px,calc(100vw - 24px));max-width:none}
@@ -5181,14 +5185,15 @@ function mountEngineeringTopSearch(allowed){
   if(KEY!==account)return;
   const query=normalizeEngineeringSearch(input.value);
   if(!query){list.hidden=true;return;}
-  const words=query.split(' ');
-  matches=engineeringSearchRecords().filter(r=>words.every(part=>r.searchable.includes(part)))
-   .sort((a,b)=>Number(normalizeEngineeringSearch(b.title).startsWith(query))-Number(normalizeEngineeringSearch(a.title).startsWith(query))).slice(0,8);
+  const words=query.split(' '),barcode=searchBarcodeKey(query);
+  matches=engineeringSearchRecords().filter(r=>r.barcodes.includes(barcode)||words.every(part=>r.searchable.includes(part)))
+   .sort((a,b)=>Number(b.barcodes.includes(barcode))-Number(a.barcodes.includes(barcode))||
+    Number(normalizeEngineeringSearch(b.title).startsWith(query))-Number(normalizeEngineeringSearch(a.title).startsWith(query))).slice(0,8);
   list.hidden=false;
   list.innerHTML=`<p role="status">${matches.length?'اقتراحات البحث':'ماكو نتيجة مطابقة.'}</p>`+
    matches.map((row,index)=>`<div class="eng-search-line">
     <button type="button" class="btn secondary eng-search-result" data-top-hit="${index}"><strong>${esc(row.title)}</strong>
-     <span>${esc(row.type)}</span><small>${esc(row.meta||'الهندسة المعمارية')}</small></button>
+     <span>${esc(row.type)}</span>${searchPreviewMeta(row.meta,engineeringSearchDetails(row))}</button>
     ${engineeringSearchHasStatement(row)?`<button type="button" class="btn secondary small" data-top-report="${index}">الكشف</button>`:''}</div>`).join('')+
    '<div class="form-actions"><button type="button" class="btn secondary small" data-top-add>＋ إضافة سجل جديد</button><button type="button" class="btn secondary small" data-top-all>فتح البحث والفلاتر</button></div>';
  };
@@ -5212,7 +5217,7 @@ function mountEngineeringTopSearch(allowed){
   const result=matches[Number(b.dataset.topHit??b.dataset.topReport)];
   if(!result)return;
   if(b.dataset.topReport!==undefined)openEngineeringSearchStatement(result,{query});
-  else openEngineeringSearchResult(result);
+  else openEngineeringSearchCard(result,{query});
  };
 }
 
@@ -5228,13 +5233,105 @@ function normalizeEngineeringSearch(value){
   .replace(/[٠-٩۰-۹]/g,n=>String('٠١٢٣٤٥٦٧٨٩'.includes(n)?n.charCodeAt(0)-1632:n.charCodeAt(0)-1776))
   .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 }
+function searchFilledFields(fields){
+ return fields.filter(([,value])=>value!==''&&value!=null);
+}
+function searchPreviewLine(fields){
+ return searchFilledFields(fields).map(([label,value])=>label?label+' '+value:String(value)).join(' · ');
+}
+function searchPreviewMeta(meta,fields){
+ const line=searchPreviewLine(fields);
+ return [meta,line].filter(Boolean).map(value=>'<small dir="auto">'+esc(value)+'</small>').join('');
+}
+function searchPreviewMoney(value,currency){
+ return value==null||value===''?'':dsFormat(value,currency);
+}
+function searchPreviewQuantity(record,qty=record.qty){
+ return qty==null||qty===''?'':[qty,record.unit].filter(Boolean).join(' ');
+}
+function searchBarcodeKey(value){
+ return normalizeEngineeringSearch(value).replace(/ /g,'');
+}
+function searchBarcodeKeys(record){
+ return [...new Set([record.barcode,record.cartonBarcode,record.sku].map(searchBarcodeKey).filter(Boolean))];
+}
+function searchCashLabel(value){
+ return ({cash:'الصندوق',bank:'المصرف',credit:'آجل',deferred:'آجل'})[value]||'';
+}
+function engineeringSearchDetails(result){
+ const ref=engineeringFullSubject(result),record=engineeringFullSource(ref);
+ if(!record)return [];
+ const r=record,kind=ref.kind,money=value=>searchPreviewMoney(value,'IQD');
+ const date=r.date?fmtDate(r.date):'',amount=money(r.amount??r.total);
+ if(kind==='material')return [['المتوفر',searchPreviewQuantity(r)],['سعر البيع',money(r.salePrice)],['القسم',r.category||state.engineeringMaterialCategories.find(c=>c.id===r.categoryId)?.name]];
+ if(kind==='stage'||kind==='stage-item')return [['الإنجاز',r.percent==null?'':r.percent+'٪'],['الحالة',r.statusLabel]];
+ if(kind==='project')return [['الموقع',r.location],['قيمة الاتفاق',money(r.contractAmount??r.contractValue)]];
+ if(kind==='doc'){
+  const stage=engineeringDocumentStageNames(r).stage?.name;
+  return [['المرحلة',stage],['التاريخ',date],['المبلغ',amount],['المتبقي',['material_sale','material_purchase','expense'].includes(r.type)?money(sharedReturnDue('engineering',r)):''],
+   ['الحساب',engineeringVoucherRecord(r)?searchCashLabel(r.paymentChannel||r.channel||r.paymentMode):'']];
+ }
+ if(kind==='return')return [['التاريخ',date],['المبلغ',amount],['الأصل',r.sourceNumber]];
+ if(['transfer','usage','writeoff'].includes(kind))return [['الكمية',searchPreviewQuantity(r,r.quantity??r.qty)],['التاريخ',date],['الوجهة',r.destinationName],['المرحلة',engineeringDocumentStageNames(r).stage?.name]];
+ if(kind==='funds-transfer')return [['التاريخ',date],['المبلغ',amount],['من',searchCashLabel(r.from)],['إلى',searchCashLabel(r.to||(r.from==='bank'?'cash':r.from==='cash'?'bank':''))]];
+ if(kind==='stocktake')return [['التاريخ',date],['البنود',r.items?.length]];
+ if(kind==='quote'||kind==='partner-move')return [['التاريخ',date],['المبلغ',money(r.amount??r.total??(r.cents==null?null:r.cents/100))]];
+ if(['payment-draft','quick-draft'].includes(kind))return [['الحالة','مسودة'],['المرجع',r.values?.reference]];
+ return [['الهاتف',r.phone||r.phones?.[0]],['الاختصاص',r.specialty||r.roleLabel],['العنوان',r.address]];
+}
+function openEngineeringSearchCard(result,filters){
+ const account=KEY,ref=engineeringFullSubject(result);
+ if(!window.HA_ENGINEERING_BRIDGE?.allowed())return;
+ const record=engineeringFullSource(ref);
+ if(!record)return;
+ const r=record,kind=ref.kind;
+ const fields=[['النوع',result.type],['المشروع',result.projectId?engineeringProjectName(result.projectId):''],['معلومات السجل',result.meta],
+  ...engineeringSearchDetails(result),['الملاحظات',r.note||r.memo]];
+ let body=accountingRecordSummary(searchFilledFields(fields));
+ if(kind==='material'){
+  const projectQty=new Map();
+  for(const batch of r.batches||[])projectQty.set(batch.projectId,(projectQty.get(batch.projectId)||0)+dsNumber(batch.qty));
+  if(projectQty.size)body+='<h3>الرصيد حسب المشروع</h3>'+table(['المشروع','الكمية'],[...projectQty].map(([id,qty])=>
+   '<tr><td>'+esc(id?engineeringProjectName(id):'بدون مشروع')+'</td><td>'+esc(searchPreviewQuantity(r,dsRound(qty)))+'</td></tr>').join(''));
+ }
+ if(Array.isArray(r.items)&&['doc','quote','return'].includes(kind)&&r.items.length){
+  body+='<h3>البنود</h3>'+table(['المادة','الكمية','السعر'],r.items.map(item=>'<tr><td>'+esc(item.name||item.productName||'—')+'</td><td>'+esc(searchPreviewQuantity(item))+'</td><td>'+esc(searchPreviewMoney(item.price,'IQD'))+'</td></tr>').join(''));
+ }
+ const revision=JSON.stringify(r);
+ openModal('تفاصيل · '+esc(result.title),'<div data-search-card>'+body+'<div class="form-actions">'+
+  '<button type="button" class="btn secondary" data-search-card-action="report">الكشف</button>'+
+  '<button type="button" class="btn secondary" data-search-card-action="original">فتح السجل</button>'+
+  engineeringFullActions(ref).map(action=>`<button type="button" class="btn ${action==='delete'?'danger':'secondary'}" data-search-card-action="${action}">${action==='delete'?'حذف':'تعديل'}</button>`).join('')+
+  '<button type="button" class="btn secondary" data-search-card-action="back">رجوع للبحث</button></div><p class="notice" role="alert" hidden></p></div>');
+ const root=document.querySelector('[data-search-card]');
+ root.onclick=event=>{
+  const action=event.target.closest('[data-search-card-action]')?.dataset.searchCardAction;
+  if(!action||KEY!==account||!window.HA_ENGINEERING_BRIDGE?.allowed())return;
+  if(action==='back'){
+   if(filters.filtered)return openEngineeringSearch(filters);
+   document.getElementById('modal').close();return focusEngineeringTopSearch(filters.query);
+  }
+  if(action==='report')return openEngineeringSearchStatement(result,filters);
+  if(action==='original')return openEngineeringSearchResult(result);
+  const notice=root.querySelector('[role="alert"]');
+  try{
+   if(JSON.stringify(engineeringFullSource(ref))!==revision)throw Error('السجل تغيّر. افتحه من البحث من جديد.');
+   engineeringFullApply(action,ref);
+   if(action==='delete'&&!engineeringFullSource(ref)){
+    document.getElementById('modal').close();
+    if(filters.filtered)openEngineeringSearch(filters);else focusEngineeringTopSearch(filters.query);
+   }
+  }catch(error){notice.hidden=false;notice.textContent=error.message;}
+ };
+}
+
 function engineeringSearchRecords(){
  const rows=[];
- const add=(type,id,title,projectId,description,keys=[],context='')=>{
+ const add=(type,id,title,projectId,description,keys=[],context='',barcodes=[])=>{
   if(!title)return;
   const project=state.engineeringProjects.find(p=>p.id===projectId);
   const meta=[project?.name,description].filter(Boolean).join(' · ');
-  rows.push({id,title:String(title),type,projectId:projectId||'',meta,context,
+  rows.push({id,title:String(title),type,projectId:projectId||'',meta,context,barcodes,
    searchable:normalizeEngineeringSearch([title,meta,...keys].join(' '))});
  };
  for(const p of state.engineeringProjects){
@@ -5247,7 +5344,7 @@ function engineeringSearchRecords(){
  }
  for(const p of state.engineeringMaterials){
   const projects=(p.projectIds||[]).map(id=>state.engineeringProjects.find(project=>project.id===id)?.name).filter(Boolean);
-  add('المواد',p.id,p.name,'',[p.barcode||p.unit,...projects].filter(Boolean).join(' · '),[p.barcode,p.unit],'material');
+  add('المواد',p.id,p.name,'',[p.barcode||p.unit,...projects].filter(Boolean).join(' · '),[p.barcode,p.unit,p.sku,p.cartonBarcode],'material',searchBarcodeKeys(p));
  }
  for(const [section,type,label,role] of engineeringTeamRoles){
   const people=role==='representative'?state.engineeringRepresentatives:state.engineeringPayees.filter(p=>p.type===role);
@@ -5631,7 +5728,7 @@ function showEngineeringFullStatement(result,filters={}){
  const allowed=()=>KEY===account&&window.HA_ENGINEERING_BRIDGE?.allowed();
  const closeSearch=()=>{
   document.getElementById('modal').close();
-  if(filters.project||filters.type)openEngineeringSearch(filters);
+  if(filters.filtered||filters.project||filters.type)openEngineeringSearch(filters);
   else focusEngineeringTopSearch(filters.query||'');
  };
  const backButton=(label)=>`<button type="button" class="btn secondary small" data-full-search-back>${label}</button>`;
@@ -5798,12 +5895,12 @@ function openEngineeringSearch(filters={}){
   const needle=normalizeEngineeringSearch(q.value),tokens=needle.split(' ').filter(Boolean);
   if(!tokens.length&&!type.value&&!project.value){visible=[];list.textContent='';count.textContent='اكتب كلمة أو اختَر فلتر للبحث.';return;}
   const hits=rows.filter(row=>(!type.value||type.value===row.type)&&(!project.value||project.value===row.projectId||row.context==='material')&&
-   tokens.every(token=>row.searchable.includes(token)));
+   (row.barcodes.includes(searchBarcodeKey(needle))||tokens.every(token=>row.searchable.includes(token))));
   if(needle)hits.sort((a,b)=>Number(normalizeEngineeringSearch(b.title).startsWith(needle))-Number(normalizeEngineeringSearch(a.title).startsWith(needle)));
   visible=hits.slice(0,50);
   count.textContent=hits.length>50?`تظهر 50 من ${hits.length} نتيجة. ضيّق البحث حتى تظهر البقية.`:`${hits.length} نتيجة`;
   list.innerHTML=visible.map((row,i)=>`<div class="eng-search-line"><button type="button" class="btn secondary eng-search-result" data-eng-search-hit="${i}">
-   <strong>${esc(row.title)}</strong><span>${esc(row.type)}</span><small>${esc(row.meta||'الهندسة المعمارية')}</small></button>
+   <strong>${esc(row.title)}</strong><span>${esc(row.type)}</span>${searchPreviewMeta(row.meta,engineeringSearchDetails(row))}</button>
    ${engineeringSearchHasStatement(row)?`<button type="button" class="btn secondary eng-search-statement" data-eng-search-statement="${i}" aria-label="كشف ${esc(row.title)}">الكشف</button>`:''}</div>`).join('')||
    '<p class="hint">ماكو نتيجة تطابق البحث.</p>';
  };
@@ -5815,9 +5912,9 @@ function openEngineeringSearch(filters={}){
   const result=visible[Number(statement??button.dataset.engSearchHit)];
   if(!result)return;
   if(statement!==undefined){
-   try{openEngineeringSearchStatement(result,{query:q.value,type:type.value,project:project.value});}
+   try{openEngineeringSearchStatement(result,{query:q.value,type:type.value,project:project.value,filtered:true});}
    catch(error){count.textContent=error.message;}
-  }else openEngineeringSearchResult(result);
+  }else openEngineeringSearchCard(result,{query:q.value,type:type.value,project:project.value,filtered:true});
  };
  refresh();q.focus();
 }
@@ -9421,6 +9518,36 @@ function workspaceSearchScope(){
  if(window.HA_ENGINEERING_BRIDGE?.allowed()||activeModuleType==='generator')return '';
  return sectionRegisterScope()==='processor'?'processor':expandedOverviewScope();
 }
+function workspaceSearchFields(scope,item,detail=false){
+ const {kind,record:r,reportRow:row}=item;
+ const currency=scope==='workshop'?state.yemen?.settings?.baseCode||'IQD':scope==='processor'?'IQD':state.company.currency||'IQD';
+ const money=value=>searchPreviewMoney(value,currency);
+ const date=r.date||row?.date;
+ const amount=row?.amount??r.amount??r.total;
+ const channel=state.accounts.find(a=>r.cashId&&a.id===r.cashId)?.name||searchCashLabel(r.paymentChannel||r.channel||r.paymentMode);
+ const source=scope==='workshop'?state.yemen:scope==='processor'?processorData:state;
+ if(kind==='product'){
+  const category=r.category||source?.categories?.find(c=>c.id===r.categoryId)?.name||r.categoryName;
+  return [['الباركود',r.barcode||r.cartonBarcode||r.sku],['القسم',category],['المتوفر',searchPreviewQuantity(r)],['سعر البيع',money(r.salePrice??r.price)],
+   ...(detail?[['الوحدة',r.unit],['كلفة الشراء',money(r.purchasePrice??r.cost)],['باركود الكارتون',r.cartonBarcode&&r.cartonBarcode!==r.barcode?r.cartonBarcode:''],
+    ['الانتهاء',r.expiryDate?fmtDate(r.expiryDate):'']]:[])];
+ }
+ if(kind==='invoice')return [['الجهة',r.party||row?.party],['التاريخ',date?fmtDate(date):''],['الإجمالي',money(row?.gross??amount)],
+  ['المتبقي',money(row?.due)],...(detail?[['المدفوع',money(row?.paid??r.paid)],['الحساب',channel],['الملاحظات',r.memo||row?.note]]:[])];
+ if(kind==='ticket')return [['الزبون',r.customer],['الهاتف',r.phone||r.customerPhone],['الحالة',serviceTicketStatus(r)],
+  ...(detail?[['تاريخ الاستلام',serviceDateTime(r)],['العطل',r.problem],['الملاحظات',r.notes||r.note]]:[])];
+ if(['contact','representative','employee','partner','account'].includes(kind)){
+  const balance=detail&&kind==='contact'?(scope==='processor'?dsProcessorModel(item.id):
+   scope==='workshop'?sharedReturnWorkshopModel(r.name,r.kind||r.type):dsContactModel(r.id)):null;
+  return [['الهاتف',r.phone||r.phones?.[0]],['العنوان',r.address||r.addresses?.[0]],['الصفة',r.job||r.roleLabel],['رمز الحساب',r.code],
+   ...(detail?[['البريد',r.email],['الرصيد',balance?searchPreviewMoney(dsModelTotals(balance,'0001-01-01',iso()).closing,balance.currency):''],
+    ['الملاحظات',r.note||r.memo]]:[])];
+ }
+ return [['الجهة',r.party||r.contactName||row?.party||state.contacts.find(c=>c.id===r.contactId)?.name],['التاريخ',date?fmtDate(date):''],['المبلغ',money(amount??(r.cents==null?null:r.cents/100))],
+  ['الحساب',channel],['رقم الأصل',r.sourceNumber||r.originalNumber],
+  ...(detail?[['المرجع',r.reference],['الملاحظات',r.memo||r.note||row?.note]]:[])];
+}
+
 function workspaceSearchBook(scope){
  if(workspaceSearchScope()!==scope)return null;
  const processor=scope==='processor',workshop=scope==='workshop';
@@ -9430,6 +9557,7 @@ function workspaceSearchBook(scope){
  const nativeDocs=processor?source.docs:workshop?source.invoices||[]:expandedOverviewData(scope).docs;
  const entries=!processor&&!workshop?expandedOverviewData(scope).entries:processor?state.entries.filter(e=>e.processorVoucher):[];
  const rawDocs=new Map(nativeDocs.map(d=>[String(d.id),d]));
+ const workshopMovements=new Map((workshop?source.movements||[]:[]).map(m=>[String(m.id),m]));
  const rawEntries=new Map(entries.map(e=>[String(e.id),e]));
  const rows=[],seen=new Set();
  const add=(kind,record,title,label,meta,words=[],reportRow=null)=>{
@@ -9437,17 +9565,17 @@ function workspaceSearchBook(scope){
   const id=String(record.id),key=kind+':'+id;
   if(seen.has(key))return;
   seen.add(key);
-  rows.push({id,key,kind,record,title:String(title),label,meta:[...new Set(meta.filter(Boolean))].join(' · '),reportRow,
+  rows.push({id,key,kind,record,barcodes:kind==='product'?searchBarcodeKeys(record):[],title:String(title),label,meta:[...new Set(meta.filter(Boolean))].join(' · '),reportRow,
    tokens:normalizeEngineeringSearch([title,label,...meta,...words].join(' '))});
  };
  const productLabel=scope==='restaurant'?'وجبة / صنف':'مادة / منتج';
  if(processor||workshop||moduleAllowsPage('inventory'))for(const p of source.products||[])
-  add('product',p,p.name,productLabel,[p.barcode||p.sku,p.category],[p.unit,p.categoryName,p.serialNumber]);
+  add('product',p,p.name,productLabel,[],[p.barcode,p.cartonBarcode,p.sku,p.category,p.unit,p.categoryName,p.serialNumber]);
  const contacts=scope==='service'?[]:source.contacts||[];
  if(processor||workshop||moduleAllowsPage('contacts'))for(const c of contacts){
   const kind=c.kind||c.type;
   if(!['customer','supplier','other'].includes(kind))continue;
-  add('contact',c,c.name,kind==='supplier'?'مجهّز':'زبون / جهة',[c.phone||c.phones?.[0],c.address],[...(c.phones||[]),c.email,c.note,c.address]);
+  add('contact',c,c.name,kind==='supplier'?'مجهّز':kind==='customer'?'زبون':'جهة',[],[c.phone,...(c.phones||[]),c.email,c.note,c.address]);
  }
  for(const r of offices.records||[]){
   // Synthetic payment entries already appear within their original invoice.
@@ -9462,6 +9590,7 @@ function workspaceSearchBook(scope){
   else if(kind==='writeoff'&&processor)raw=processorData.batchAdjustments.find(t=>String(t.id)===String(r.id))||r;
   else if(rawEntries.has(String(r.id))&&(!processor||['receipt','expense','transfer'].includes(kind))){kind='entry';raw=rawEntries.get(String(r.id));}
   else if(kind==='partner')kind='partner-move';
+  else if(workshopMovements.has(String(r.id))){raw=workshopMovements.get(String(r.id));kind='workshop-movement';}
   const label=({sale:'فاتورة بيع',purchase:'فاتورة شراء',return:'مرتجع',receipt:'سند قبض',expense:'مصروف / سند دفع',
    income:'إيراد',transfer:'تحويل',stocktake:'جرد',writeoff:'استهلاك / تالف',adjustment:'تعديل مخزون',
    partner:'حركة شريك',ticket:'وصل صيانة واستبدال'})[r.kind]||'حركة';
@@ -9469,9 +9598,9 @@ function workspaceSearchBook(scope){
    [r.note,raw.customer,raw.phone,raw.customerPhone,raw.device,raw.serialNumber,raw.reference,...(r.items||[]).map(i=>i.name)],r);
  }
  for(const e of entries){
-  if(e.docId&&rawDocs.has(String(e.docId))||e.sharedReturnId||e.processorReturnId||e.processorReversalOf||e.sectionPartnerBook||e.processorPartnerId)continue;
+  if(e.docId&&rawDocs.has(String(e.docId))&&!['receipt','payment'].includes(e.kind)&&e.source!=='settlement'||e.sharedReturnId||e.processorReturnId||e.processorReversalOf||e.sectionPartnerBook||e.processorPartnerId)continue;
   const label=({receipt:'سند قبض',payment:'سند دفع',transfer:'تحويل نقدي'})[e.kind]||'قيد مالي';
-  add('entry',e,e.number,label,[e.contactName,e.date],[e.memo,e.reference,e.contactPhone]);
+  add('entry',e,e.number,label,[e.contactName,e.date],[e.memo,e.reference,e.contactPhone,state.contacts.find(c=>c.id===e.contactId)?.name]);
  }
  if(scope==='service')for(const t of state.serviceTickets||[]){
   add('ticket',t,t.number,'وصل صيانة واستبدال',[t.customer,t.date||t.receivedDate,serviceTicketStatus(t)],
@@ -9494,7 +9623,7 @@ function workspaceSearchBook(scope){
 function workspaceSearchCanEdit(scope,item){
  const {kind,record:r,reportRow}=item;
  if(kind==='invoice')return scope!=='workshop'&&!r.serviceTicketId&&!!reportRow?.edit;
- if(kind==='entry')return !!overviewMovement(dsRecord(scope==='processor'?'voucher':'entry',item.id))||
+ if(kind==='entry')return !!overviewMovement(dsRecord(r.kind==='transfer'?'section-transfer':scope==='processor'?'voucher':'entry',item.id))||
   ['receipt','payment'].includes(r.kind)&&r.source==='treasury'&&!r.sharedReturnId&&!r.processorReturnId&&!r.processorReversalOf;
  if(kind==='product')return scope!=='workshop';
  if(kind==='contact')return scope!=='workshop';
@@ -9566,6 +9695,7 @@ function workspaceSearchAction(scope,item,action){
  }
  if(kind==='invoice')return isProcessor?processorViewInvoice(r.id):isWorkshop?dsOpenRecord(dsRecord('workshop-invoice',id)):viewDoc(r.id);
  if(kind==='ticket')return dsOpenRecord(dsRecord('service-ticket',id));
+ if(kind==='workshop-movement')return expandedOpenVoucher(dsRecord('workshop-movement',id));
  if(kind==='entry')return r.kind==='transfer'?viewEntry(r.id):r.source==='treasury'?viewTreasuryVoucher(r.id):viewEntry(r.id);
  if(kind==='return'&&reportRow){
   const found=isProcessor?openSectionRegisterRecord(reportRow,false):expandedRecordView(reportRow,false);
@@ -9581,7 +9711,7 @@ function workspaceSearchAction(scope,item,action){
   ['النوع',item.label],['الجهة',r.party||r.name||r.customer||''],['البيان',r.note||r.memo||''],
   ['التاريخ',r.date?fmtDate(r.date):''],['الكمية',r.qty??''],['الباركود',r.barcode||'']]));
 }
-function workspaceSearchOpenReport(scope,key,query){
+function workspaceSearchOpenReport(scope,key,query,details=false){
  const account=KEY;
  let from='0001-01-01',to=iso();
  const back=()=>{document.getElementById('modal').close();workspaceSearchFocus(query);};
@@ -9609,7 +9739,23 @@ function workspaceSearchOpenReport(scope,key,query){
   }).map(row=>'<tr>'+get(row).map(v=>'<td>'+v+'</td>').join('')+'</tr>').join(''),'ماكو حركات مرتبطة.');
   const money=n=>esc(dsFormat(n,currency));
   let extra='',related='';
-  if(kind==='product'){
+  const typeField=[['النوع',item.label]];
+  if(details){
+   extra=accountingRecordSummary(searchFilledFields([...typeField,...workspaceSearchFields(scope,item,true)]));
+   if(kind==='product'){
+    const photo=scope==='processor'?r.imageData||r.imageUrl:r.imageUrl||r.imageData||r.image;
+    if(typeof photo==='string'&&/^(?:https?:\/\/|data:image\/(?:png|jpeg|webp);base64,)/i.test(photo))
+     extra='<img class="search-card-image" alt="صورة الصنف" src="'+esc(photo)+'">'+extra;
+    if(scope!=='processor'&&scope!=='workshop'&&state.warehouses?.length)
+     extra+='<h3>الرصيد حسب المخزن</h3>'+table(['المخزن','الكمية'],state.warehouses.map(w=>
+      '<tr><td>'+esc(w.name)+'</td><td>'+esc(searchPreviewQuantity(r,warehouseStock(r.id,w.id)))+'</td></tr>').join(''));
+   }else if(['invoice','return','quote','ticket'].includes(kind)){
+    const parts=kind==='ticket'?serviceLines(r):r.items?.length?r.items:reportRow?.items||[];
+    if(parts.length)extra+='<h3>البنود</h3>'+table(['البند','الكمية','سعر الوحدة'],parts.map(p=>
+     '<tr><td>'+esc(p.name||p.productName||'—')+'</td><td>'+esc(searchPreviewQuantity(p))+'</td><td>'+
+     (kind==='ticket'?money(serviceLinePrice(r,p)):p.price==null?'—':money(p.price))+'</td></tr>').join(''));
+   }
+  }else if(kind==='product'){
    const view=window.HASectionRegisters?.materialRows(book.offices.products||[],book.offices.records||[]).find(row=>String(row.product?.id)===item.id);
    const batches=(view?.lines||[]).slice().sort((a,b)=>String(b.record.date||'').localeCompare(String(a.record.date||'')));
    extra=accountingRecordSummary([['الكمية الحالية',r.qty??0],['الوحدة',r.unit||''],['الباركود',r.barcode||r.sku||'—']]);
@@ -9617,16 +9763,55 @@ function workspaceSearchOpenReport(scope,key,query){
     const linked=refById.get(String(record.id));
     return [esc(fmtDate(record.date)),button(record.number,'open',linked),esc(linked?.label||'حركة مخزون'),esc(String(part.qty)+' '+(part.unit||'')),actions(linked)];
    });
+   const moves=scope!=='processor'&&scope!=='workshop'&&scope!=='service'?(state.stockMovements||[])
+    .filter(move=>String(move.productId)===item.id).sort((a,b)=>String(a.date).localeCompare(String(b.date))||
+     dsNumber(a.createdAt)-dsNumber(b.createdAt)):[];
+   if(moves.length){
+    let balance=dsNumber(r.openingQty);
+    const warehouseNames=new Map(state.warehouses.map(w=>[w.id,w.name]));
+    const stock=moves.map(move=>{
+     const qty=dsNumber(move.qty);
+     const delta=move.kind==='count'?dsNumber(move.delta):move.kind==='in'?qty:move.kind==='out'?-qty:0;
+     balance+=delta;
+     return {move,date:move.date,delta,balance};
+    });
+    const known=new Set(moves.map(m=>String(m.docId||m.entryId||'')).filter(Boolean));
+    const unposted=batches.filter(({record})=>!String(record.id).startsWith('stock:')&&!known.has(String(record.id)));
+    related='<h3>حركة الصنف</h3>'+relatedRows(stock.reverse(),['التاريخ','المستند','الحركة','المخزن','الداخل','الخارج','الرصيد بعدها','الإجراءات'],line=>{
+     const {move,delta,balance}=line,linked=refById.get(String(move.docId||move.entryId||''));
+     const transfer=move.kind==='transfer',location=transfer?[warehouseNames.get(move.fromWarehouseId||defaultWarehouseId),warehouseNames.get(move.toWarehouseId)].filter(Boolean).join(' ← '):
+      warehouseNames.get(move.warehouseId||defaultWarehouseId);
+     return [esc(fmtDate(move.date)),button(linked?.title||move.number||move.memo||'—','open',linked),
+      esc(transfer?'نقل '+searchPreviewQuantity(r,move.qty):linked?.label||({count:'جرد',in:'إدخال',out:'إخراج'})[move.kind]||'حركة مخزون'),esc(location||'—'),
+      esc(delta>0?searchPreviewQuantity(r,delta):'—'),esc(delta<0?searchPreviewQuantity(r,-delta):'—'),esc(searchPreviewQuantity(r,Number(balance.toFixed(3)))),actions(linked)];
+    });
+    if(unposted.length)related+='<h3>مستندات أخرى مرتبطة بالصنف</h3>'+relatedRows(unposted,['التاريخ','المستند','الكمية','الإجراءات'],({record,item:part})=>{
+     const linked=refById.get(String(record.id));
+     return [esc(fmtDate(record.date)),button(record.number,'open',linked),esc(searchPreviewQuantity(part)),actions(linked)];
+    });
+   }
   }else if(kind==='contact'||kind==='account'){
    const model=kind==='contact'?scope==='processor'?dsProcessorModel(item.id):scope==='workshop'?sharedReturnWorkshopModel(r.name,r.kind||r.type):dsContactModel(r.id):dsAccountModel(r.id);
+   const sameName=book.rows.filter(row=>row.kind==='contact'&&(row.record.kind||row.record.type)===(r.kind||r.type)&&
+    overviewPartyKey(row.record.name)===subjectName).length===1;
+   const byContact=row=>{
+    const stored=row.record,person=stored.contactId||stored.processorContactId;
+    if(person)return String(person)===item.id;
+    if(row.kind==='invoice'&&(row.reportRow?.kind||stored.kind||stored.type)!==((r.kind||r.type)==='supplier'?'purchase':'sale'))return false;
+    return sameName&&subjectName&&subjectName===overviewPartyKey(stored.contactName||stored.party||stored.customer||stored.supplier||row.reportRow?.party||'');
+   };
+   const invoiceIds=new Set(book.rows.filter(row=>row.kind==='invoice'&&byContact(row)).map(row=>row.id));
    const allowedRefs=book.rows.filter(row=>{
     if(kind==='account')return row.kind==='entry'&&row.record.lines?.some(l=>l.accountId===r.id);
-    const stored=row.record,person=stored.contactId||stored.processorContactId;
-    return ['invoice','entry','return'].includes(row.kind)&&(person?String(person)===item.id:subjectName&&
-     subjectName===overviewPartyKey(stored.contactName||stored.party||stored.customer||stored.supplier||row.reportRow?.party||''));
+    if(row.kind==='invoice')return invoiceIds.has(row.id);
+    if(!['entry','return','workshop-movement'].includes(row.kind))return false;
+    const record=row.record;
+    if(record.contactId||record.processorContactId)return byContact(row);
+    if(invoiceIds.has(String(record.docId||record.sourceId||record.returnOf))||record.allocations?.some(a=>invoiceIds.has(String(a.docId))))return true;
+    return byContact(row);
    });
    if(model&&scope!=='service'){
-    const permitted=new Set(book.rows.map(row=>row.id));
+    const permitted=new Set((kind==='contact'?allowedRefs:book.rows).map(row=>row.id));
     const rows=model.events.filter(event=>{
      const ref=event.record||event.detail?.record;
      return ref?permitted.has(String(ref.id)):kind==='contact';
@@ -9651,7 +9836,18 @@ function workspaceSearchOpenReport(scope,key,query){
     [esc(fmtDate(row.record.date)),button(row.title,'open',row),money(row.record.amount)]);
   }else{
    const items=reportRow?.items||r.items||[];
-   const docs=kind==='invoice'?book.rows.filter(row=>row.kind==='return'&&String(row.record.sourceId||row.record.returnOf||'')===item.id):[];
+   const allocations=Array.isArray(r.allocations)?r.allocations:r.docId?[{docId:r.docId,amount:r.paymentAmount??r.total}]:[];
+   const linkedDocs=new Set(allocations.map(a=>String(a.docId)));
+   const docs=book.rows.filter(row=>{
+    if(row.kind==='return'&&String(row.record.sourceId||row.record.returnOf||'')===item.id)return true;
+    if(kind==='invoice'&&row.kind==='entry')return String(row.record.docId||'')===item.id||
+     row.record.allocations?.some(a=>String(a.docId)===item.id);
+    return row.kind==='invoice'&&(['entry','workshop-movement'].includes(kind)&&linkedDocs.has(row.id)||kind==='return'&&row.id===String(r.sourceId||r.returnOf||''));
+   });
+   if(kind==='entry'&&r.lines?.length)related+='<h3>القيد المالي</h3>'+relatedRows(r.lines,['الحساب','مدين','دائن'],line=>
+    [esc(state.accounts.find(a=>a.id===line.accountId)?.name||'—'),money(line.debit),money(line.credit)]);
+   if(kind==='employee')docs.push(...book.rows.filter(row=>row.kind==='entry'&&String(row.record.employeeId||'')===item.id));
+   if(kind==='partner')docs.push(...book.rows.filter(row=>row.kind==='partner-move'&&String(row.record.partnerId||'')===item.id));
    if(kind==='representative')docs.push(...book.rows.filter(row=>row.kind==='invoice'&&
     (row.record.representativeId?r.id===row.record.representativeId:subjectName===overviewPartyKey(row.record.representative))));
    extra=accountingRecordSummary([['الجهة',r.party||r.contactName||reportRow?.party||''],['التاريخ',r.date?fmtDate(r.date):''],
@@ -9667,18 +9863,18 @@ function workspaceSearchOpenReport(scope,key,query){
    if(docs.length)related+='<h3>المستندات المرتبطة</h3>'+relatedRows(docs,['التاريخ','المستند','النوع','الإجراءات'],row=>
     [esc(fmtDate(row.record.date)),button(row.title,'open',row),esc(row.label),actions(row)]);
   }
-  openModal('الكشف الكامل · '+esc(item.title),`<section data-wsearch-statement>
+  openModal((details?'تفاصيل · ':'الكشف الكامل · ')+esc(item.title),`<section ${details?'data-search-card':'data-wsearch-statement'}>
    <div class="workspace-search-profile"><div><h2>${esc(item.title)}</h2><p>${esc(item.label)} · ${esc(item.meta||expandedOverviewLabels[scope]||'المعالجات')}</p></div>
-    <div class="form-actions">${button('فتح السجل','open')}${actions(item)}</div></div>
-   <div class="form-grid workspace-search-period">
+    <div class="form-actions">${button(details?'الكشف':'تفاصيل السجل',details?'report':'details')}${button('فتح السجل','open')}${actions(item)}</div></div>
+   <div class="form-grid workspace-search-period" ${details?'style="display:none"':''}>
     <label class="field">من<input type="date" value="${esc(from)}" data-wsearch-from max="${iso()}"></label>
     <label class="field">إلى<input type="date" value="${esc(to)}" data-wsearch-to max="${iso()}"></label>
     <button type="button" class="btn secondary small" data-wsearch-period>عرض الفترة</button></div>
    <p class="notice" role="alert" data-wsearch-error hidden></p><div data-wsearch-paper>${extra}${related}</div>
-   <div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-print="print">طباعة</button>
-    <button type="button" class="btn secondary small" data-wsearch-print="pdf">حفظ PDF</button>
+   <div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-print="print" ${details?'hidden':''}>طباعة</button>
+    <button type="button" class="btn secondary small" data-wsearch-print="pdf" ${details?'hidden':''}>حفظ PDF</button>
     <button type="button" class="btn secondary small" data-wsearch-back>رجوع للبحث</button></div></section>`);
-  const root=document.querySelector('[data-wsearch-statement]');
+  const root=document.querySelector(details?'[data-search-card]':'[data-wsearch-statement]');
   root.onclick=event=>{
    const b=event.target.closest('button');
    if(!b||!safe())return;
@@ -9699,6 +9895,7 @@ function workspaceSearchOpenReport(scope,key,query){
    try{
     const actual=workspaceSearchBook(scope)?.rows.find(row=>row.key===ref.key);
     if(!actual||JSON.stringify(actual.record)!==ref.revision)throw Error('السجل تغيّر. ارجع للبحث وافتح الكشف من جديد.');
+    if(action==='details'||action==='report')return workspaceSearchOpenReport(scope,actual.key,query,action==='details');
     workspaceSearchAction(scope,actual,action);
     if(action==='delete'){draw();return;}
     if(root.isConnected)return;
@@ -9772,7 +9969,7 @@ function mountWorkspaceTopSearch(){
  const identity=KEY+'|'+scope;
  if(root.children.length&&root.dataset.context===identity)return;
  root.dataset.context=identity;
- const hint=scope==='service'?'اسم الزبون، الهاتف أو رقم الوصل':scope==='personal'?'حساب، سند، مصروف أو جهة':'اسم، صنف، باركود أو رقم مستند';
+ const hint=scope==='service'?'اسم الزبون، الهاتف أو رقم الوصل':scope==='personal'?'حساب، سند، مصروف أو جهة':scope==='market'?'امسح الباركود أو ابحث بالاسم أو رقم المستند':'اسم، صنف، باركود أو رقم مستند';
  root.innerHTML=`<div class="eng-search-top-field"><label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>
   <input type="search" dir="auto" aria-label="بحث القسم" placeholder="${hint}" autocomplete="off" aria-controls="workspaceTopSearchResults"></label>
   <button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button></div>
@@ -9781,18 +9978,19 @@ function mountWorkspaceTopSearch(){
  let matches=[],cached=null,lastState,lastData,lastRevision;
  const update=()=>{
   if(root.dataset.context!==identity||workspaceSearchScope()!==scope)return;
-  const key=normalizeEngineeringSearch(field.value),digits=key.replace(/ /g,'');
+  const key=normalizeEngineeringSearch(field.value),digits=searchBarcodeKey(key);
   if(!key){list.hidden=true;return;}
   if(!cached||lastState!==state||lastData!==processorData||lastRevision!==uiFormSaveRevision){
    cached=workspaceSearchBook(scope);lastState=state;lastData=processorData;lastRevision=uiFormSaveRevision;
   }
   if(!cached)return;
-  matches=cached.rows.filter(r=>key.split(' ').every(word=>r.tokens.includes(word))||/^\d+$/.test(digits)&&r.tokens.replace(/(?<=\d) +(?=\d)/g,'').includes(digits))
-   .sort((a,b)=>Number(normalizeEngineeringSearch(b.title).startsWith(key))-Number(normalizeEngineeringSearch(a.title).startsWith(key))).slice(0,15);
+  matches=cached.rows.filter(r=>r.barcodes.includes(digits)||key.split(' ').every(word=>r.tokens.includes(word))||/^\d+$/.test(digits)&&r.tokens.replace(/(?<=\d) +(?=\d)/g,'').includes(digits))
+   .sort((a,b)=>Number(b.barcodes.includes(digits))-Number(a.barcodes.includes(digits))||
+    Number(normalizeEngineeringSearch(b.title).startsWith(key))-Number(normalizeEngineeringSearch(a.title).startsWith(key))).slice(0,15);
   list.hidden=false;
   list.innerHTML=`<p role="status">${matches.length?'اقتراحات البحث':'ماكو نتيجة مطابقة.'}</p>`+matches.map((r,i)=>
    `<div class="eng-search-line"><button type="button" class="btn secondary eng-search-result" data-wsearch-open="${i}">
-    <strong>${esc(r.title)}</strong><span>${esc(r.label)}</span><small>${esc(r.meta||'—')}</small></button>
+    <strong>${esc(r.title)}</strong><span>${esc(r.label)}</span>${searchPreviewMeta(r.meta,workspaceSearchFields(scope,r))}</button>
     <button type="button" class="btn secondary small" data-wsearch-statement-index="${i}">الكشف</button></div>`).join('')+
    (!matches.length?'<div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button></div>':'');
  };
@@ -9815,7 +10013,7 @@ function mountWorkspaceTopSearch(){
   const actual=workspaceSearchBook(scope)?.rows.find(r=>r.key===row.key);
   if(!actual)return update();
   if(b.dataset.wsearchStatementIndex!==undefined)return workspaceSearchOpenReport(scope,actual.key,field.value);
-  workspaceSearchOpenReport(scope,actual.key,field.value);
+  workspaceSearchOpenReport(scope,actual.key,field.value,true);
  };
 }
 document.addEventListener('pointerdown',event=>{
@@ -9882,7 +10080,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=155-quick-drafts"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=157"></script>
+<script defer src="./ha-app-update.js?v=158"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
