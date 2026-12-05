@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261205-return-product-search-v139">
+<meta name="ha-app-build" content="20261205-return-excess-and-amounts-v140">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1884,12 +1884,14 @@ function manualReturnPlan(data,linked){
   });
   for(const row of adjustments.values()){row.amount=processorReturnRound(row.amount);if(row.amount)items.push(row);}
  }
- const amount=invoice?processorReturnRound(items.reduce((sum,row)=>sum+row.amount,0)):data.manualAmount;
- if(!invoice&&!validNumber(amount,100))throw Error('أدخل مبلغاً صالحاً للمرتجع اليدوي.');
+ const manualAmount=data.manualAmount;
+ if(!validNumber(manualAmount,100))throw Error('أدخل مبلغاً صالحاً للمرتجع اليدوي.');
+ if(invoice&&manualAmount>0)items.push({name:'مبلغ إضافي خارج المواد',productId:'',unit:'',qty:1,price:manualAmount,amount:manualAmount,cost:0});
+ const amount=invoice?processorReturnRound(items.reduce((sum,row)=>sum+row.amount,0)):manualAmount;
  const cash=invoice?data.manualCashAmount:data.manualPaid?amount:0;
  if(!validNumber(cash,100)||cash>Math.max(0,amount)+.001)throw Error('التسوية النقدية اليدوية تتجاوز قيمة البنود اليدوية.');
  const total=processorReturnRound((linked?.amount||0)+amount);
- if(!linked&&data.refund>0)throw Error('استخدم حقل المبلغ النقدي من البنود اليدوية.');
+ if(!linked&&data.refund>0)throw Error('استخدم حقل المبلغ النقدي من المرتجع اليدوي.');
  if(total<0||(invoice?data.refund+cash:cash)>total+.001)throw Error('راجع السعر والرد النقدي. المبلغ النقدي يجب ألا يتجاوز إجمالي المرتجع.');
  return {party,items,amount,cash,total,invoice,include:invoice?items.length>0:amount>0};
 }
@@ -1903,13 +1905,23 @@ function postManualReturn(data,manual,group){
  const id=uid(),createdAt=Date.now();
  const row={id,scope,manual:true,sourceClass:invoice?'doc':'voucher',sourceId:'',sourceNumber:'يدوي',sourceKind:kind,
   kind:invoice?(kind==='sale'?'sale_return':'purchase_return'):'voucher_reversal',number:group.number+'-M',date,party:party.name,
-  contactId:party.id,contactKind:party.kind,projectId,items,amount,deliveryAmount:0,currency:'IQD',exchangeRate:1,
+  contactId:party.id,contactKind:party.kind,projectId,items:[],amount,deliveryAmount:0,currency:'IQD',exchangeRate:1,
   note:data.note,createdAt,refunds:[],taxAmount:0};
  const products=eng?state.engineeringMaterials:processorData.products;
- for(const item of items.filter(i=>i.productId)){
-  const product=products.find(p=>p.id===item.productId);
-  if(!product||date!==iso())throw Error('البنود اليدوية المرتبطة بالمخزون تُسجّل بتاريخ اليوم. للبند التاريخي اختر بنداً خارج المخزون.');
-  if(incoming&&product.qty<item.qty-.000001)throw Error('المخزون لا يكفي لإرجاع '+product.name+'.');
+ for(const requested of items){
+  if(!requested.productId){row.items.push(requested);continue;}
+  const product=products.find(p=>p.id===requested.productId);
+  if(!product)throw Error('المادة المختارة غير متوفرة بالمخزون.');
+  const available=Math.floor(Math.max(0,dsNumber(product.qty))*1000+.000001)/1000;
+  const qty=incoming?Math.min(requested.qty,available):requested.qty;
+  const amount=processorReturnRound(qty*requested.price);
+  const item={...requested,qty,amount};
+  const excess=Number((requested.qty-qty).toFixed(3));
+  if(qty>0&&date!==iso())throw Error('البنود اليدوية المرتبطة بالمخزون تُسجّل بتاريخ اليوم. للبند التاريخي اكتب الاسم بدون اختيار مادة من الاقتراحات.');
+  if(qty>0)row.items.push(item);
+  if(excess>0)row.items.push({...requested,productId:'',name:requested.name+' · خارج المخزون',
+   qty:excess,amount:processorReturnRound(requested.amount-amount),cost:0,outsideStock:true});
+  if(!qty)continue;
   if(eng){
    if(incoming){
     const allocations=engineeringConsumeMaterial(product,item.qty);
@@ -1986,11 +1998,11 @@ function unifiedReturnInvoiceForm(scope,initialKind='sale'){
   <div data-return-invoice-lines></div>
   <section class="panel">
    <h3>بنود المرتجع اليدوي</h3>
-   <p class="hint">اكتب اسم المادة واختارها من الاقتراحات حتى يتعبّى السعر. للاسم خارج المخزون، اكتبه بنفس الخانة وأدخل سعره.</p>
+   <p class="hint">اكتب اسم المادة واختارها من الاقتراحات حتى يتعبّى السعر. للمادة خارج المخزون، اكتب اسمها وأدخل سعرها. بمرتجع الشراء، إذا الكمية أكبر من المتوفر ينخصم المتوفر وينسجل الباقي خارج المخزون بنفس المرتجع.</p>
    <div data-manual-return-items></div>
    <button type="button" class="btn secondary small" data-manual-return-add>＋ إضافة مادة</button>
-   <label class="field" data-manual-return-value hidden>مبلغ يدوي خارج الوصل<input name="manualAmount" type="number" min="0" step="0.01" value="0"></label>
-   <label class="field" data-manual-return-cash>المبلغ النقدي من البنود اليدوية<input name="manualCashAmount" type="number" min="0" step="0.01" value="0"></label>
+   <label class="field"><span data-manual-return-value-label>مبلغ إضافي خارج المواد</span><input name="manualAmount" type="number" min="0" step="0.01" value="0"></label>
+   <label class="field" data-manual-return-cash>المبلغ النقدي من المرتجع اليدوي<input name="manualCashAmount" type="number" min="0" step="0.01" value="0"></label>
    <label class="field" data-manual-return-paid hidden><span><input name="manualPaid" type="checkbox"> تسجيل المبلغ اليدوي نقداً الآن</span></label>
    ${scope==='engineering'?'<label class="field">مشروع البند اليدوي (اختياري)<select name="manualProject"><option value="">بدون مشروع</option>'+state.engineeringProjects.map(project=>'<option value="'+esc(project.id)+'">'+esc(project.name)+'</option>').join('')+'</select></label>':''}
   </section>
@@ -2105,7 +2117,8 @@ function unifiedReturnInvoiceForm(scope,initialKind='sale'){
   const {kind,partyKey,date,sourceId}=input(),invoice=kind==='sale'||kind==='purchase';
   form.querySelector('[data-return-invoice-refund]').hidden=!invoice;
   for(const selector of ['[data-manual-return-add]','[data-manual-return-items]','[data-manual-return-cash]'])form.querySelector(selector).hidden=!invoice;
-  for(const selector of ['[data-manual-return-value]','[data-manual-return-paid]'])form.querySelector(selector).hidden=invoice;
+  form.querySelector('[data-manual-return-value-label]').textContent=invoice?'مبلغ إضافي خارج المواد':'مبلغ يدوي خارج الوصل';
+  form.querySelector('[data-manual-return-paid]').hidden=invoice;
   form.querySelector('[data-return-invoice-delivery]').hidden=!invoice;
   form.querySelector('[data-return-refund-label]').textContent=kind==='sale'?'رد نقدي من الجزء المرتبط':'استلام نقدي من الجزء المرتبط';
   lines.innerHTML='<p class="hint">اختر الاسم لعرض الحركات المتاحة للإرجاع.</p>';
@@ -6113,7 +6126,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=135-admin-demo-account-switch"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=139"></script>
+<script defer src="./ha-app-update.js?v=140"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
