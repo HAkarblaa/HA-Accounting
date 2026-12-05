@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261205-engineering-project-tabs-v142';
+  const build = '20261205-engineering-project-tabs-fix-v143';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

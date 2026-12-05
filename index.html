@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261205-engineering-project-tabs-v142">
+<meta name="ha-app-build" content="20261205-engineering-project-tabs-fix-v143">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -3797,6 +3797,15 @@ function closeEngineeringProjectTab(id){
  go('engineering',{projectTab:true});
 }
 
+window.HA_ENGINEERING_PROJECT_TABS={
+ list:engineeringProjectTabList,
+ activate(id){
+  const tab=engineeringProjectTabList().find(entry=>entry.id===id);
+  if(tab)openEngineeringProjectSection(tab.projectId,tab.section);
+ },
+ close:closeEngineeringProjectTab
+};
+
 function drawEngineeringProjectMenu(isPicker){
  const sidebar=document.getElementById('sidebar'),menu=document.getElementById('engineeringProjectNav');
  sidebar.classList.toggle('engineering-picker-sidebar',isPicker);
@@ -6434,7 +6443,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=135-admin-demo-account-switch"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=142"></script>
+<script defer src="./ha-app-update.js?v=143"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -6722,7 +6731,7 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
  });
  window.HA_WORKSPACE_FORMS=work;
  const setUrl=p=>{const u=new URL(location.href);u.searchParams.set('page',p);history.replaceState({haAccountingPage:p},'',u)};
- function drawTabs(){const projectTabs=engineeringProjectTabList(),projectActive=projectTabs.some(t=>t.active);
+ function drawTabs(){const projectTabs=window.HA_ENGINEERING_PROJECT_TABS?.list()||[],projectActive=projectTabs.some(t=>t.active);
  tabsBar.innerHTML=tabs.map(t=>`<button type="button" class="ha-open-tab ${t.id===activeId&&!projectActive&&!work?.active()?'active':''}" data-open-tab="${safe(t.id)}" aria-current="${t.id===activeId&&!projectActive&&!work?.active()?'page':'false'}"><span class="ha-open-tab-label">${safe(title(t.label||t.page))}</span><span class="ha-open-tab-close" data-close-tab="${safe(t.id)}" aria-label="إغلاق ${safe(title(t.label||t.page))}">×</span></button>`).join('')+projectTabs.map(t=>`<div class="ha-open-tab ha-open-work-tab eng-project-tab ${t.active&&!work?.active()?'active':''}" style="--project-color:${t.color}">
   <button type="button" class="ha-open-work-label" data-activate-eng-project-tab="${safe(t.id)}" aria-current="${t.active&&!work?.active()?'page':'false'}"><span class="eng-project-tab-dot" aria-hidden="true"></span>${safe(t.title)}</button>
   <button type="button" class="ha-open-tab-close" data-close-eng-project-tab="${safe(t.id)}" aria-label="إغلاق ${safe(t.title)}">×</button></div>`).join('')+(work?.visible()||[]).map(t=>`<div class="ha-open-tab ha-open-work-tab ${work.active()===t?'active':''}">
@@ -6744,12 +6753,8 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   const t=active();if(!t)return;if(options.tabSwitch){t.page=p;t.label='';}else if(options.history!==false&&p!==t.page){t.stack=(t.stack||[t.page]).slice(0,(t.index||0)+1);t.stack.push(p);t.index=t.stack.length-1;t.page=p;t.label='';}else if(options.history===false){t.page=p;t.label='';const at=(t.stack||[]).lastIndexOf(p);if(at>=0)t.index=at;else{t.stack=[p];t.index=0;}}drawTabs();drawShortcuts();};
  tabsBar.addEventListener('click',e=>{
   const projectClose=e.target.closest('[data-close-eng-project-tab]'),projectOpen=e.target.closest('[data-activate-eng-project-tab]');
-  if(projectClose){closeEngineeringProjectTab(projectClose.dataset.closeEngProjectTab);return;}
-  if(projectOpen){
-   const tab=engineeringProjectTabs.find(t=>t.id===projectOpen.dataset.activateEngProjectTab);
-   if(tab)openEngineeringProjectSection(tab.projectId,tab.section);
-   return;
-  }
+  if(projectClose){window.HA_ENGINEERING_PROJECT_TABS?.close(projectClose.dataset.closeEngProjectTab);return;}
+  if(projectOpen){window.HA_ENGINEERING_PROJECT_TABS?.activate(projectOpen.dataset.activateEngProjectTab);return;}
   const workClose=e.target.closest('[data-close-work-tab]'),workOpen=e.target.closest('[data-activate-work-tab]');
   if(workClose){work?.remove(workClose.dataset.closeWorkTab);return;}
   if(workOpen){work?.activate(workOpen.dataset.activateWorkTab);return;}
