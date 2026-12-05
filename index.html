@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261206-engineering-full-search-statement-v156">
+<meta name="ha-app-build" content="20261206-workspace-search-v157">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1051,6 +1051,13 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 .eng-add-project{padding:10px;border:1px solid #bfe3de;background:#e8f6f4;border-radius:9px}
 .eng-add-line{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:7px;margin-bottom:7px;align-items:end}
 @media(max-width:620px){.eng-search-top-field label{flex:1 0 100%}.eng-add-line{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#modal:has([data-wsearch-statement]){width:min(960px,calc(100vw - 24px));max-width:none}
+.workspace-search-profile{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;background:#e8f7f5;border:1px solid #c5e0e0;padding:10px;border-radius:9px}
+.workspace-search-profile :is(h2,p){margin:0}
+.workspace-search-profile .form-actions{margin:0}
+.workspace-search-period{margin:8px 0;align-items:end}
+[data-wsearch-statement] .table-wrap{margin:6px 0}
+[data-wsearch-statement] td button{margin:2px}
 .eng-search-result small{grid-column:1/-1;font-weight:normal}
 </style>
 </head>
@@ -1181,6 +1188,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   <div id="appStickyNavigation">
     <div id="engineeringProjectBar" class="eng-project-bar" hidden></div>
     <div id="engineeringTopSearch" class="eng-search-top" hidden></div>
+    <div id="workspaceTopSearch" class="eng-search-top" hidden></div>
     <nav id="appTabs" class="ha-top-tabs" aria-label="التبويبات المفتوحة"></nav>
     <div id="cashierCategoryDock" hidden></div>
   </div>
@@ -1417,7 +1425,7 @@ localStorage.setItem(KEY,JSON.stringify(state));window.HA_ACCOUNTING_COMPANY=sta
 function save(){window.HA_ACCOUNTING_COMPANY=state.company;localStorage.setItem(KEY,JSON.stringify(state));uiFormSaveRevision++;try{notifyOverdue();notifyProductExpiry();}catch(error){console.warn('HA notification refresh failed',error);}finally{window.dispatchEvent(new Event('ha-accounting-save'));}}window.HA_APPLY_REMOTE_WORKSPACE=remote=>{if(window.HA_ADMIN_DEMO||!remote||typeof remote!=='object')return;state={...state,...remote};for(const key of ['accounts','entries','documents','contacts','products','productCategories','stockMovements','warehouses','employees','payroll','recurringExpenses','cashierShifts','personalAppointments','serviceTickets','engineeringProjects','engineeringMaterials','engineeringTransactions','engineeringPayees','engineeringMaterialCategories','simpleExpenses','simpleStocktakes'])if(!Array.isArray(state[key]))state[key]=[];if(!state.warehouses.some(w=>w.id==='warehouse-main'))state.warehouses.unshift({id:'warehouse-main',name:'المخزن الرئيسي'});if(state.processorData&&typeof state.processorData==='object')processorData=state.processorData;window.HA_ACCOUNTING_COMPANY=state.company;render();};
 function uid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4)}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function fallbackProductPhoto(p){if(window.HAAccountingProductPhotos[p.imagePreset])return window.HAAccountingProductPhotos[p.imagePreset];let text=((p.category||'')+' '+(p.name||'')).toLowerCase();if(/طابع|printer/.test(text))return window.HAAccountingProductPhotos.printer;if(/هاتف|موبايل|الكترون|أجهزة|device|phone/.test(text))return window.HAAccountingProductPhotos.phone;if(/عصير|مشروب|drink|juice/.test(text))return window.HAAccountingProductPhotos.juice;if(/مطعم|طعام|أكل|اكل|غذائ|وجبة|burger|food/.test(text))return window.HAAccountingProductPhotos.burger;return window.HAAccountingProductPhotos.grocery;}
+function fallbackProductPhoto(p){if(!window.HAAccountingProductPhotos)return '';if(window.HAAccountingProductPhotos[p.imagePreset])return window.HAAccountingProductPhotos[p.imagePreset];let text=((p.category||'')+' '+(p.name||'')).toLowerCase();if(/طابع|printer/.test(text))return window.HAAccountingProductPhotos.printer;if(/هاتف|موبايل|الكترون|أجهزة|device|phone/.test(text))return window.HAAccountingProductPhotos.phone;if(/عصير|مشروب|drink|juice/.test(text))return window.HAAccountingProductPhotos.juice;if(/مطعم|طعام|أكل|اكل|غذائ|وجبة|burger|food/.test(text))return window.HAAccountingProductPhotos.burger;return window.HAAccountingProductPhotos.grocery;}
 const productPresetUrls=new Map();
 function productPresetUrl(raw){
  if(!raw)return '';
@@ -7007,6 +7015,7 @@ function render(){const v=document.getElementById('view');
  if(trashButton)trashButton.hidden=!invoiceTrashScope();
  const overviewButton=document.querySelector('[data-financial-overview]');
  if(overviewButton)overviewButton.hidden=!overviewScope();
+ mountWorkspaceTopSearch();
  if(showEngineeringProjectEntry(v))return;
  window.HA_DRAW_ACCOUNTING_TABS?.();
  if(activeModuleType==='market'&&v.querySelector('.barcode-camera-overlay'))stopCameraBarcodeScan();
@@ -9407,6 +9416,413 @@ window.HA_FINANCIAL_OVERVIEW_BRIDGE={
  print:(html,title,mode)=>window.HABusinessPrint?.open(html,title,mode)
 };
 
+function workspaceSearchScope(){
+ if(!document.querySelector('.layout.authenticated')||document.body.classList.contains('ha-staff-mode'))return '';
+ if(window.HA_ENGINEERING_BRIDGE?.allowed()||activeModuleType==='generator')return '';
+ return sectionRegisterScope()==='processor'?'processor':expandedOverviewScope();
+}
+function workspaceSearchBook(scope){
+ if(workspaceSearchScope()!==scope)return null;
+ const processor=scope==='processor',workshop=scope==='workshop';
+ if(processor)processorEnsure();
+ const source=processor?processorData:workshop?state.yemen||{}:state;
+ const offices=processor?sectionRegisterRead():expandedRead(scope,'0001-01-01',iso());
+ const nativeDocs=processor?source.docs:workshop?source.invoices||[]:expandedOverviewData(scope).docs;
+ const entries=!processor&&!workshop?expandedOverviewData(scope).entries:processor?state.entries.filter(e=>e.processorVoucher):[];
+ const rawDocs=new Map(nativeDocs.map(d=>[String(d.id),d]));
+ const rawEntries=new Map(entries.map(e=>[String(e.id),e]));
+ const rows=[],seen=new Set();
+ const add=(kind,record,title,label,meta,words=[],reportRow=null)=>{
+  if(!record?.id||!title)return;
+  const id=String(record.id),key=kind+':'+id;
+  if(seen.has(key))return;
+  seen.add(key);
+  rows.push({id,key,kind,record,title:String(title),label,meta:[...new Set(meta.filter(Boolean))].join(' · '),reportRow,
+   tokens:normalizeEngineeringSearch([title,label,...meta,...words].join(' '))});
+ };
+ const productLabel=scope==='restaurant'?'وجبة / صنف':'مادة / منتج';
+ if(processor||workshop||moduleAllowsPage('inventory'))for(const p of source.products||[])
+  add('product',p,p.name,productLabel,[p.barcode||p.sku,p.category],[p.unit,p.categoryName,p.serialNumber]);
+ const contacts=scope==='service'?[]:source.contacts||[];
+ if(processor||workshop||moduleAllowsPage('contacts'))for(const c of contacts){
+  const kind=c.kind||c.type;
+  if(!['customer','supplier','other'].includes(kind))continue;
+  add('contact',c,c.name,kind==='supplier'?'مجهّز':'زبون / جهة',[c.phone||c.phones?.[0],c.address],[...(c.phones||[]),c.email,c.note,c.address]);
+ }
+ for(const r of offices.records||[]){
+  // Synthetic payment entries already appear within their original invoice.
+  if(String(r.id).startsWith('payment:')||String(r.id).startsWith('freight:'))continue;
+  let kind=r.kind,raw=r;
+  if(['sale','purchase'].includes(kind)){
+   if(!processor&&!workshop&&scope!=='service'&&!moduleAllowsPage(kind==='sale'?'sales':'purchases'))continue;
+   raw=rawDocs.get(String(r.id))||r;
+   kind='invoice';
+  }else if(kind==='ticket')raw=(state.serviceTickets||[]).find(t=>String(t.id)===String(r.id))||r;
+  else if(kind==='return')raw=(processor?processorData.returns:sharedReturnRows(workshop?'workshop':'standard')).find(t=>String(t.id)===String(r.id))||r;
+  else if(kind==='writeoff'&&processor)raw=processorData.batchAdjustments.find(t=>String(t.id)===String(r.id))||r;
+  else if(rawEntries.has(String(r.id))&&(!processor||['receipt','expense','transfer'].includes(kind))){kind='entry';raw=rawEntries.get(String(r.id));}
+  else if(kind==='partner')kind='partner-move';
+  const label=({sale:'فاتورة بيع',purchase:'فاتورة شراء',return:'مرتجع',receipt:'سند قبض',expense:'مصروف / سند دفع',
+   income:'إيراد',transfer:'تحويل',stocktake:'جرد',writeoff:'استهلاك / تالف',adjustment:'تعديل مخزون',
+   partner:'حركة شريك',ticket:'وصل صيانة واستبدال'})[r.kind]||'حركة';
+  add(kind,raw,r.number||raw.number||r.party,label,[r.party,r.date],
+   [r.note,raw.customer,raw.phone,raw.customerPhone,raw.device,raw.serialNumber,raw.reference,...(r.items||[]).map(i=>i.name)],r);
+ }
+ for(const e of entries){
+  if(e.docId&&rawDocs.has(String(e.docId))||e.sharedReturnId||e.processorReturnId||e.processorReversalOf||e.sectionPartnerBook||e.processorPartnerId)continue;
+  const label=({receipt:'سند قبض',payment:'سند دفع',transfer:'تحويل نقدي'})[e.kind]||'قيد مالي';
+  add('entry',e,e.number,label,[e.contactName,e.date],[e.memo,e.reference,e.contactPhone]);
+ }
+ if(scope==='service')for(const t of state.serviceTickets||[]){
+  add('ticket',t,t.number,'وصل صيانة واستبدال',[t.customer,t.date||t.receivedDate,serviceTicketStatus(t)],
+   [t.phone,t.customerPhone,t.serialNumber,t.device,t.note,...serviceLines(t).flatMap(i=>[i.productName,i.serialNumber,i.description])]);
+ }
+ if(processor){
+  for(const p of processorData.representatives||[])add('representative',p,p.name,'مندوب',[p.phone],[p.note]);
+  for(const q of processorData.quotes||[])add('quote',q,q.number,'عرض سعر',[q.party,q.date],[q.note,...(q.items||[]).map(i=>i.name)]);
+ }
+ if(!processor&&!workshop&&scope!=='service')for(const a of state.accounts){
+  if(moduleAllowsPage('accounts')||['1101','1102'].includes(a.code))
+   add('account',a,a.name,'حساب',[a.code],[a.sub,a.type]);
+ }
+ if(!processor&&!workshop&&moduleAllowsPage('payroll'))for(const e of state.employees||[])
+  add('employee',e,e.name,'موظف',[e.job,e.phone],[]);
+ const partnerBook=processor?processorData.partnership:state.generalPartnerBooks?.[expandedPartnerKey(scope)]?.book;
+ for(const p of partnerBook?.partners||[])add('partner',p,p.name,'شريك',[p.phone],[p.note]);
+ return {rows,offices,rawDocs,rawEntries};
+}
+function workspaceSearchCanEdit(scope,item){
+ const {kind,record:r,reportRow}=item;
+ if(kind==='invoice')return scope!=='workshop'&&!r.serviceTicketId&&!!reportRow?.edit;
+ if(kind==='entry')return !!overviewMovement(dsRecord(scope==='processor'?'voucher':'entry',item.id))||
+  ['receipt','payment'].includes(r.kind)&&r.source==='treasury'&&!r.sharedReturnId&&!r.processorReturnId&&!r.processorReversalOf;
+ if(kind==='product')return scope!=='workshop';
+ if(kind==='contact')return scope!=='workshop';
+ if(kind==='return')return scope!=='workshop'&&!!reportRow?.edit;
+ return ['employee','ticket','representative','quote'].includes(kind);
+}
+function workspaceSearchCanDelete(scope,item){
+ const {kind,record:r}=item;
+ if(kind==='invoice')return workspaceSearchCanEdit(scope,item);
+ if(kind==='entry')return !r.sharedReturnId&&!r.processorPartnerId&&!r.sectionPartnerBook&&!r.docId&&!r.serviceTicketId&&!r.serviceExpenseId&&
+  (scope==='processor'?r.processorVoucher===true:scope!=='workshop');
+ return kind==='ticket'||scope==='processor'&&kind==='quote';
+}
+function workspaceSearchEditTicket(item,remove){
+ const id=item.record.id,account=KEY,old=item.record;
+ const safe=t=>!(t.shippedQty||t.returnedQty||t.deliveredQty||serviceLines(t).some(i=>i.shippedQty||i.returnedQty||i.deliveredQty||i.immediateQty||i.shipmentLog?.length||i.deliveryLog?.length)||
+  state.documents.some(d=>d.serviceTicketId===t.id)||state.entries.some(e=>e.serviceTicketId===t.id));
+ if(remove){
+  if(!safe(old))throw Error('الوصل مرتبط بحركة استلام أو تسليم. راجعه قبل الحذف.');
+  if(confirm('حذف وصل الصيانة؟'))sharedReturnAtomic(()=>{state.serviceTickets=state.serviceTickets.filter(t=>t.id!==id);});
+  return;
+ }
+ const revision=JSON.stringify(old);
+ openModal('تعديل بيانات وصل الصيانة',`<form id="workspaceSearchTicketForm"><div class="form-grid">
+  <label class="field">اسم الزبون<input name="customer" required maxlength="100" value="${esc(old.customer||'')}"></label>
+  <label class="field">الهاتف<input name="phone" type="tel" maxlength="40" value="${esc(old.phone||old.customerPhone||'')}"></label>
+  <label class="field full">الملاحظات<textarea name="note" maxlength="1000">${esc(old.note||old.notes||'')}</textarea></label>
+  </div><p class="notice" role="alert" hidden></p><button type="submit" class="btn">حفظ التعديل</button></form>`);
+ const form=document.querySelector('#workspaceSearchTicketForm');
+ form.addEventListener('save-data',e=>{
+  e.preventDefault();
+  try{
+   if(KEY!==account||workspaceSearchScope()!=='service')throw Error('تغيّر الحساب أو القسم.');
+   const row=state.serviceTickets.find(t=>t.id===id),values=Object.fromEntries(new FormData(form));
+   if(JSON.stringify(row)!==revision)throw Error('الوصل تغيّر، أعد فتحه.');
+   if(!values.customer.trim())throw Error('أدخل اسم الزبون.');
+   sharedReturnAtomic(()=>Object.assign(row,{customer:values.customer.trim(),phone:values.phone.trim(),note:values.note.trim(),notes:values.note.trim()}));
+   document.getElementById('modal').close();render();
+  }catch(error){const notice=form.querySelector('[role="alert"]');notice.hidden=false;notice.textContent=error.message;}
+ });
+}
+function workspaceSearchAction(scope,item,action){
+ if(workspaceSearchScope()!==scope)return;
+ const {id,kind,record:r,reportRow}=item,isProcessor=scope==='processor',isWorkshop=scope==='workshop';
+ if(action==='delete'){
+  if(!workspaceSearchCanDelete(scope,item))return;
+  if(kind==='invoice')return isProcessor?processorDeleteInvoice(r.id):removeDocument(r.id);
+  if(kind==='entry'){
+   const ref=dsRecord(r.kind==='transfer'?'section-transfer':isProcessor?'voucher':'entry',id);
+   const managed=overviewMovement(ref);
+   return managed&&['transfer','expanded-expense','manual-expense'].includes(managed.type)?overviewChangeMovement(ref,true):delEntry(r.id);
+  }
+  if(kind==='quote'){if(confirm('حذف عرض السعر؟'))return processorQuoteDelete(r.id);return;}
+  return workspaceSearchEditTicket(item,true);
+ }
+ if(action==='edit'){
+  if(!workspaceSearchCanEdit(scope,item))return;
+  if(kind==='invoice')return isProcessor?processorEditInvoice(r.id):editDocumentModal(r.id);
+  if(kind==='product')return isProcessor?processorAddProduct(r.id):productModal(r.id);
+  if(kind==='contact')return isProcessor?processorAddContact(r.id):contactModal(r.id);
+  if(kind==='entry')return r.source==='treasury'&&['receipt','payment'].includes(r.kind)?editTreasuryVoucher(r.id):
+   scope==='processor'&&reportRow?.expenseRecord?processorExpenseModal(reportRow.id):
+   overviewChangeMovement(dsRecord(r.kind==='transfer'?'section-transfer':isProcessor?'voucher':'entry',id),false);
+  if(kind==='return')return isProcessor?openSectionRegisterRecord(reportRow,true):expandedRecordView(reportRow,true);
+  if(kind==='employee')return employeeModal(r.id);
+  if(kind==='representative')return processorRepresentativeModal(r.id);
+  if(kind==='quote')return processorQuoteModal(r.id);
+  return workspaceSearchEditTicket(item,false);
+ }
+ if(kind==='invoice')return isProcessor?processorViewInvoice(r.id):isWorkshop?dsOpenRecord(dsRecord('workshop-invoice',id)):viewDoc(r.id);
+ if(kind==='ticket')return dsOpenRecord(dsRecord('service-ticket',id));
+ if(kind==='entry')return r.kind==='transfer'?viewEntry(r.id):r.source==='treasury'?viewTreasuryVoucher(r.id):viewEntry(r.id);
+ if(kind==='return'&&reportRow){
+  const found=isProcessor?openSectionRegisterRecord(reportRow,false):expandedRecordView(reportRow,false);
+  if(found)return;
+ }
+ if(kind==='contact'&&!isWorkshop)return isProcessor?dsShow(()=>dsProcessorModel(id)):contactLedgerModal(r.id);
+ if(kind==='account')return ledgerModal(r.id);
+ if(kind==='partner'||kind==='partner-move'){
+  if(isProcessor)return window.HAProcessorPartners?.action('ledger',kind==='partner'?id:r.partnerId);
+  if(expandedPartnerKey(scope))return expandedOpenPartnerBook();
+ }
+ return openModal('تفاصيل '+esc(item.title),accountingRecordSummary([
+  ['النوع',item.label],['الجهة',r.party||r.name||r.customer||''],['البيان',r.note||r.memo||''],
+  ['التاريخ',r.date?fmtDate(r.date):''],['الكمية',r.qty??''],['الباركود',r.barcode||'']]));
+}
+function workspaceSearchOpenReport(scope,key,query){
+ const account=KEY;
+ let from='0001-01-01',to=iso();
+ const back=()=>{document.getElementById('modal').close();workspaceSearchFocus(query);};
+ const safe=()=>KEY===account&&workspaceSearchScope()===scope;
+ const draw=()=>{
+  if(!safe())return;
+  const book=workspaceSearchBook(scope),item=book?.rows.find(row=>row.key===key);
+  if(!item){openModal('الكشف من البحث','<p>السجل ما عاد متاح.</p><button type="button" class="btn secondary" data-wsearch-back>رجوع للبحث</button>');
+   document.querySelector('[data-wsearch-back]').onclick=back;return;}
+  const {record:r,kind,reportRow}=item,currency=scope==='workshop'?state.yemen?.settings?.baseCode||'IQD':
+   scope==='processor'?'IQD':state.company.currency||'IQD';
+  const subjectName=overviewPartyKey(r.name||r.customer||r.party||r.contactName||'');
+  const refById=new Map(book.rows.map(row=>[row.id,row]));
+  const refs=[];
+  const button=(label,action,row=item)=>{
+   if(!row)return esc(label||'—');
+   const pos=refs.push({key:row.key,revision:JSON.stringify(row.record)})-1;
+   return `<button type="button" class="btn ${action==='delete'?'danger':'secondary'} small" data-wsearch-act="${action}" data-wsearch-ref="${pos}">${esc(label)}</button>`;
+  };
+  const actions=row=>row?(workspaceSearchCanEdit(scope,row)?button('تعديل','edit',row):'')+
+   (workspaceSearchCanDelete(scope,row)?button('حذف','delete',row):''):'';
+  const relatedRows=(records,labels,get)=>table(labels,records.filter(row=>{
+   const date=row.date||row.record?.date;
+   return !date||date>=from&&date<=to;
+  }).map(row=>'<tr>'+get(row).map(v=>'<td>'+v+'</td>').join('')+'</tr>').join(''),'ماكو حركات مرتبطة.');
+  const money=n=>esc(dsFormat(n,currency));
+  let extra='',related='';
+  if(kind==='product'){
+   const view=window.HASectionRegisters?.materialRows(book.offices.products||[],book.offices.records||[]).find(row=>String(row.product?.id)===item.id);
+   const batches=(view?.lines||[]).slice().sort((a,b)=>String(b.record.date||'').localeCompare(String(a.record.date||'')));
+   extra=accountingRecordSummary([['الكمية الحالية',r.qty??0],['الوحدة',r.unit||''],['الباركود',r.barcode||r.sku||'—']]);
+   related='<h3>حركة الصنف</h3>'+relatedRows(batches,['التاريخ','الرقم','الحركة','الكمية','الإجراءات'],({record,item:part})=>{
+    const linked=refById.get(String(record.id));
+    return [esc(fmtDate(record.date)),button(record.number,'open',linked),esc(linked?.label||'حركة مخزون'),esc(String(part.qty)+' '+(part.unit||'')),actions(linked)];
+   });
+  }else if(kind==='contact'||kind==='account'){
+   const model=kind==='contact'?scope==='processor'?dsProcessorModel(item.id):scope==='workshop'?sharedReturnWorkshopModel(r.name,r.kind||r.type):dsContactModel(r.id):dsAccountModel(r.id);
+   const allowedRefs=book.rows.filter(row=>{
+    if(kind==='account')return row.kind==='entry'&&row.record.lines?.some(l=>l.accountId===r.id);
+    const stored=row.record,person=stored.contactId||stored.processorContactId;
+    return ['invoice','entry','return'].includes(row.kind)&&(person?String(person)===item.id:subjectName&&
+     subjectName===overviewPartyKey(stored.contactName||stored.party||stored.customer||stored.supplier||row.reportRow?.party||''));
+   });
+   if(model&&scope!=='service'){
+    const permitted=new Set(book.rows.map(row=>row.id));
+    const rows=model.events.filter(event=>{
+     const ref=event.record||event.detail?.record;
+     return ref?permitted.has(String(ref.id)):kind==='contact';
+    });
+    const totals=dsModelTotals({...model,events:rows},from,to);
+    extra=accountingRecordSummary([['الهاتف',r.phone||r.phones?.[0]||''],['المجموع المدين',dsFormat(totals.debit,model.currency)],
+     ['المجموع الدائن',dsFormat(totals.credit,model.currency)],['الرصيد',dsFormat(totals.closing,model.currency)]]);
+    related='<h3>كشف الحركات</h3>'+relatedRows(totals.rows.slice().reverse(),['التاريخ','الرقم','البيان','مدين','دائن','الإجراءات'],event=>{
+     const ref=event.record||event.detail?.record,linked=refById.get(String(ref?.id));
+     return [esc(fmtDate(event.date)),button(event.number,'open',linked),esc(event.kind),money(event.debit),money(event.credit),actions(linked)];
+    });
+   }
+   if(allowedRefs.length)related+='<h3>السجلات الأصلية المرتبطة</h3>'+relatedRows(allowedRefs,['التاريخ','السجل','النوع','الإجراءات'],row=>
+    [esc(fmtDate(row.record.date||row.reportRow?.date)),button(row.title,'open',row),esc(row.label),actions(row)]);
+  }else if(kind==='ticket'){
+   const lines=serviceLines(r),sales=book.rows.filter(row=>row.kind==='invoice'&&row.record.serviceTicketId===r.id);
+   extra=accountingRecordSummary([['الزبون',r.customer],['الهاتف',r.phone||r.customerPhone],['الحالة',serviceTicketStatus(r)],
+    ['تاريخ الاستلام',serviceDateTime(r)],['الملاحظات',r.notes||r.note||'']]);
+   related='<h3>القطع والاستلام والتسليم</h3>'+relatedRows(lines,['الصنف','الكمية','المستلم','المسلّم','سعر الوحدة'],part=>
+    [esc(part.productName||part.name),esc(part.qty),esc(part.returnedQty||0),esc(part.deliveredQty||0),money(serviceLinePrice(r,part))])+
+    '<h3>الفواتير المرتبطة</h3>'+relatedRows(sales,['التاريخ','الفاتورة','المبلغ'],row=>
+    [esc(fmtDate(row.record.date)),button(row.title,'open',row),money(row.record.amount)]);
+  }else{
+   const items=reportRow?.items||r.items||[];
+   const docs=kind==='invoice'?book.rows.filter(row=>row.kind==='return'&&String(row.record.sourceId||row.record.returnOf||'')===item.id):[];
+   if(kind==='representative')docs.push(...book.rows.filter(row=>row.kind==='invoice'&&
+    (row.record.representativeId?r.id===row.record.representativeId:subjectName===overviewPartyKey(row.record.representative))));
+   extra=accountingRecordSummary([['الجهة',r.party||r.contactName||reportRow?.party||''],['التاريخ',r.date?fmtDate(r.date):''],
+    ['المبلغ',reportRow?.amount!=null||r.amount!=null||r.total!=null?dsFormat(reportRow?.amount??r.amount??r.total,currency):''],
+    ['المدفوع',reportRow?.paid!=null?dsFormat(reportRow.paid,currency):''],
+    ['المتبقي',reportRow?.due!=null?dsFormat(reportRow.due,currency):''],['الملاحظات',r.memo||r.note||r.notes||reportRow?.note||'']]);
+   if(items.length)related+='<h3>بنود المستند</h3>'+relatedRows(items,['البند','الكمية','سعر الوحدة'],p=>
+    [esc(p.name||p.productName||'—'),esc(p.qty??'—'),p.price===undefined?'—':money(p.price)]);
+   if((r.payments||[]).length)related+='<h3>الدفعات</h3>'+relatedRows(r.payments,['التاريخ','المبلغ','الحساب'],p=>
+    [esc(fmtDate(p.date||r.date)),money(p.amount),(p.channel||p.paymentChannel)==='bank'?'المصرف':'الصندوق']);
+   if((r.installments||[]).length)related+='<h3>الأقساط</h3>'+relatedRows(r.installments,['الاستحقاق','القيمة','المدفوع'],p=>
+    [esc(fmtDate(p.dueDate||p.date)),money(p.amount),money(p.paid)]);
+   if(docs.length)related+='<h3>المستندات المرتبطة</h3>'+relatedRows(docs,['التاريخ','المستند','النوع','الإجراءات'],row=>
+    [esc(fmtDate(row.record.date)),button(row.title,'open',row),esc(row.label),actions(row)]);
+  }
+  openModal('الكشف الكامل · '+esc(item.title),`<section data-wsearch-statement>
+   <div class="workspace-search-profile"><div><h2>${esc(item.title)}</h2><p>${esc(item.label)} · ${esc(item.meta||expandedOverviewLabels[scope]||'المعالجات')}</p></div>
+    <div class="form-actions">${button('فتح السجل','open')}${actions(item)}</div></div>
+   <div class="form-grid workspace-search-period">
+    <label class="field">من<input type="date" value="${esc(from)}" data-wsearch-from max="${iso()}"></label>
+    <label class="field">إلى<input type="date" value="${esc(to)}" data-wsearch-to max="${iso()}"></label>
+    <button type="button" class="btn secondary small" data-wsearch-period>عرض الفترة</button></div>
+   <p class="notice" role="alert" data-wsearch-error hidden></p><div data-wsearch-paper>${extra}${related}</div>
+   <div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-print="print">طباعة</button>
+    <button type="button" class="btn secondary small" data-wsearch-print="pdf">حفظ PDF</button>
+    <button type="button" class="btn secondary small" data-wsearch-back>رجوع للبحث</button></div></section>`);
+  const root=document.querySelector('[data-wsearch-statement]');
+  root.onclick=event=>{
+   const b=event.target.closest('button');
+   if(!b||!safe())return;
+   if(b.hasAttribute('data-wsearch-back'))return back();
+   if(b.hasAttribute('data-wsearch-period')){
+    const start=root.querySelector('[data-wsearch-from]').value,end=root.querySelector('[data-wsearch-to]').value;
+    try{processorReturnDate(start,'0001-01-01');processorReturnDate(end,start);from=start;to=end;draw();}
+    catch(error){const notice=root.querySelector('[data-wsearch-error]');notice.hidden=false;notice.textContent=error.message;}
+    return;
+   }
+   if(b.dataset.wsearchPrint){
+    const paper=root.querySelector('[data-wsearch-paper]').cloneNode(true);
+    for(const control of paper.querySelectorAll('button'))control.replaceWith(document.createTextNode(control.dataset.wsearchAct==='open'?control.textContent:''));
+    return window.HABusinessPrint?.open('<article dir="rtl"><h2>'+esc(item.title)+'</h2>'+paper.innerHTML+'</article>',item.title,b.dataset.wsearchPrint);
+   }
+   const ref=refs[Number(b.dataset.wsearchRef)],action=b.dataset.wsearchAct;
+   if(!ref||!action)return;
+   try{
+    const actual=workspaceSearchBook(scope)?.rows.find(row=>row.key===ref.key);
+    if(!actual||JSON.stringify(actual.record)!==ref.revision)throw Error('السجل تغيّر. ارجع للبحث وافتح الكشف من جديد.');
+    workspaceSearchAction(scope,actual,action);
+    if(action==='delete'){draw();return;}
+    if(root.isConnected)return;
+    const panel=document.getElementById('modalBody');
+    panel?.insertAdjacentHTML('beforeend','<div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-return>رجوع للكشف</button></div>');
+    panel?.querySelector('[data-wsearch-return]')?.addEventListener('click',draw,{once:true});
+    const form=panel?.querySelector('form');
+    if(action==='edit'&&form){
+     form.addEventListener('submit',()=>{
+      const c=new AbortController();
+      window.addEventListener('ha-accounting-save',()=>{if(safe())setTimeout(draw,0);},{once:true,signal:c.signal});
+      setTimeout(()=>c.abort(),0);
+     },true);
+    }
+   }catch(error){const notice=root.querySelector('[data-wsearch-error]');notice.hidden=false;notice.textContent=error.message;}
+  };
+ };
+ draw();
+}
+function workspaceSearchAdd(scope,query){
+ if(workspaceSearchScope()!==scope)return;
+ const account=KEY,choices=[];
+ const add=(id,label,open,fields)=>choices.push({id,label,open,fields});
+ const standard=scope!=='processor'&&scope!=='workshop'&&scope!=='service';
+ if(scope==='processor'){
+  add('product','مادة',()=>processorAddProduct(),['name']);add('customer','زبون',()=>processorAddContact('','customer'),['name']);
+  add('supplier','مجهّز',()=>processorAddContact('','supplier'),['name']);add('purchase','فاتورة شراء',()=>processorInvoiceModal('purchase'),['party']);
+  add('sale','فاتورة بيع',()=>processorInvoiceModal('sale'),['party']);add('rep','مندوب',()=>processorRepresentativeModal(),['name']);
+  add('quote','عرض سعر',()=>processorQuoteModal(),['party']);add('expense','مصروف',()=>processorExpenseModal(),['memo','description']);
+  add('receipt','وصل قبض',()=>treasuryModal('receipt'),['contactName','party']);add('payment','سند دفع',()=>treasuryModal('payment'),['contactName','party']);
+ }else if(scope==='workshop'){
+  add('workshop','فتح سجل الورشة',()=>{document.getElementById('modal').close();go('yemen');},[]);
+ }else{
+  if(moduleAllowsPage('inventory'))add('product',scope==='restaurant'?'وجبة / صنف':'منتج',()=>productModal(),['name']);
+  if(scope==='service'){add('ticket','وصل صيانة',()=>serviceNewModal(),['customer']);add('expense','مصروف صيانة',()=>serviceExpenseModal(),['title','description','memo']);}
+  if(standard&&moduleAllowsPage('contacts')){
+   add('customer','زبون',()=>contactModal('','customer'),['name']);
+   add('supplier','مجهّز',()=>contactModal('','supplier'),['name']);
+  }
+  if(standard&&moduleAllowsPage('sales'))add('sale',scope==='restaurant'?'فاتورة طلب':'فاتورة بيع',()=>documentModal('sale'),['party','customerName','partySearch']);
+  if(standard&&moduleAllowsPage('purchases'))add('purchase','فاتورة شراء',()=>documentModal('purchase'),['party','supplierName','partySearch']);
+  if(standard&&moduleAllowsPage('treasury')){
+   add('receipt','وصل قبض',()=>treasuryModal('receipt'),['contactName','party']);
+   add('payment','سند دفع',()=>treasuryModal('payment'),['contactName','party']);
+  }
+  if(standard&&moduleAllowsPage('payroll'))add('employee','موظف',()=>employeeModal(),['name']);
+  if(standard&&moduleAllowsPage('accounts'))add('account','حساب',()=>accountModal(),['name']);
+ }
+ openModal('إضافة من البحث',`<p>اختَر نوع السجل حتى يفتح النموذج.</p><div class="form-actions" data-workspace-search-add>${
+  choices.map(choice=>`<button type="button" class="btn secondary" data-workspace-add-id="${choice.id}">${choice.label}</button>`).join('')||
+  '<p>إضافة سجل جديد تتم من واجهة القسم.</p>'}</div>`);
+ const holder=document.querySelector('[data-workspace-search-add]');
+ holder.onclick=event=>{
+  const choice=choices.find(c=>c.id===event.target.closest('[data-workspace-add-id]')?.dataset.workspaceAddId);
+  if(!choice||KEY!==account||workspaceSearchScope()!==scope)return;
+  choice.open();
+  const form=document.querySelector('#modalBody form');
+  if(!form||!query.trim())return;
+  const field=choice.fields.map(name=>form.elements.namedItem(name)).find(e=>e?.matches?.('textarea,input:not([type=hidden])'));
+  if(field&&!field.value){field.value=query.trim().slice(0,field.maxLength>0?field.maxLength:120);field.dispatchEvent(new Event('input',{bubbles:true}));}
+ };
+}
+function workspaceSearchFocus(query=''){
+ const field=document.querySelector('#workspaceTopSearch input');
+ if(field){field.value=query;field.focus();field.dispatchEvent(new Event('input'));}
+}
+function mountWorkspaceTopSearch(){
+ const root=document.getElementById('workspaceTopSearch'),scope=workspaceSearchScope();
+ root.hidden=!scope;
+ if(!scope){root.replaceChildren();return;}
+ const identity=KEY+'|'+scope;
+ if(root.children.length&&root.dataset.context===identity)return;
+ root.dataset.context=identity;
+ const hint=scope==='service'?'اسم الزبون، الهاتف أو رقم الوصل':scope==='personal'?'حساب، سند، مصروف أو جهة':'اسم، صنف، باركود أو رقم مستند';
+ root.innerHTML=`<div class="eng-search-top-field"><label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>
+  <input type="search" dir="auto" aria-label="بحث القسم" placeholder="${hint}" autocomplete="off" aria-controls="workspaceTopSearchResults"></label>
+  <button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button></div>
+  <div class="eng-search-top-list" id="workspaceTopSearchResults" hidden></div>`;
+ const field=root.querySelector('input'),list=root.querySelector('.eng-search-top-list');
+ let matches=[],cached=null,lastState,lastData,lastRevision;
+ const update=()=>{
+  if(root.dataset.context!==identity||workspaceSearchScope()!==scope)return;
+  const key=normalizeEngineeringSearch(field.value),digits=key.replace(/ /g,'');
+  if(!key){list.hidden=true;return;}
+  if(!cached||lastState!==state||lastData!==processorData||lastRevision!==uiFormSaveRevision){
+   cached=workspaceSearchBook(scope);lastState=state;lastData=processorData;lastRevision=uiFormSaveRevision;
+  }
+  if(!cached)return;
+  matches=cached.rows.filter(r=>key.split(' ').every(word=>r.tokens.includes(word))||/^\d+$/.test(digits)&&r.tokens.replace(/(?<=\d) +(?=\d)/g,'').includes(digits))
+   .sort((a,b)=>Number(normalizeEngineeringSearch(b.title).startsWith(key))-Number(normalizeEngineeringSearch(a.title).startsWith(key))).slice(0,15);
+  list.hidden=false;
+  list.innerHTML=`<p role="status">${matches.length?'اقتراحات البحث':'ماكو نتيجة مطابقة.'}</p>`+matches.map((r,i)=>
+   `<div class="eng-search-line"><button type="button" class="btn secondary eng-search-result" data-wsearch-open="${i}">
+    <strong>${esc(r.title)}</strong><span>${esc(r.label)}</span><small>${esc(r.meta||'—')}</small></button>
+    <button type="button" class="btn secondary small" data-wsearch-statement-index="${i}">الكشف</button></div>`).join('')+
+   (!matches.length?'<div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button></div>':'');
+ };
+ field.oninput=field.onfocus=update;
+ root.onfocusout=e=>{if(e.relatedTarget&&!root.contains(e.relatedTarget))list.hidden=true;};
+ root.onkeydown=e=>{
+  if(e.key==='Escape'){list.hidden=true;return;}
+  if(e.target===field&&!list.hidden&&(e.key==='ArrowDown'||e.key==='Enter')){
+   e.preventDefault();const first=list.querySelector('[data-wsearch-open],[data-wsearch-add]');
+   if(e.key==='ArrowDown')first?.focus();else first?.click();
+  }
+ };
+ root.onclick=event=>{
+  const b=event.target.closest('button');
+  if(!b||root.dataset.context!==identity||workspaceSearchScope()!==scope)return;
+  list.hidden=true;
+  if(b.hasAttribute('data-wsearch-add'))return workspaceSearchAdd(scope,field.value);
+  const row=matches[Number(b.dataset.wsearchOpen??b.dataset.wsearchStatementIndex)];
+  if(!row)return;
+  const actual=workspaceSearchBook(scope)?.rows.find(r=>r.key===row.key);
+  if(!actual)return update();
+  if(b.dataset.wsearchStatementIndex!==undefined)return workspaceSearchOpenReport(scope,actual.key,field.value);
+  workspaceSearchOpenReport(scope,actual.key,field.value);
+ };
+}
+document.addEventListener('pointerdown',event=>{
+ const list=document.getElementById('workspaceTopSearchResults');
+ if(list&&!list.parentElement.contains(event.target))list.hidden=true;
+});
+
 window.HA_SECTION_REGISTERS={
  scope:overviewScope,page:()=>page,date:fmtDate,today:iso,currency:()=>sectionRegisterScope()?'IQD':
   (expandedOverviewScope()==='workshop'?state.yemen?.settings?.baseCode:state.company.currency)||'IQD',
@@ -9466,7 +9882,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=155-quick-drafts"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=156"></script>
+<script defer src="./ha-app-update.js?v=157"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
