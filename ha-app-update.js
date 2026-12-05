@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261205-accounting-live-sections-update-v150';
+  const build = '20261205-engineering-payment-voucher-v151';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

@@ -6,11 +6,150 @@ function amount(v,min=0,precision=2){const n=Number(v);if(!Number.isFinite(n)||n
 function sync(m){m.batches=m.batches||[];m.qty=m.batches.reduce((n,b)=>n+Math.max(0,+b.qty||0),0);const last=m.batches.filter(b=>b.qty>0).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.createdAt-b.createdAt).at(-1);if(last)m.cost=last.unitCost;}
 function consume(m,qty){const layers=[];let left=qty;for(const b of (m.batches||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.createdAt-b.createdAt)){const take=Math.min(left,Math.max(0,+b.qty||0));if(take){b.qty-=take;left-=take;layers.push({batchId:b.id,qty:take,unitCost:b.unitCost});}if(left<.000001)break;}if(left>.000001)fail('المخزون لا يكفي للمنتج '+m.name);sync(m);return layers;}
 function schedule(total,count,first){const cents=Math.round(total*100),base=Math.floor(cents/count),anchor=new Date(first+'T12:00:00Z');return Array.from({length:count},(_,i)=>{const t=new Date(Date.UTC(anchor.getUTCFullYear(),anchor.getUTCMonth()+i,1,12)),last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();t.setUTCDate(Math.min(anchor.getUTCDate(),last));return{dueDate:t.toISOString().slice(0,10),amount:(base+(i<cents%count?1:0))/100,paid:0};});}
+const paymentRoles=[['عامل','worker'],['أسطة','foreman'],['مهندس','engineer'],['مندوب','representative'],['مقاول','contractor']];
+const paymentPurposes=['شراء مواد','تأجير الآليات','أجور عمل','نقل','صيانة'];
+const paymentText=(value,max=100)=>String(value??'').trim().slice(0,max);
+const paymentName=value=>paymentText(value).normalize('NFKC').toLocaleLowerCase('ar');
+function paymentPersonRows(m,projectId){
+ const belongs=row=>!row.projectId||row.projectId===projectId;
+ return [...(m.payees||[]).filter(belongs),...(m.representatives||[]).filter(belongs).map(row=>({...row,type:'representative'})),
+  ...(m.contacts||[]).filter(belongs).filter(row=>row.kind==='supplier')];
+}
+function paymentChangeInvoice(m,voucher,remove=false){
+ const invoice=m.transactions.find(t=>t.type==='material_purchase'&&t.id===voucher.purchaseInvoiceId);
+ if(!invoice||(invoice.projectId||'')!==voucher.projectId)fail('الفاتورة غير موجودة ضمن المشروع المختار.');
+ if((m.locked||[]).includes(invoice.id))fail('الفاتورة مرتبطة بمرتجع. راجع المرتجع قبل تعديل دفعتها.');
+ const payments=invoice.payments?.length?invoice.payments.slice():dsPaymentOpening(invoice);
+ const existing=payments.find(row=>row.voucherId===voucher.id);
+ if(remove){
+  if(!existing||(+invoice.paidAmount||0)<voucher.amount-.001||Math.abs(+existing.amount-voucher.amount)>.001)fail('دفعة الفاتورة تغيّرت؛ راجع الفاتورة قبل المتابعة.');
+  invoice.payments=payments.filter(row=>row.voucherId!==voucher.id);
+  invoice.paidAmount=rnd(+invoice.paidAmount-voucher.amount);
+  for(const entry of existing.installmentParts||[]){
+   const installment=invoice.installments?.[entry.index];
+   if(!installment||(+installment.paid||0)<entry.amount-.001)fail('تغيّر جدول الأقساط؛ تعذر عكس الدفعة.');
+   installment.paid=rnd((+installment.paid||0)-entry.amount);
+  }
+ }else{
+  const due=Math.max(0,(+invoice.amount||0)-(+invoice.paidAmount||0));
+  if(existing||voucher.date<invoice.date||voucher.amount>due+.001)fail('راجع تاريخ الدفعة أو مبلغها مقارنة بمتبقي الفاتورة.');
+  let left=voucher.amount;
+  const installmentParts=[];
+  for(const [index,installment] of (invoice.installments||[]).entries()){
+   const take=rnd(Math.min(left,Math.max(0,(+installment.amount||0)-(+installment.paid||0))));
+   if(take>0){installment.paid=rnd((+installment.paid||0)+take);installmentParts.push({index,amount:take});left=rnd(left-take);}
+  }
+  invoice.payments=[...payments,{voucherId:voucher.id,date:voucher.date,amount:voucher.amount,paymentChannel:voucher.paymentChannel,installmentParts}];
+  invoice.paidAmount=rnd((+invoice.paidAmount||0)+voucher.amount);
+ }
+ const channels=new Set(invoice.payments.filter(row=>+row.amount>0).map(row=>row.paymentChannel||'cash'));
+ invoice.paymentChannel=channels.size>1?'mixed':[...channels][0]||'cash';
+}
+function dsPaymentOpening(invoice){
+ return +invoice.paidAmount>0?[{date:invoice.date,amount:+invoice.paidAmount,paymentChannel:invoice.paymentChannel==='bank'?'bank':'cash',invoicePayment:true}]:[];
+}
+function paymentAttachment(value){
+ if(!value?.data)return null;
+ const data=String(value.data);
+ if(data.length>330000||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data))fail('الصورة أكبر من الحجم المسموح أو نوعها غير مدعوم.');
+ return {name:paymentText(value.name,100)||'وصل',data};
+}
+function saveEngineeringPayment(m,v,old,{today,uid,now,unique,audit}){
+ const draftId=paymentText(v.draftId);
+ const draft=draftId&&m.paymentDrafts.find(row=>row.id===draftId);
+ if(draftId&&(!draft||JSON.stringify(draft)!==v.draftRevision))fail('مسودة السند تغيّرت أو تم ترحيلها. افتح السجل من جديد.');
+ if(v.id&&(!old||!['expense','purchase_payment'].includes(old.type)||v.revision!==JSON.stringify(old)))fail('السند تغيّر؛ أعد فتحه.');
+ if(old&&((m.locked||[]).includes(old.id)||old.invoiceId))fail('السند مرتبط بحركة أخرى؛ راجع أصل الحركة قبل تعديله.');
+ const total=amount(v.amount,.01),d=date(v.date||today,today),projectId=paymentText(v.projectId);
+ if(projectId&&!m.projects.some(p=>p.id===projectId))fail('المشروع غير موجود.');
+ const purchaseInvoiceId=paymentText(v.purchaseInvoiceId);
+ const invoice=purchaseInvoiceId?m.transactions.find(t=>t.id===purchaseInvoiceId&&t.type==='material_purchase'):null;
+ if(purchaseInvoiceId&&(!invoice||(invoice.projectId||'')!==projectId))fail('اختر فاتورة من المشروع نفسه.');
+ const materialId=paymentText(v.materialId),material=materialId&&m.materials.find(row=>row.id===materialId);
+ if(materialId&&!material)fail('المادة غير موجودة.');
+ const payee=paymentText(v.party),role=paymentText(v.role),roleType=paymentRoles.find(([label])=>label===role)?.[1];
+ const person=paymentPersonRows(m,projectId).find(row=>paymentName(row.name)===paymentName(payee)&&(!role||row.type===(roleType||role)));
+ const channel=v.paymentChannel==='bank'?'bank':'cash';
+ const number=paymentText(v.number)||old?.number||unique('ENG-PV');
+ if(m.transactions.some(row=>row.id!==old?.id&&row.number===number))fail('رقم السند مستخدم.');
+ const record={...(old||{}),id:old?.id||uid(),number,type:purchaseInvoiceId?'purchase_payment':'expense',isReceipt:false,
+  projectId,optionalVoucher:true,...stageLink(m.projects,v,old),date:d,party:'',payee,payeeId:person?.id||'',payeeRole:role,
+  category:paymentText(v.category,120),materialId,materialName:material?.name||paymentText(v.materialName),
+  reference:paymentText(v.reference,80),attachment:paymentAttachment(v.attachment),purchaseInvoiceId,
+  purchaseInvoiceNumber:invoice?.number||'',amount:total,paidAmount:total,paymentMode:purchaseInvoiceId?'purchase_payment':'cash',
+  paymentChannel:channel,payments:[{date:d,amount:total,paymentChannel:channel}],memo:paymentText(v.memo,1000),createdAt:old?.createdAt||now};
+ if(!old&&v.companyHeaderOverride)record.companyHeaderOverride=v.companyHeaderOverride;
+ if(old?.purchaseInvoiceId)paymentChangeInvoice(m,old,true);
+ if(purchaseInvoiceId)paymentChangeInvoice(m,record);
+ if(old){audit(record,old);m.transactions=m.transactions.map(row=>row.id===old.id?record:row);}
+ else m.transactions.unshift(record);
+ if(draft)m.paymentDrafts=m.paymentDrafts.filter(row=>row.id!==draft.id);
+ return m;
+}
+function engineeringPaymentAddOption(m,input,uid){
+ const name=paymentText(input.name);
+ if(!name)fail('اكتب الاسم أولاً.');
+ const project=m.projects.find(row=>row.id===input.projectId);
+ const stage=project?.constructionStages?.find(row=>row.id===input.stageId);
+ const add=(list,row)=>{
+  const existing=list.find(p=>paymentName(p.name)===paymentName(name));
+  if(existing)return existing;
+  const entry={id:uid(),name,...row};list.push(entry);return entry;
+ };
+ if(input.option==='project')add(m.projects,{owner:'',contractValue:0});
+ else if(input.option==='stage'){
+  if(!project)fail('اختَر أو أضف المشروع أولاً.');
+  add(project.constructionStages ||= [],{percent:0,items:[]});
+ }else if(input.option==='detail'){
+  if(!stage)fail('اختَر أو أضف المرحلة أولاً.');
+  add(stage.items ||= [],{percent:0});
+ }else if(input.option==='material')add(m.materials,{unit:'وحدة',qty:0,cost:0,salePrice:0,batches:[]});
+ else if(input.option==='role'||input.option==='purpose'){
+  const key=input.option==='role'?'roles':'purposes',list=m.paymentOptions[key] ||= [];
+  if(!list.some(value=>paymentName(value)===paymentName(name)))list.push(name);
+ }else if(input.option==='person'){
+  const role=paymentText(input.role),type=paymentRoles.find(([label])=>label===role)?.[1]||role||'other';
+  const list=type==='representative'?m.representatives:m.payees,projectId=project?.id||'';
+  if(!list.some(row=>(row.projectId||'')===projectId&&row.type===type&&paymentName(row.name)===paymentName(name))){
+   list.push({id:uid(),name,type,projectId,phone:'',phones:[],note:''});
+  }
+ }else fail('هذا الخيار غير متاح.');
+ return m;
+}
+
 function apply(source,command,env){const m=clone(source),v=clone(command.input||{}),today=env.today,uid=env.uid,now=env.now||Date.now();m.quotes=m.quotes||[];m.writeoffs=m.writeoffs||[];const old=m.transactions.find(t=>t.id===v.id),beforeRecord=old?clone(old):null;function unique(prefix){let n=m.transactions.length+m.quotes.length+m.writeoffs.length+(m.deletedRecords||[]).length+1,s;do{s=prefix+'-'+String(n++).padStart(5,'0')}while(m.transactions.some(t=>t.number===s)||m.quotes.some(t=>t.number===s)||m.writeoffs.some(t=>t.number===s));return s;}function audit(target,before){const snapshot=o=>{const {editHistory,...rest}=o||{};return clone(rest)};target.editHistory=target.editHistory||[];target.editHistory.push({id:uid(),at:now,date:today,before:snapshot(beforeRecord||before),after:snapshot(target),reason:'تعديل بيانات الهندسة'});}
+ m.paymentOptions ||= {};m.paymentDrafts ||= [];m.payees ||= [];m.representatives ||= [];
+ if(command.type==='payment-option')return engineeringPaymentAddOption(m,v,uid);
+ if(command.type==='payment-voucher')return saveEngineeringPayment(m,v,old,{today,uid,now,unique,audit});
+ if(command.type==='payment-voucher-remove'){
+  if(!old||old.type!=='purchase_payment'||(m.locked||[]).includes(old.id))fail('سند الدفع المرتبط غير متاح.');
+  paymentChangeInvoice(m,old,true);
+  m.transactions=m.transactions.filter(row=>row.id!==old.id);
+  return m;
+ }
+ if(['payment-draft','payment-draft-delete'].includes(command.type)){
+  const previous=m.paymentDrafts.find(row=>row.id===v.id);
+  if(!v.id||previous&&JSON.stringify(previous)!==v.revision||!previous&&v.revision)fail('المسودة تغيّرت. أعد فتحها.');
+  if(command.type==='payment-draft-delete')m.paymentDrafts=m.paymentDrafts.filter(row=>row.id!==v.id);
+  else{
+   const vals={};
+   for(const key of ['project','stage','detail','role','person','purpose','material','amount','date','number','memo','reference','paymentChannel','purchaseInvoiceId','projectId','stageId','stageItemId'])
+    vals[key]=paymentText(v.values?.[key],key==='memo'?1000:120);
+   vals.attachment=paymentAttachment(v.values?.attachment);
+   const draft={id:v.id,values:vals,updatedAt:now};
+   m.paymentDrafts=previous?m.paymentDrafts.map(row=>row.id===v.id?draft:row):[draft,...m.paymentDrafts];
+  }
+  return m;
+ }
+ if(command.type==='invoice'&&v.dateOnly&&old?.payments?.some(row=>row.voucherId&&row.date<v.date))
+  fail('تاريخ الفاتورة لازم يكون بتاريخ السند المرتبط أو قبله.');
+ if(command.type==='delete'&&old?.type==='purchase_payment')fail('احذف سند الدفع من تفاصيله حتى تنعكس دفعة الفاتورة.');
+ if(old?.payments?.some(row=>row.voucherId)&&(command.type==='delete'||command.type==='invoice'&&!v.dateOnly))
+  fail('الفاتورة عليها سند دفع مرتبط. عدّل أو احذف السند قبل تعديل مبالغ الفاتورة.');
  if(command.type==='invoice'&&v.newMaterials?.length){const ids=new Map();for(const n of v.newMaterials.filter(n=>(v.items||[]).some(i=>i.materialId===n.id))){const name=String(n.name||'').trim();if(!name||m.materials.some(p=>p.name.trim().toLocaleLowerCase()===name.toLocaleLowerCase()))fail('اسم المنتج الجديد فارغ أو مكرر.');if(n.barcode&&m.materials.some(p=>p.barcode===n.barcode))fail('الباركود مكرر.');const id=uid();ids.set(n.id,id);m.materials.push({id,name,unit:String(n.unit||'وحدة'),cost:amount(n.cost),salePrice:amount(n.salePrice),barcode:String(n.barcode||''),categoryId:'',expiryDate:n.expiryDate||'',qty:0,batches:[]});}v.items=(v.items||[]).map(i=>({...i,materialId:ids.get(i.materialId)||i.materialId}));}
  if(command.type==='layout'){m.layout=clone(v);return m;}
  if(command.type==='construction-link'){
-  if(!old||old.projectId!==v.projectId||!['material_purchase','material_sale','receipt','expense'].includes(old.type))fail('المستند لا يتبع المشروع.');
+  if(!old||old.projectId!==v.projectId||!['material_purchase','material_sale','receipt','expense','purchase_payment'].includes(old.type))fail('المستند لا يتبع المشروع.');
   if((old.stageId||'')!==v.previousStageId||(old.stageItemId||'')!==v.previousStageItemId)fail('تغيّر ربط المستند؛ أعد فتحه.');
   const links=stageLink(m.projects,v,old);
   if((old.stageId||'')!==links.stageId||(old.stageItemId||'')!==links.stageItemId){Object.assign(old,links);audit(old,beforeRecord);}
@@ -107,7 +246,197 @@ function invoice(kind='sale',id='',direct=false,quoteId='',projectId='',construc
  const dl=document.createElement('datalist');dl.id='engProductNames';dl.innerHTML=m.materials.map(p=>`<option value="${esc(p.name)}" label="${esc(p.barcode||'')} · متاح ${p.qty}">`).join('');f.append(dl);const quick=f.querySelector('#processorQuickProductPanel');if(quick){f.querySelector('#processorQuickProductToggle').onclick=()=>quick.hidden=!quick.hidden;f.querySelector('#egxQuickAdd').onclick=()=>{try{const name=f.querySelector('#egxQuickName').value.trim(),barcode=f.querySelector('#egxQuickBarcode').value.trim(),cost=amount(f.querySelector('#egxQuickCost').value),price=amount(f.querySelector('#egxQuickPrice').value);if(!name||m.materials.some(p=>p.name===name||barcode&&p.barcode===barcode))fail('اسم المنتج أو الباركود فارغ أو مكرر.');const p={id:'pending-'+Math.random().toString(36).slice(2),name,unit:f.querySelector('#egxQuickUnit').value||'وحدة',barcode,cost:rnd(cost*rate),salePrice:rnd(price*rate),qty:0,batches:[]};m.materials.push(p);pendingMaterials.push(p);const option=document.createElement('option');option.value=name;dl.append(option);for(const r of [...lines.children])if(!r.querySelector('.psearch').value)r.remove();quick.hidden=true;add({materialId:p.id,name:p.name,qty:1,price:cost*rate,currencyPrice:cost},true);}catch(err){error(f,err.message);}};}f.querySelector('#processorAddLine').onclick=()=>add({},true);(x.items?.length?x.items:[{}]).forEach(item=>add(item));f.addEventListener('input',refresh);f.addEventListener('change',refresh);refresh();window.HAProcessorDesign?.decorate();
  const collect=()=>{const v=values(f);return{...v,stageId:v.stageId||'',stageItemId:v.stageItemId||'',currency,exchangeRate:rate,newMaterials:pendingMaterials,kind:kind==='quote'?'sale':kind,paymentMode:v.mode,firstDue:v.mode==='credit'?v.creditDue:v.firstDue,items:[...lines.children].map(r=>({materialId:r.querySelector('.eng-material-id').value,name:r.querySelector('.psearch').value,qty:r.querySelector('.pqty').value,price:r.querySelector('.pprice').value,cost:r.querySelector('.pcost')?.value||0,expiryDate:r.querySelector('.pexpiry').value})),directSale:direct}};function fp(v){const z={...v};delete z.date;return JSON.stringify(z);}const initial=fp(collect());let done=false;f.onsubmit=e=>{e.preventDefault();if(done)return;try{const v=collect(),print=f.dataset.hpwPrint==='1';if(projectId&&!id&&!quoteId)v.projectId=projectId;v.id=id;v.revision=editing?JSON.stringify(x):undefined;v.dateOnly=editing&&fp(collect())===initial;v.quoteId=quoteId;if(!editing&&!quote)v.companyHeaderOverride=window.HAInvoiceLayout?.readDocumentHeader?.(f);const recordId=B().commit({scope:f.dataset.engScope,type:quote?'quote':'invoice',input:v});done=true;B().close();B().refresh();if(print&&!quote)setTimeout(()=>{try{B().printInvoice(recordId);}catch(printError){alert('الفاتورة محفوظة؛ تعذر فتح الطباعة. افتحها من سجل الفواتير.');}},0);}catch(err){error(f,err.message);}};
 }
-function cash(kind='receipt',id='',projectId='',fixedProject=false,construction={}){const m=read(),x=m.transactions.find(t=>t.id===id)||{},f=modal((id?'تعديل ':'')+(kind==='receipt'?'سند قبض هندسي':'سند دفع هندسي'),`${(id?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,x)||window.HA_ACCOUNTING_COMPANY):window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engAdvancedCash'))||''}<form id="engAdvancedCash" class="processor-mobile-form" data-ha-voucher-kind="${kind}" data-ha-voucher-scope="engineering" data-ha-voucher-id="${esc(id)}" ${id?'data-ha-voucher-edit="1"':''}>${id?'':'<input type="hidden" name="kind" value="'+kind+'">'}<div class="form-grid">${id?field('نوع السند',`<select name="kind"><option value="receipt" ${kind==='receipt'?'selected':''}>قبض</option><option value="payment" ${kind==='payment'?'selected':''}>دفع</option></select>`):''}${field('رقم السند',input('number','text',x.number,'placeholder="تلقائي"'))}${field('التاريخ',input('date','date',x.date||today(),'required'))}${projectField(m,x.projectId||projectId,!id&&fixedProject?projectId:'')}${stageFields()}${field(kind==='receipt'?'استلمنا من':'ندفع إلى',input('party','text',x.party||x.payee,'list="engCashParties" required'))}${field('الحساب النقدي',`<select name="paymentChannel"><option value="cash">الصندوق</option><option value="bank" ${x.paymentChannel==='bank'||x.paymentMode==='bank'?'selected':''}>المصرف</option></select>`)}${kind==='payment'||id?field('نوع المصروف',input('category','text',x.category||'مصروف هندسي')):''}${field('المبلغ بالدينار',input('amount','number',x.amount||'','min="0.01" step="0.01" required'))}${kind==='payment'||id?field('رقم الوصل أو المرجع',input('reference','text',x.reference,'maxlength=80')):''}${id&&kind==='payment'?field('المدفوع فعلياً',input('paidAmount','number',x.paidAmount??x.amount,'min="0" step="0.01" required')):''}${field('البيان',`<textarea name="memo" rows="3">${esc(x.memo)}</textarea>`)}</div><datalist id="engCashParties">${[...m.contacts,...m.payees].filter(p=>!p.projectId||p.projectId===(x.projectId||projectId)).map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button type="submit" class="btn">حفظ السند</button></div></form>`);window.HAVoucherDesign?.decorate();bindStageFields(f,m.projects,{...x,...construction});const first=values(f);let done=false;f.onsubmit=e=>{e.preventDefault();if(done)return;try{const v=values(f);if(projectId&&!id&&fixedProject)v.projectId=projectId;const strip=o=>{const z={...o};delete z.date;return JSON.stringify(z)};v.id=id;v.revision=id?JSON.stringify(x):undefined;v.dateOnly=id&&strip(v)===strip({...first,id,revision:JSON.stringify(x)});v.stageId=v.stageId||'';v.stageItemId=v.stageItemId||'';if(!id)v.companyHeaderOverride=window.HAInvoiceLayout?.readDocumentHeader?.(f);B().commit({scope:f.dataset.engScope,type:'cash',input:v});done=true;try{B().close();B().refresh();}catch(uiError){console.error('Engineering voucher saved; view refresh failed',uiError);const notice=document.createElement('div');notice.className='notice';notice.setAttribute('role','status');notice.style.cssText='position:fixed;bottom:24px;left:12px;right:12px;z-index:3000;background:#fff4da;padding:14px;text-align:center';notice.textContent='تم حفظ السند؛ تعذر تحديث الواجهة. راجع سجل السندات قبل إعادة التسجيل.';document.body.append(notice);setTimeout(()=>notice.remove(),12000);}}catch(err){error(f,err.message);}};}
+function engineeringPaymentImage(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)
+  return Promise.reject(Error('اختَر صورة JPG أو PNG أو WebP أصغر من 12 ميغابايت.'));
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(file),image=new Image();
+  image.onerror=()=>{URL.revokeObjectURL(url);reject(Error('تعذر قراءة الصورة.'));};
+  image.onload=()=>{
+   URL.revokeObjectURL(url);
+   try{
+    const scale=Math.min(1,1200/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+    const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    let data=canvas.toDataURL('image/jpeg',.8);
+    for(let quality=.65;data.length>330000&&quality>=.25;quality-=.15)data=canvas.toDataURL('image/jpeg',quality);
+    resolve(paymentAttachment({name:file.name,data}));
+   }catch(err){reject(err);}
+  };
+  image.src=url;
+ });
+}
+function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
+ let model=read();
+ const old=id&&model.transactions.find(t=>t.id===id);
+ const draft=draftId&&model.paymentDrafts.find(t=>t.id===draftId);
+ if(id&&!old||draftId&&!draft)return;
+ const draftValues=draft?.values||{};
+ const template=old||draftValues;
+ const initialProject=model.projects.find(row=>row.id===(template.projectId||projectId));
+ const initialStage=initialProject?.constructionStages?.find(row=>row.id===(template.stageId||construction.stageId));
+ const initialDetail=initialStage?.items?.find(row=>row.id===(template.stageItemId||construction.stageItemId));
+ const look=(key,label,val,adding=true)=>`<label class="field"><span>${label}</span><span class="eng-pay-search">
+  <input name="${key}" list="eng-pay-${key}" value="${esc(val)}" autocomplete="off" maxlength="120">
+  ${adding?`<button type="button" class="btn secondary small" data-pay-add="${key}">＋ إضافة</button>`:''}</span>
+  <datalist id="eng-pay-${key}"></datalist></label>`;
+ const f=modal(old?'تعديل سند دفع هندسي':'سند دفع هندسي',`${old?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,old)||window.HA_ACCOUNTING_COMPANY)||'':window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engPaymentOptional')||''}
+ <form id="engPaymentOptional" class="eng-pay-form">
+  <p class="hint">كل الحقول اختيارية. احفظ مسودة إذا المبلغ فارغ.</p><div class="form-grid">
+   ${look('project','اسم المشروع',draftValues.project??initialProject?.name??'')}
+   ${look('stage','مرحلة البناء',draftValues.stage??initialStage?.name??'')}
+   ${look('detail','التفصيل',draftValues.detail??initialDetail?.name??'')}
+   ${look('role','الصفة',old?.payeeRole||draftValues.role||'')}
+   ${look('person','اسم المستلم',old?.payee||old?.party||draftValues.person||'')}
+   ${look('purpose','الغرض',old?.category||draftValues.purpose||'')}
+   ${look('material','المادة',old?.materialName||draftValues.material||'')}
+   <label class="field">المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(old?.amount??draftValues.amount??'')}"></label>
+   <label class="field">التاريخ<input name="date" type="date" max="${today()}" value="${esc(old?.date||draftValues.date||'')}"><small>إذا خليته فارغ، يُسجّل تاريخ اليوم عند الترحيل.</small></label>
+   <label class="field">رقم السند<input name="number" maxlength="100" value="${esc(template.number||'')}" placeholder="تلقائي عند الترحيل"></label>
+   <label class="field full">التفاصيل<textarea name="memo" rows="3" maxlength="1000">${esc(template.memo||'')}</textarea></label>
+  </div><h3>خيارات إضافية</h3><div class="form-grid">
+   <label class="field">جهة الدفع<select name="paymentChannel"><option value="">تلقائي · الصندوق</option><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></label>
+   <label class="field">ربط فاتورة شراء<select name="purchaseInvoiceId"></select><small data-pay-due></small></label>
+   <label class="field">رقم المرجع<input name="reference" maxlength="80" value="${esc(template.reference||'')}"></label>
+   <label class="field">إرفاق صورة الوصل<input type="file" accept="image/jpeg,image/png,image/webp" data-pay-file></label>
+   <div class="field full" data-pay-attachment></div>
+  </div><p class="notice" data-payment-notice role="status" hidden></p>
+  <div class="form-actions">
+   <button type="button" class="btn secondary" data-engx="cancel">إلغاء</button>
+   ${old?'':'<button type="button" class="btn secondary" data-save-pay-draft>حفظ مسودة</button>'}
+   <button type="submit" class="btn">${old?'حفظ التعديل':'ترحيل السند'}</button>
+  </div>
+ </form>`);
+ const fieldOf=name=>f.elements.namedItem(name),notice=f.querySelector('[data-payment-notice]');
+ const show=message=>{notice.hidden=!message;notice.textContent=message;};
+ const find=(rows,value)=>rows.find(row=>paymentName(row.name)===paymentName(value));
+ const val=key=>fieldOf(key).value,project=()=>find(model.projects,val('project'));
+ const stage=()=>find(project()?.constructionStages||[],val('stage'));
+ const detail=()=>find(stage()?.items||[],val('detail'));
+ const list=(name,rows)=>{
+  const names=[...new Set(rows.map(row=>typeof row==='string'?row:row.name).filter(Boolean))];
+  f.querySelector('#eng-pay-'+name).replaceChildren(...names.map(text=>new Option(text,text)));
+ };
+ const dueFor=invoice=>Math.max(0,(model.due?.[invoice.id]??((+invoice.amount||0)-(+invoice.paidAmount||0)))+
+  (old?.purchaseInvoiceId===invoice.id?old.amount:0));
+ let attachment=template.attachment||null,pending=false,saving=false;
+ const drawAttachment=()=>{
+  const holder=f.querySelector('[data-pay-attachment]');holder.replaceChildren();
+  if(!attachment)return;
+  const link=document.createElement('a');link.href=attachment.data;link.download=attachment.name;link.textContent=attachment.name;
+  const remove=document.createElement('button');remove.type='button';remove.className='btn secondary small';remove.textContent='حذف المرفق';
+  remove.onclick=()=>{attachment=null;f.querySelector('[data-pay-file]').value='';drawAttachment();};
+  holder.append(link,remove);
+ };
+ const dueLabel=()=>{
+  const invoice=model.transactions.find(t=>t.id===val('purchaseInvoiceId'));
+  f.querySelector('[data-pay-due]').textContent=invoice?'المتبقي على الفاتورة '+num(dueFor(invoice))+' د.ع':'';
+ };
+ function refresh(selectedInvoice=val('purchaseInvoiceId')){
+  const p=project(),s=stage();
+  list('project',model.projects);list('stage',p?.constructionStages||[]);list('detail',s?.items||[]);
+  const roles=[...paymentRoles.map(([label])=>label),...(model.paymentOptions.roles||[])];
+  list('role',roles);list('purpose',[...paymentPurposes,...(model.paymentOptions.purposes||[])]);list('material',model.materials);
+  const role=val('role'),type=paymentRoles.find(([label])=>label===role)?.[1]||role;
+  list('person',paymentPersonRows(model,p?.id||'').filter(row=>!type||row.type===type));
+  const invoices=model.transactions.filter(row=>p&&row.type==='material_purchase'&&row.projectId===p.id&&
+   (!(model.locked||[]).includes(row.id)&&dueFor(row)>.001||row.id===old?.purchaseInvoiceId));
+  const select=fieldOf('purchaseInvoiceId');
+  select.replaceChildren(new Option('بدون فاتورة',''),...invoices.map(row=>new Option(row.number+' · '+(row.party||row.supplier||'—'),row.id)));
+  select.value=invoices.some(row=>row.id===selectedInvoice)?selectedInvoice:'';
+  select.disabled=!p;
+  dueLabel();
+ }
+ ['project','stage','role'].forEach(key=>fieldOf(key).addEventListener('change',()=>{
+  if(key==='project'){fieldOf('stage').value='';fieldOf('detail').value='';}
+  if(key==='stage')fieldOf('detail').value='';
+  refresh();
+ }));
+ fieldOf('purchaseInvoiceId').onchange=dueLabel;
+ fieldOf('paymentChannel').value=template.paymentChannel==='bank'?'bank':template.paymentChannel==='cash'?'cash':'';
+ refresh(template.purchaseInvoiceId||'');drawAttachment();
+ f.querySelectorAll('[data-pay-add]').forEach(button=>button.onclick=()=>{
+  const option=button.dataset.payAdd;
+  const name=val(option).trim()||window.prompt('اكتب الاسم الجديد:','')?.trim();
+  if(!name)return;
+  if(saving||pending)return;
+  try{
+   const linkedInvoice=val('purchaseInvoiceId'),previousProject=project()?.id,previousStage=stage()?.id;
+   B().commit({scope:f.dataset.engScope,type:'payment-option',input:{option,name,projectId:project()?.id,stageId:stage()?.id,role:val('role')}});
+   model=read();fieldOf(option).value=name;
+   if(option==='project'&&project()?.id!==previousProject){fieldOf('stage').value='';fieldOf('detail').value='';}
+   if(option==='stage'&&stage()?.id!==previousStage)fieldOf('detail').value='';
+   refresh(linkedInvoice);show('تمت الإضافة.');
+  }catch(err){show(err.message);}
+ });
+ f.querySelector('[data-pay-file]').onchange=async event=>{
+  const file=event.target.files[0];if(!file)return;
+  pending=true;show('جارٍ تجهيز الصورة…');
+  try{attachment=await engineeringPaymentImage(file);drawAttachment();show('');}catch(err){show(err.message);}
+  finally{pending=false;}
+ };
+ const entryId=draft?.id||'eng-pay-draft-'+Math.random().toString(36).slice(2)+'-'+Date.now();
+ const readValues=()=>({...values(f),attachment,projectId:project()?.id||'',stageId:stage()?.id||'',stageItemId:detail()?.id||''});
+ function finish(wantDraft){
+  if(saving||pending)return;
+  saving=true;
+  try{
+   const v=readValues(),shouldDraft=!old&&(wantDraft||!v.amount);
+   if(shouldDraft){
+    B().commit({scope:f.dataset.engScope,type:'payment-draft',input:{id:entryId,revision:draft?JSON.stringify(draft):'',values:v}});
+   }else{
+    if(v.project.trim()&&!v.projectId)fail('أضف المشروع أو اختَره من الاقتراحات.');
+    if(v.stage.trim()&&!v.stageId||v.detail.trim()&&!v.stageItemId)fail('أضف المرحلة أو التفصيل، أو اختَره من الاقتراحات.');
+    const material=find(model.materials,v.material);
+    B().commit({scope:f.dataset.engScope,type:'payment-voucher',input:{...v,id:old?.id,revision:old?JSON.stringify(old):undefined,
+     draftId:draft?.id,draftRevision:draft?JSON.stringify(draft):undefined,party:v.person,category:v.purpose,
+     materialId:material?.id||'',materialName:v.material,companyHeaderOverride:window.HAInvoiceLayout?.readDocumentHeader?.(f)}});
+   }
+   B().close();B().refresh();
+   if(shouldDraft)engineeringPaymentDrafts(project()?.id||'');
+  }catch(err){show(err.message);saving=false;}
+ }
+ f.querySelector('[data-save-pay-draft]')?.addEventListener('click',()=>finish(true));
+ f.onsubmit=event=>{event.preventDefault();finish(false);};
+}
+function engineeringPaymentDrafts(projectId=''){
+ const model=read();
+ const draftRows=model.paymentDrafts.filter(row=>!projectId||row.values.projectId===projectId);
+ const postedRows=model.transactions.filter(row=>['expense','purchase_payment'].includes(row.type)&&
+  !row.sharedReturnId&&(!projectId||row.projectId===projectId));
+ B().modal('سندات الدفع والمسودات',`<div data-eng-payment-drafts><button type="button" class="btn" data-eng-draft-new>＋ سند جديد</button>
+  <h3>المسودات</h3>
+  ${table(['المشروع','المستلم','المبلغ','الإجراء'],draftRows.map(row=>`<tr><td>${esc(row.values.project||'—')}</td>
+  <td>${esc(row.values.person||'—')}</td><td>${row.values.amount?num(row.values.amount):'—'}</td><td>
+  <button type="button" class="btn secondary small" data-eng-draft-edit="${esc(row.id)}">متابعة</button>
+  <button type="button" class="btn secondary small" data-eng-draft-delete="${esc(row.id)}">حذف المسودة</button></td></tr>`).join(''))}
+  <h3>السندات المرحّلة</h3>
+  ${table(['السند','التاريخ','المستلم','المبلغ'],postedRows.map(row=>`<tr>
+   <td><button type="button" class="btn secondary small" data-eng-payment-view="${esc(row.id)}">${esc(row.number||'تفاصيل')}</button></td>
+   <td>${esc(B().date(row.date))}</td><td>${esc(row.payee||'—')}</td><td>${num(row.amount)}</td></tr>`).join(''))}
+  <p class="notice" data-eng-draft-notice hidden></p></div>`);
+ const root=document.querySelector('[data-eng-payment-drafts]'),scope=B().scope();
+ root.onclick=event=>{
+  if(event.target.closest('[data-eng-draft-new]'))return engineeringPaymentForm('',projectId);
+  const view=event.target.closest('[data-eng-payment-view]');
+  if(view)return B().viewRecord(view.dataset.engPaymentView);
+  const edit=event.target.closest('[data-eng-draft-edit]');
+  if(edit)return engineeringPaymentForm('',projectId,{},edit.dataset.engDraftEdit);
+  const remove=event.target.closest('[data-eng-draft-delete]');
+  if(!remove||!window.confirm('حذف مسودة سند الدفع؟'))return;
+  try{
+   const row=draftRows.find(d=>d.id===remove.dataset.engDraftDelete);
+   B().commit({scope,type:'payment-draft-delete',input:{id:row.id,revision:JSON.stringify(row)}});
+   engineeringPaymentDrafts(projectId);
+  }catch(err){const notice=root.querySelector('[data-eng-draft-notice]');notice.hidden=false;notice.textContent=err.message;}
+ };
+}
+
+function cash(kind='receipt',id='',projectId='',fixedProject=false,construction={}){
+ const m=read(),x=m.transactions.find(t=>t.id===id)||{};
+ if(kind==='payment'&&(!id||x.optionalVoucher||x.type==='purchase_payment'))return engineeringPaymentForm(id,projectId,construction);
+ const f=modal((id?'تعديل ':'')+(kind==='receipt'?'سند قبض هندسي':'سند دفع هندسي'),`${(id?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,x)||window.HA_ACCOUNTING_COMPANY):window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engAdvancedCash'))||''}<form id="engAdvancedCash" class="processor-mobile-form" data-ha-voucher-kind="${kind}" data-ha-voucher-scope="engineering" data-ha-voucher-id="${esc(id)}" ${id?'data-ha-voucher-edit="1"':''}>${id?'':'<input type="hidden" name="kind" value="'+kind+'">'}<div class="form-grid">${id?field('نوع السند',`<select name="kind"><option value="receipt" ${kind==='receipt'?'selected':''}>قبض</option><option value="payment" ${kind==='payment'?'selected':''}>دفع</option></select>`):''}${field('رقم السند',input('number','text',x.number,'placeholder="تلقائي"'))}${field('التاريخ',input('date','date',x.date||today(),'required'))}${projectField(m,x.projectId||projectId,!id&&fixedProject?projectId:'')}${stageFields()}${field(kind==='receipt'?'استلمنا من':'ندفع إلى',input('party','text',x.party||x.payee,'list="engCashParties" required'))}${field('الحساب النقدي',`<select name="paymentChannel"><option value="cash">الصندوق</option><option value="bank" ${x.paymentChannel==='bank'||x.paymentMode==='bank'?'selected':''}>المصرف</option></select>`)}${kind==='payment'||id?field('نوع المصروف',input('category','text',x.category||'مصروف هندسي')):''}${field('المبلغ بالدينار',input('amount','number',x.amount||'','min="0.01" step="0.01" required'))}${kind==='payment'||id?field('رقم الوصل أو المرجع',input('reference','text',x.reference,'maxlength=80')):''}${id&&kind==='payment'?field('المدفوع فعلياً',input('paidAmount','number',x.paidAmount??x.amount,'min="0" step="0.01" required')):''}${field('البيان',`<textarea name="memo" rows="3">${esc(x.memo)}</textarea>`)}</div><datalist id="engCashParties">${[...m.contacts,...m.payees].filter(p=>!p.projectId||p.projectId===(x.projectId||projectId)).map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button type="submit" class="btn">حفظ السند</button></div></form>`);window.HAVoucherDesign?.decorate();bindStageFields(f,m.projects,{...x,...construction});const first=values(f);let done=false;f.onsubmit=e=>{e.preventDefault();if(done)return;try{const v=values(f);if(projectId&&!id&&fixedProject)v.projectId=projectId;const strip=o=>{const z={...o};delete z.date;return JSON.stringify(z)};v.id=id;v.revision=id?JSON.stringify(x):undefined;v.dateOnly=id&&strip(v)===strip({...first,id,revision:JSON.stringify(x)});v.stageId=v.stageId||'';v.stageItemId=v.stageItemId||'';if(!id)v.companyHeaderOverride=window.HAInvoiceLayout?.readDocumentHeader?.(f);B().commit({scope:f.dataset.engScope,type:'cash',input:v});done=true;try{B().close();B().refresh();}catch(uiError){console.error('Engineering voucher saved; view refresh failed',uiError);const notice=document.createElement('div');notice.className='notice';notice.setAttribute('role','status');notice.style.cssText='position:fixed;bottom:24px;left:12px;right:12px;z-index:3000;background:#fff4da;padding:14px;text-align:center';notice.textContent='تم حفظ السند؛ تعذر تحديث الواجهة. راجع سجل السندات قبل إعادة التسجيل.';document.body.append(notice);setTimeout(()=>notice.remove(),12000);}}catch(err){error(f,err.message);}};}
 function material(id=''){const m=read(),p=m.materials.find(p=>p.id===id)||{},f=modal(id?'تعديل المنتج الهندسي':'إضافة منتج هندسي',`<form id="engProductForm"><div class="form-grid">${field('اسم المنتج',input('name','text',p.name,'required maxlength="100"'))}${field('الوحدة',input('unit','text',p.unit||'وحدة','required'))}${field('القسم',`<select name="categoryId">${options(m.categories,p.categoryId)}</select>`)}${!id?field('الرصيد الافتتاحي',input('qty','number',0,'min="0" step="0.001"')):''}${field('كلفة الوحدة',input('cost','number',p.cost||0,'min="0" step="0.01" '+(id?'readonly title="كلفة الدفعات تُعدل من فواتير الشراء"':'')))}${field('سعر البيع',input('salePrice','number',p.salePrice||0,'min="0" step="0.01"'))}${field('الباركود',input('barcode','text',p.barcode||''))}${field('انتهاء الصلاحية (اختياري)',input('expiryDate','date',p.expiryDate||''))}</div><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button class="btn">حفظ المنتج</button></div></form>`);f.onsubmit=e=>{e.preventDefault();try{commit(f,'material',{...values(f),id});}catch(err){error(f,err.message);}};}
 function movement(kind='writeoff',id=''){const m=read(),x=m.writeoffs.find(w=>w.id===id)||{},f=modal(kind==='use'?'استهلاك مواد مشروع':'إخراج تالف أو منتهي',`<form id="engUseForm"><div class="form-grid">${field('المنتج',`<select name="materialId" required>${options(m.materials,x.materialId||'',false)}</select>`)}${field('المشروع',`<select name="projectId">${options(m.projects,x.projectId)}</select>`)}${field('التاريخ',input('date','date',x.date||today(),'required'))}${field('الكمية',input('qty','number',x.qty||'','min="0.001" step="0.001" required'))}${field('السبب / الملاحظات',input('memo','text',x.note||'','required'))}</div><p class="hint">يسحب من دفعات المخزون بالكلفة؛ لا ينشئ دفعة نقدية أو ديناً، ولا يغير الوصل الأصلي.</p><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button class="btn">حفظ الإخراج</button></div></form>`);f.onsubmit=e=>{e.preventDefault();try{commit(f,'writeoff',{...values(f),kind,id,revision:id?JSON.stringify(x):undefined});}catch(err){error(f,err.message);}};}
 function settle(id){
@@ -212,5 +541,5 @@ function run(action,check=false){if(!B()?.allowed())return false;const valid=act
 function layout(){const groups=[['sections','الأقسام','.egx-dashboard .processor-module-grid'],['stats','الإحصائيات','.egx-dashboard .engineering-dashboard-summary-cards']],html=groups.map(([id,label,selector])=>{const host=document.querySelector(selector),nodes=[...host?.children||[]];return `<h3>${label}</h3><ol class="egx-layout" data-layout-group="${id}">${nodes.map(n=>`<li draggable="true" data-key="${esc(id==='sections'?n.dataset.egxTile:n.dataset.egxStat)}"><label><input type="checkbox" ${n.hidden?'':'checked'}> ${esc(n.querySelector('strong,.label')?.textContent||n.textContent)}</label><button type="button" data-up>↑</button><button type="button" data-down>↓</button></li>`).join('')}</ol>`}).join(''),f=modal('تخصيص مربعات وإحصائيات الهندسة',`<form id="engLayoutForm"><p>إخفاء وإرجاع وترتيب المربعات بالأسهم أو بالسحب.</p>${html}<div class="form-actions"><button class="btn">حفظ الترتيب</button><button data-engx="cancel" type="button" class="btn secondary">إلغاء</button></div></form>`);let dragging;f.querySelectorAll('li').forEach(li=>{li.ondragstart=()=>dragging=li;li.ondragover=e=>e.preventDefault();li.ondrop=e=>{e.preventDefault();if(dragging&&dragging!==li&&dragging.parentElement===li.parentElement)li.before(dragging)};li.querySelector('[data-up]').onclick=()=>{if(li.previousElementSibling)li.previousElementSibling.before(li)};li.querySelector('[data-down]').onclick=()=>{if(li.nextElementSibling)li.nextElementSibling.after(li)}});f.onsubmit=e=>{e.preventDefault();try{const pref={};for(const ol of f.querySelectorAll('ol')){const value={order:[...ol.children].map(n=>n.dataset.key),hidden:[...ol.children].filter(n=>!n.querySelector('input').checked).map(n=>n.dataset.key)};if(ol.dataset.layoutGroup==='sections')Object.assign(pref,value);else pref.stats=value;}commit(f,'layout',pref);}catch(err){error(f,err.message);}};}
 function mount(root){if(!B()?.active())return;bindExpenseFilter(root);const prefs=read().layout||{};for(const [selector,group,idKey]of [['.egx-dashboard .processor-module-grid',prefs,'egxTile'],['.egx-dashboard .engineering-dashboard-summary-cards',prefs.stats||{},'egxStat']]){const host=root.querySelector(selector);if(!host)continue;for(const [i,n]of [...host.children].entries())if(!n.dataset[idKey])n.dataset[idKey]=n.querySelector('.label,strong')?.textContent||'stat-'+i;const nodes=new Map([...host.children].map(n=>[n.dataset[idKey],n])),order=[...(group.order||[]),...nodes.keys()].filter((v,i,a)=>a.indexOf(v)===i);for(const key of order){const n=nodes.get(key);if(n){host.append(n);n.hidden=(group.hidden||[]).includes(key);}}}}
 function handle(action,id){if(!B()?.allowed())return;try{if(action==='cancel')B().close();else if(action==='layout')layout();else if(action==='view')B().viewRecord?.(id);else if(action==='expense-detail')B().viewExpense?.(id);else if(action==='edit'){const x=read().transactions.find(t=>t.id===id);if(x?.type.startsWith('material_'))invoice(x.type==='material_sale'?'sale':'purchase',id,!!x.directSale);else cash(x?.type==='receipt'?'receipt':'payment',id);}else if(action==='writeoff-edit'){const w=read().writeoffs.find(w=>w.id===id);if(w)movement(w.kind==='use'?'use':'writeoff',id);}else if(action==='material')material(id);else if(action==='delete'){if(confirm('حذف الحركة الهندسية وعكس أثرها؟ تبقى الأصول المرتبطة بمرتجعات محمية.')){B().commit({scope:B().scope(),type:'delete',input:{id}});B().refresh();}}else if(action==='settle')settle(id);else if(action==='print'||action==='pdf')B().printInvoice(id,action==='pdf'?'pdf':'print');else if(action==='ledger')B().ledger('party',id);else if(action==='return'){B().go(routes.returns);B().returnSource(id);}else if(action==='quote-convert'){const q=read().quotes.find(q=>q.id===id);if(q&&!q.convertedId)invoice('sale','',!!q.directSale,id);}else if(action==='quote-print')B().printQuote(id);else if(action==='scan')B().scan(id);else if(action==='report'||action==='report-pdf')window.HABusinessPrint?.report(action==='report-pdf'?'pdf':'print');else run(action);}catch(err){const f=document.querySelector('#modal form');if(f)error(f,err.message);else alert(err.message);}}
-window.HAEngineeringUpgrade={apply,stageFields,bindStageFields,page,dashboard,mount,navigation,run,invoice,cash,material,stocktake,settle,consume,schedule};if(typeof document!=='undefined'){B()?.seedDemo?.();document.addEventListener('click',e=>{const b=e.target.closest('[data-engx]');if(!b)return;e.preventDefault();handle(b.dataset.engx,b.dataset.engxId);});if(B()?.active())B().refresh();}
+window.HAEngineeringUpgrade={apply,stageFields,bindStageFields,engineeringPaymentDrafts,page,dashboard,mount,navigation,run,invoice,cash,material,stocktake,settle,consume,schedule};if(typeof document!=='undefined'){B()?.seedDemo?.();document.addEventListener('click',e=>{const b=e.target.closest('[data-engx]');if(!b)return;e.preventDefault();handle(b.dataset.engx,b.dataset.engxId);});if(B()?.active())B().refresh();}
 })();
