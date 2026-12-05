@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261205-manual-returns-v138">
+<meta name="ha-app-build" content="20261205-return-product-search-v139">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -50,6 +50,14 @@
 .ha-invoice-product-empty{padding:10px 11px}
 .ha-staff-product-search{max-width:420px;margin:8px 0 12px}
 .ha-staff-product-search .ha-invoice-product-options{left:auto;right:0}
+.manual-return-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(46px,78px) minmax(65px,132px) auto;gap:8px;align-items:end;margin:8px 0}
+.manual-return-row>.field,.manual-return-row .ha-invoice-product-search{min-width:0;margin:0}
+.manual-return-row input{box-sizing:border-box;width:100%;min-width:0;padding:5px 8px;min-height:35px}
+.manual-return-row [data-manual-remove]{justify-self:start;min-height:35px;min-width:32px;padding:3px 8px}
+.manual-return-row .ha-invoice-product-options{left:auto;right:0}
+.manual-return-row [data-manual-type]{font-size:10px;color:var(--muted);margin-inline-start:0.45em}
+@media(max-width:520px){.manual-return-row{grid-template-columns:minmax(0,1fr) 47px 65px auto;gap:4px}.manual-return-row label{font-size:11px}.manual-return-row input{padding:4px}.manual-return-row .ha-invoice-product-options{width:min(270px,calc(100vw - 36px))}.manual-return-row [data-manual-type]{display:none}}
+
 @media(max-width:720px){.ha-invoice-product-options{width:100%}}
 /* Stable camera panel: independent of invoice height and video metadata. */
 .barcode-camera-overlay{position:fixed;inset:0;z-index:9999;box-sizing:border-box;background:#071b2bef;display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:hidden;overscroll-behavior:none;touch-action:none;border-radius:0;overflow-anchor:none}
@@ -1978,7 +1986,7 @@ function unifiedReturnInvoiceForm(scope,initialKind='sale'){
   <div data-return-invoice-lines></div>
   <section class="panel">
    <h3>بنود المرتجع اليدوي</h3>
-   <p class="hint">أضف مادة أو مبلغاً إضافياً خارج الوصل. اختيار مادة مخزنية يحدّث الكمية بتاريخ اليوم، والبند الوصفي يظهر بالكشف.</p>
+   <p class="hint">اكتب اسم المادة واختارها من الاقتراحات حتى يتعبّى السعر. للاسم خارج المخزون، اكتبه بنفس الخانة وأدخل سعره.</p>
    <div data-manual-return-items></div>
    <button type="button" class="btn secondary small" data-manual-return-add>＋ إضافة مادة</button>
    <label class="field" data-manual-return-value hidden>مبلغ يدوي خارج الوصل<input name="manualAmount" type="number" min="0" step="0.01" value="0"></label>
@@ -2004,16 +2012,40 @@ function unifiedReturnInvoiceForm(scope,initialKind='sale'){
  const error=form.querySelector('[data-return-invoice-error]');
  const manualRows=form.querySelector('[data-manual-return-items]');
  const materials=scope==='engineering'?state.engineeringMaterials:processorData.products;
- const materialOptions=materials.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+ const materialPrice=product=>dsNumber(field('kind').value==='sale'
+  ?scope==='engineering'?product.salePrice:product.price??product.salePrice
+  :scope==='engineering'?product.cost:product.lastPurchaseCost??product.cost);
  let model=null,saving=false,availableParties=[];
  function addManualLine(){
-  manualRows.insertAdjacentHTML('beforeend',`<div class="form-grid" data-manual-return-row>
-   <label class="field">مادة المخزون<select data-manual-product><option value="">بند وصفي خارج المخزون</option>${materialOptions}</select></label>
-   <label class="field">وصف البند<input data-manual-name maxlength="120"></label>
+  manualRows.insertAdjacentHTML('beforeend',`<div class="manual-return-row" data-manual-return-row>
+   <div class="field"><span>مادة المخزون <small data-manual-type hidden>خارج المخزون</small></span>
+    <div class="ha-invoice-product-search">
+     <input class="input" type="search" data-manual-material autocomplete="off" autocorrect="off" spellcheck="false" placeholder="الاسم أو الباركود" aria-label="اسم المادة أو الباركود">
+     <div class="ha-invoice-product-options" role="listbox" aria-label="اقتراحات مواد المرتجع" hidden></div>
+    </div>
+   </div>
    <label class="field">الكمية<input type="number" data-manual-qty min="0.001" step="0.001" value="1"></label>
    <label class="field">سعر الإرجاع<input type="number" data-manual-price min="0" step="0.01"></label>
-   <div class="form-actions"><button type="button" class="btn secondary small" data-manual-remove>حذف البند</button></div>
+   <button type="button" class="btn secondary small" data-manual-remove aria-label="حذف البند" title="حذف البند">×</button>
   </div>`);
+  const row=manualRows.lastElementChild,search=row.querySelector('[data-manual-material]');
+  const price=row.querySelector('[data-manual-price]'),type=row.querySelector('[data-manual-type]');
+  search.addEventListener('input',()=>{
+   if(row.dataset.manualProduct&&search.value!==row.dataset.manualName){
+    delete row.dataset.manualProduct;delete row.dataset.manualName;price.value='';
+   }
+   type.hidden=!search.value.trim()||!!row.dataset.manualProduct;
+  });
+  window.HAInvoiceProductSuggestions?.attach({
+   input:search,products:materials,retainValue:true,
+   describe:p=>({price:money(materialPrice(p)),stock:'المتوفر '+dsNumber(p.qty)+' '+(p.unit||'')}),
+   onSelect:p=>{
+    row.dataset.manualProduct=String(p.id);row.dataset.manualName=search.value;
+    price.value=String(processorReturnRound(materialPrice(p)));type.hidden=true;
+    preview();
+   }
+  });
+  search.focus();
  }
  form.querySelector('[data-manual-return-add]').onclick=addManualLine;
  manualRows.addEventListener('click',event=>{
@@ -2030,7 +2062,7 @@ function unifiedReturnInvoiceForm(scope,initialKind='sale'){
   items:[...lines.querySelectorAll('[data-return-invoice-qty]')].map(node=>({key:node.dataset.returnInvoiceQty,qty:Number(node.value)})),
   overridePrices:new Map([...lines.querySelectorAll('[data-return-invoice-price]')].filter(node=>node.value!=='').map(node=>[node.dataset.returnInvoicePrice,Number(node.value)])),
   manualItems:[...manualRows.querySelectorAll('[data-manual-return-row]')].map(row=>({
-   productId:row.querySelector('[data-manual-product]').value,name:row.querySelector('[data-manual-name]').value.trim(),
+   productId:row.dataset.manualProduct||'',name:row.querySelector('[data-manual-material]').value.trim(),
    qty:Number(row.querySelector('[data-manual-qty]').value),price:row.querySelector('[data-manual-price]').value===''?NaN:Number(row.querySelector('[data-manual-price]').value)
   })),
   manualAmount:Number(field('manualAmount').value||0),manualCashAmount:Number(field('manualCashAmount').value||0),manualPaid:field('manualPaid').checked,
@@ -6077,11 +6109,11 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-admin-demo.js?v=131-market-processor"></script>
 <script defer src="./supabase-2.118.0.js"></script>
 <script defer src="./supabase-config.js"></script>
-<script defer src="./ha-invoice-product-suggestions.js?v=132"></script>
+<script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=135-admin-demo-account-switch"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=138"></script>
+<script defer src="./ha-app-update.js?v=139"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');

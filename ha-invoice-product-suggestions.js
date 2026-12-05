@@ -27,7 +27,7 @@ function searchIndex(products){
   return ranks.flat().slice(0,6);
  };
 }
-function attach({input,products,describe,onSelect}){
+function attach({input,products,describe,onSelect,retainValue=false}){
  const root=input.closest('.ha-invoice-product-search');
  if(!root)return null;
  const list=root.querySelector('.ha-invoice-product-options');
@@ -62,9 +62,12 @@ function attach({input,products,describe,onSelect}){
   if(!results[index])return;
   const product=results[index];
   close();
+  if(retainValue)input.value=String(product.name??'');
   onSelect(product);
-  input.value='';
-  input.dispatchEvent(new Event('input',{bubbles:true}));
+  if(!retainValue){
+   input.value='';
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
  }
  input.addEventListener('input',event=>{if(!event.isComposing)refresh();});
  input.addEventListener('search',refresh);
