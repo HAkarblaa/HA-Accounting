@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261205-engineering-project-returns-v149';
+  const build = '20261205-accounting-live-sections-update-v150';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
