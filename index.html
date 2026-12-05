@@ -1,7 +1,20 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261204-market-invoice-suggestions-v132">
+<meta name="ha-app-build" content="20261205-linked-accounts-v134">
+<style>
+#haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
+#haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
+#haLinkedAccountSwitcher span{font-size:12px;font-weight:700}
+#haLinkedAccountSwitcher button{font:inherit;font-size:11px;text-align:right;padding:6px 8px;border:1px solid #ffffff55;border-radius:7px;background:#ffffff1e;color:#fff;cursor:pointer}
+#haLinkedAccountSwitcher button:hover,#haLinkedAccountSwitcher button:focus-visible{background:#ffffff39}
+#haLinkedAccountDialog{box-sizing:border-box;width:min(420px,calc(100% - 28px));padding:20px;border:1px solid #cbdce9;border-radius:14px;background:white;color:#153755}
+#haLinkedAccountDialog form{display:grid;gap:12px}
+#haLinkedAccountDialog h2,#haLinkedAccountDialog p{margin:0}
+#haLinkedAccountDialog label{display:grid;gap:4px}
+#haLinkedAccountDialog input{width:100%;padding:8px;border:1px solid #9bb6cd;border-radius:7px}
+#haLinkedAccountDialog [data-linked-error]{color:#a52a31}
+</style>
 <style>
 .invoice-entry-tabs,.invoice-return-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .invoice-entry-tabs button{flex:1 1 135px;max-width:240px}
@@ -879,6 +892,17 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 </style>
 </head>
 <body>
+<dialog id="haLinkedAccountDialog" aria-labelledby="haLinkedAccountTitle">
+ <form id="haLinkedAccountForm" autocomplete="off">
+  <h2 id="haLinkedAccountTitle">ربط حساب <span data-linked-target></span></h2>
+  <p>سجّل دخوله مرة واحدة على هذا الجهاز. بعد الربط، تبدّل بين الحسابين من الشريط الجانبي.</p>
+  <label>اسم المستخدم <input name="login" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label>كلمة المرور <input name="password" type="password" required autocomplete="off"></label>
+  <p data-linked-error role="alert" hidden></p>
+  <div><button class="btn" type="submit">ربط الحساب</button>
+   <button class="btn secondary" type="button" onclick="this.closest('dialog').close()">إلغاء</button></div>
+ </form>
+</dialog>
 <div id="authBoot" role="status" aria-live="polite"><div class="boot-card"><div class="boot-logo">HA</div><span>جارٍ التحقق من جلسة الدخول…</span><i class="boot-spinner" aria-hidden="true"></i></div></div><div id="authGate" class="auth-pending" role="dialog" aria-modal="true" aria-labelledby="authTitle">
   <section class="auth-card">
     <div class="auth-logo">HA</div>
@@ -889,7 +913,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
       <input id="loginId" name="username" autocomplete="username" required placeholder="المعرّف" dir="ltr">
       <label for="loginPassword">كلمة المرور</label>
       <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="كلمة المرور" dir="ltr">
-      <button id="loginButton" type="submit">دخول</button>
+      <button id="loginButton" type="submit">دخول</button><button id="haForgetLinkedAccounts" type="button" hidden>إزالة ربط الحسابين من هذا الجهاز</button>
     </form>
     <div id="authMessage" role="status" aria-live="polite"></div>
     <small>الحسابات ينشئها الأدمن الرئيسي فقط. ماكو تسجيل حساب ذاتي.</small>
@@ -915,6 +939,9 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 <div class="layout">
 <aside class="sidebar" id="sidebar">
   <div class="brand"><div class="brand-mark">HA</div><div><strong>HA محاسبة</strong><small>نظام الإدارة المالية</small></div></div>
+  <section id="haLinkedAccountSwitcher" aria-label="تبديل الحساب" hidden>
+    <span data-linked-current></span><button type="button" data-linked-toggle></button>
+  </section>
   <nav class="nav" id="nav"><button data-page="processor-quotes" data-module-nav="processor"><span>▤</span>عروض الأسعار</button><button data-page="processor-pos" data-module-nav="processor"><span>▣</span>نقطة البيع</button><button data-page="processor-consumption" data-module-nav="processor"><span>◒</span>المواد المستهلكة</button>
     <button class="active" data-page="dashboard"><span class="ico">▦</span>لوحة التحكم</button>
     <button data-page="engineering" data-module-nav="engineering" class="hidden"><span class="ico">🏗️</span>لوحة الهندسة المعمارية</button>
@@ -5660,9 +5687,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=132"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=130-market-safe-sync"></script>
+<script defer src="./auth-client.js?v=134-linked-accounts"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=132"></script>
+<script defer src="./ha-app-update.js?v=134"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');

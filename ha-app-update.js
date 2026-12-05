@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261204-market-invoice-suggestions-v132';
+  const build = '20261205-linked-accounts-v134';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
