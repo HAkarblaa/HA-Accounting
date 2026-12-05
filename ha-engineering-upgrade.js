@@ -190,6 +190,14 @@ function apply(source,command,env){const m=clone(source),v=clone(command.input||
    prior.memo=String(v.memo||'').trim().slice(0,1000);
    return m;
   }
+  const projectId=prior?.projectId||(!prior?v.projectId:'')||'';
+  if(projectId&&!m.projects.some(p=>p.id===projectId))fail('المشروع غير موجود.');
+  const lotsFor=p=>{
+   if(!projectId)return p.batches||[];
+   const projected=new Set(m.transactions.filter(t=>t.type==='material_purchase'&&t.projectId===projectId)
+    .flatMap(t=>(t.items||[]).filter(i=>i.materialId===p.id).map(i=>i.batchId)));
+   return (p.batches||[]).filter(lot=>lot.projectId?lot.projectId===projectId:projected.has(lot.id));
+  };
   const rows=v.items||[];
   const targetIds=new Set([...rows,...(prior?.items||[])].map(row=>row.materialId));
   const touches=t=>targetIds.has(t.materialId)||(t.items||[]).some(i=>targetIds.has(i.materialId||i.productId));
@@ -225,18 +233,18 @@ function apply(source,command,env){const m=clone(source),v=clone(command.input||
   for(const row of rows){
    const p=m.materials.find(p=>p.id===row.materialId);
    if(!p)fail('المنتج غير موجود.');
-   const countedQty=amount(row.countedQty,0,3),systemQty=p.qty,delta=Number((countedQty-systemQty).toFixed(3));
+   const lots=lotsFor(p),countedQty=amount(row.countedQty,0,3),systemQty=projectId?lots.reduce((n,b)=>n+Math.max(0,+b.qty||0),0):p.qty,delta=Number((countedQty-systemQty).toFixed(3));
    let addedBatchId='',consumed=[];
    p.batches ||= [];
    if(delta>0){
-    addedBatchId=uid();p.batches.push({id:addedBatchId,qty:delta,purchasedQty:delta,unitCost:p.cost||0,date:d,createdAt:stamp,reference:'جرد مخزون'});
-   }else if(delta<0)consumed=consume(p,-delta);
+    addedBatchId=uid();p.batches.push({id:addedBatchId,qty:delta,purchasedQty:delta,unitCost:p.cost||0,date:d,createdAt:stamp,reference:'جرد مخزون',...(projectId?{projectId}:{})});
+   }else if(delta<0)consumed=consume({...p,batches:lots},-delta);
    sync(p);items.push({materialId:p.id,name:p.name,unit:p.unit,systemQty,countedQty,difference:delta,unitCost:p.cost,addedBatchId,consumed});
   }
   const used=new Set(counts.map(row=>row.number));
   let nextNumber=counts.length+1;
   while(used.has('ENG-ST-'+String(nextNumber).padStart(5,'0')))nextNumber++;
-  const record={id:nextId,number:prior?.number||'ENG-ST-'+String(nextNumber).padStart(5,'0'),date:d,memo:String(v.memo||'').slice(0,1000),items,createdAt:stamp,exactStocktake:true};
+  const record={id:nextId,number:prior?.number||'ENG-ST-'+String(nextNumber).padStart(5,'0'),projectId,date:d,memo:String(v.memo||'').slice(0,1000),items,createdAt:stamp,exactStocktake:true};
   m.stocktakes=prior?counts.map(row=>row.id===prior.id?record:row):[...counts,record];
   return m;
  }
