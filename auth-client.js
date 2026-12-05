@@ -413,7 +413,7 @@ async function checkAccess(user){
  if(sub.expires_at&&new Date(sub.expires_at).getTime()<Date.now())throw new Error('انتهت مدة الاشتراك. راجع الأدمن للتجديد.');
  isAdmin=false;moduleType=['restaurant','wholesale','market','engineering','processor','yemen','simple','service','personal','generator','full'].includes(sub.module_type)?sub.module_type:'full';
 }
-function rememberAccess(user){localStorage.setItem('ha-accounting-access:'+user.id,JSON.stringify({isAdmin,staffContext,moduleType:isAdmin?'full':moduleType,active:true,checkedAt:Date.now()}));}
+function rememberAccess(user){const label=window.HA_ACCOUNTING_AUDIT_ACTOR(user).label;if(label)localStorage.setItem('ha-accounting-audit-label:'+user.id,label);localStorage.setItem('ha-accounting-access:'+user.id,JSON.stringify({isAdmin,staffContext,moduleType:isAdmin?'full':moduleType,active:true,checkedAt:Date.now()}));}
 function hasTransactions(data){return ['invoiceTrash','entries','documents','contacts','products','stockMovements','employees','payroll','personalAppointments'].some(k=>Array.isArray(data?.[k])&&data[k].length>0)||['products','contacts','docs','returns'].some(k=>Array.isArray(data?.processorData?.[k])&&data.processorData[k].length>0)||['partners','transactions','plans','distributions'].some(k=>Array.isArray(data?.processorData?.partnership?.[k])&&data.processorData.partnership[k].length>0)||['engineeringTransactions','engineeringMaterials','engineeringProjects','engineeringQuotes','engineeringWriteoffs','engineeringPaymentDrafts','engineeringQuickDrafts'].some(k=>Array.isArray(data?.[k])&&data[k].length>0)||!!data?.engineeringPartnerData?.book?.partners?.length||Object.values(data?.generalPartnerBooks||{}).some(book=>book.partners?.length);}
 function stableJson(value){return JSON.stringify(value??null,(key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.keys(item).sort().reduce((sorted,name)=>{sorted[name]=item[name];return sorted;},{}):item); }
 function stockTouched(base,next){const before=new Map((base?.stockMovements||[]).map(x=>[x.id,stableJson(x)])),after=new Map((next?.stockMovements||[]).map(x=>[x.id,stableJson(x)])),products=new Set();for(const m of [...(base?.stockMovements||[]),...(next?.stockMovements||[])])if(before.get(m.id)!==after.get(m.id)&&m.productId)products.add(String(m.productId));const bp=new Map((base?.products||[]).map(x=>[x.id,stableJson(x)])),ap=new Map((next?.products||[]).map(x=>[x.id,stableJson(x)]));for(const p of [...(base?.products||[]),...(next?.products||[])])if(bp.get(p.id)!==ap.get(p.id))products.add(String(p.id));return products;}
@@ -435,6 +435,16 @@ function stockChanges(base,next){
   }
  }
  return new Map([...byProduct].map(([id,changes])=>[id,stableJson(changes.sort((a,b)=>String(a[0]+a[1]).localeCompare(b[0]+b[1])))]));
+}
+window.HA_ACCOUNTING_AUDIT_ACTOR=(user=currentUser)=>{
+ const meta=user?.user_metadata||{};
+ return {label:String(staffContext?.displayName||staffContext?.name||meta.display_name||meta.full_name||meta.username||
+  user?.email?.replace(/@ha-accounting\.invalid$/,'')||localStorage.getItem('ha-accounting-audit-label:'+user?.id)||'').slice(0,120)};
+};
+function mergeAuditHistory(...sources){
+ const rows=new Map();
+ for(const source of sources)for(const row of Array.isArray(source)?source:[])if(row?.id)rows.set(row.id,row);
+ return [...rows.values()].sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id))).slice(-500);
 }
 function mergeWorkspaces(base,local,remote){
  const market=moduleType==='market';
@@ -497,6 +507,7 @@ function mergeWorkspaces(base,local,remote){
    if(group.length>1&&group.some(invoice=>original.get(String(invoice.id))!==key))conflicts.add('رقم فاتورة مكرّر: '+group[0].number);
   }
  }
+ if(local?.accountingAudit||remote?.accountingAudit)merged.accountingAudit=mergeAuditHistory(remote?.accountingAudit,local?.accountingAudit);
  return {data:merged,conflicts:[...conflicts]};
 }
 /* A cloud replacement can leave a device with an old sync reference. Rebase only
@@ -504,7 +515,7 @@ function mergeWorkspaces(base,local,remote){
 function marketSalesExtendCloud(local,remote){
  const ledgers=new Set(['documents','entries','stockMovements','products']);
  for(const key of new Set([...Object.keys(local),...Object.keys(remote)])){
-  if(ledgers.has(key)||key==='reportRange')continue;
+  if(ledgers.has(key)||key==='reportRange'||key==='accountingAudit')continue;
   const a=local[key],b=remote[key];
   if((a==null&&Array.isArray(b)&&!b.length)||(b==null&&Array.isArray(a)&&!a.length))continue;
   if(stableJson(a)!==stableJson(b))return false;
@@ -620,7 +631,7 @@ async function writeWorkspace(user,data,{signal,attempt=0}={}){
   const changed=baseRevision&&remoteRow.updated_at?Date.parse(remoteRow.updated_at)!==Date.parse(baseRevision):stableJson(base)!==stableJson(remoteRow.data);
   if(changed){if(!base){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.'}}));throw new Error('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. احتفظنا بالتعديلات محلياً وأوقفنا الاستبدال حتى لا تضيع الفواتير.');}
    const result=mergeWorkspaces(base,data,remoteRow.data);
-   if(result.conflicts.length&&moduleType==='market'&&marketSalesExtendCloud(data,remoteRow.data)){result.data=data;result.conflicts=[];}
+   if(result.conflicts.length&&moduleType==='market'&&marketSalesExtendCloud(data,remoteRow.data)){result.data={...data};if(data.accountingAudit||remoteRow.data.accountingAudit)result.data.accountingAudit=mergeAuditHistory(remoteRow.data.accountingAudit,data.accountingAudit);result.conflicts=[];}
    if(result.conflicts.length){const names=result.conflicts.map(id=>(data.products||[]).find(p=>String(p.id)===id)?.name||(remoteRow.data.products||[]).find(p=>String(p.id)===id)?.name||(id.startsWith('رقم فاتورة مكرّر: ')?id:'سجل '+id.slice(0,8)));localStorage.setItem(pendingKey(user.id),'1');const warning='تعارض كمية أو تعديل متزامن: '+names.join('، ')+'. بقيت التعديلات بهذا الجهاز ولم نستبدل نسخة السحابة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning+' راجع الكميات في الجهازين قبل المتابعة.');}
    outgoing=result.data;mergedRemote=true;
   }

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261206-search-record-cards-v158';
+  const build = '20261206-audit-camera-stage-cost-v159';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
