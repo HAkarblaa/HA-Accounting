@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261205-return-excess-and-amounts-v140';
+  const build = '20261205-engineering-project-picker-v141';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
