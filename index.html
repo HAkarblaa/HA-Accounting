@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261205-linked-accounts-v134">
+<meta name="ha-app-build" content="20261205-admin-demo-account-switch-v135">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -5687,9 +5687,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=132"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=134-linked-accounts"></script>
+<script defer src="./auth-client.js?v=135-admin-demo-account-switch"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=134"></script>
+<script defer src="./ha-app-update.js?v=135"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -5723,7 +5723,17 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
   modal.close();
   window.HA_APPLY_MODULE_ACCESS?.(type,{entry:true,preview:true});
   button.textContent='تجربة الواجهات · معاينة';
+  window.dispatchEvent(new Event('ha-accounting-preview-changed'));
  }
+ window.HA_PREVIEW_LINKED_DEMO=type=>{
+  if(!window.HA_ADMIN_DEMO_BRIDGE?.allowed()||!['processor','engineering'].includes(type)||
+   window.HA_WORKSPACE_FORMS?.hasOpen()||modal.open)return false;
+  setPreview(type);
+  const page=type==='processor'?'processor-dashboard':'engineering';
+  const item=document.querySelector('#nav button[data-page="'+page+'"]');
+  if(item&&!item.classList.contains('hidden')&&!item.classList.contains('active'))item.click();
+  return true;
+ };
  function restore(){
   if(!previewing||!original)return;
   const saved=original;previewing=false;original=null;modal.close();
@@ -5732,6 +5742,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
   if(pageButton&&!pageButton.classList.contains('hidden'))pageButton.click();
   else document.querySelector('#nav button[data-page="dashboard"]')?.click();
   button.textContent='تجربة الواجهات';
+  window.dispatchEvent(new Event('ha-accounting-preview-changed'));
  }
  button.addEventListener('click',openPicker);
  body.addEventListener('click',e=>{

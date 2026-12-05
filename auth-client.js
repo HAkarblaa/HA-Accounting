@@ -202,18 +202,32 @@ let linking=false;
 function allowLinkControls(){
  return !!currentUser&&validType(moduleType)&&!isAdmin&&!staffContext&&!window.HA_ADMIN_DEMO;
 }
+function allowDemoLinkControls(){
+ const preview=window.HA_APP_MODULE_TYPE;
+ return !!currentUser&&isAdmin&&!staffContext&&window.HA_ADMIN_DEMO_BRIDGE?.allowed()===true&&
+  (preview==='full'||validType(preview));
+}
+function nextDemoAccountType(){
+ return window.HA_APP_MODULE_TYPE==='processor'?'engineering':'processor';
+}
 function linkSafeToNavigate(){
  return !(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open);
 }
 function updateLinkedAccountsMenu(){
  if(!accountSwitcher)return;
- const eligible=allowLinkControls();
- accountSwitcher.hidden=!eligible;
- if(!eligible)return;
- const links=linkedAccounts();
+ const demo=allowDemoLinkControls();
+ accountSwitcher.hidden=!demo&&!allowLinkControls();
+ if(accountSwitcher.hidden)return;
  const label=accountSwitcher.querySelector('[data-linked-current]');
- label.textContent=linkedTypes[moduleType];
  const button=accountSwitcher.querySelector('[data-linked-toggle]');
+ if(demo){
+  const preview=window.HA_APP_MODULE_TYPE;
+  label.textContent=validType(preview)?linkedTypes[preview]+' · تجريبي':'تبديل الحسابات · تجريبي';
+  button.textContent=(validType(preview)?'التبديل إلى ':'فتح ')+linkedTypes[nextDemoAccountType()];
+  return;
+ }
+ const links=linkedAccounts();
+ label.textContent=linkedTypes[moduleType];
  const target=links?.[otherSlot()];
  button.textContent=links?.[authSlot]?.id===currentUser.id&&target?'التبديل إلى '+linkedTypes[target.type]:'ربط حساب '+linkedTypes[moduleType==='processor'?'engineering':'processor'];
 }
@@ -269,7 +283,13 @@ async function switchLinkedAccount(links){
  }catch(error){showSyncToast(error.message||'تعذر تبديل الحساب.');}
  finally{linking=false;button.disabled=false;}
 }
+window.addEventListener('ha-accounting-preview-changed',updateLinkedAccountsMenu);
 accountSwitcher?.querySelector('[data-linked-toggle]').addEventListener('click',()=>{
+ if(allowDemoLinkControls()){
+  if(!linkSafeToNavigate()){showSyncToast('احفظ النموذج التجريبي أو أغلقه قبل التبديل.');return;}
+  window.HA_PREVIEW_LINKED_DEMO?.(nextDemoAccountType());
+  return;
+ }
  if(!allowLinkControls())return;
  const links=linkedAccounts();
  if(links?.[authSlot]?.id===currentUser.id){void switchLinkedAccount(links);return;}

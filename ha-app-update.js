@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261205-linked-accounts-v134';
+  const build = '20261205-admin-demo-account-switch-v135';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
