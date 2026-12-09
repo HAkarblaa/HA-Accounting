@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261206-audit-camera-stage-cost-v159';
+  const build = '20261209-processor-invoice-profit-details-v162';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
