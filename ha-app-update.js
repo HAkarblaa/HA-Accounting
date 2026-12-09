@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261209-engineering-compact-payment-v165';
+  const build = '20261209-engineering-sidebar-toggle-v166';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
