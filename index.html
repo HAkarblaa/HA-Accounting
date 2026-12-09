@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261209-engineering-sidebar-toggle-v166">
+<meta name="ha-app-build" content="20261209-workspace-navigation-v167">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -883,7 +883,6 @@ body{background:linear-gradient(145deg,#f6f9ff 0%,#edf7ff 55%,#f2fffb 100%);colo
 <link rel="stylesheet" href="./ha-voucher-design.css?v=2-fitted">
 <link rel="stylesheet" href="./ha-processor-partners.css?v=1">
 <link rel="stylesheet" href="./ha-engineering-upgrade.css?v=1">
-<link rel="stylesheet" href="./ha-bottom-submenus.css?v=1">
 <link rel="stylesheet" href="./ha-processor-mobile.css?v=2">
 <style id="market-mobile-cashier-style">
 .cashier-mobile-only{display:none}
@@ -1134,9 +1133,9 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   </div>
 </section>
 <div class="layout">
-<div id="engineeringSidebarBackdrop" hidden aria-hidden="true"></div>
+<div id="workspaceSidebarBackdrop" hidden aria-hidden="true"></div>
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">HA</div><div><strong>HA محاسبة</strong><small>نظام الإدارة المالية</small></div><button id="engineeringSidebarClose" type="button" aria-label="إخفاء القائمة" hidden>×</button></div>
+  <div class="brand"><div class="brand-mark">HA</div><div><strong>HA محاسبة</strong><small>نظام الإدارة المالية</small></div><button id="workspaceSidebarClose" type="button" aria-label="إخفاء القائمة" hidden>×</button></div>
   <section id="haLinkedAccountSwitcher" aria-label="تبديل الحساب" hidden>
     <span data-linked-current></span><button type="button" data-linked-toggle></button>
   </section>
@@ -1209,7 +1208,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   <div class="side-foot">مساحة محاسبية لكل حساب<br>مزامنة عند الاتصال بالإنترنت</div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="engineeringSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
+  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
   <div id="invoiceReviewBanner" class="notice" role="status" aria-live="polite" hidden style="margin:0;border-radius:0;background:#fff1c8;color:#623d08">
  <span data-invoice-review-count></span> <button type="button" class="btn secondary small" data-invoice-review-open>فتح قائمة المراجعة</button>
 </div><div id="workspaceSyncStatus" role="status" aria-live="polite" hidden></div>
@@ -1220,7 +1219,14 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
     <nav id="appTabs" class="ha-top-tabs" aria-label="التبويبات المفتوحة"></nav>
     <div id="cashierCategoryDock" hidden></div>
   </div>
-  <nav id="appBottomShortcuts" class="ha-bottom-shortcuts" aria-label="اختصارات التنقل السريع"></nav>
+  <nav id="appBottomShortcuts" class="ha-bottom-shortcuts" aria-label="التنقل السفلي"></nav>
+  <dialog id="workspaceNavEditor" aria-labelledby="workspaceNavTitle">
+   <form method="dialog"><h2 id="workspaceNavTitle">تعديل الاختصارات الثلاثة</h2>
+    <div data-workspace-nav-fields></div>
+    <p class="notice" data-workspace-nav-error role="alert" hidden>اختَر اختصاراً مختلفاً لكل مكان.</p>
+    <div class="form-actions"><button class="btn" value="save">حفظ</button><button class="btn secondary" value="cancel" formnovalidate>إلغاء</button></div>
+   </form>
+  </dialog>
   <section class="content" id="view"></section>
   <section id="appWorkPanel" aria-label="المستند المفتوح" hidden></section>
 </main>
@@ -4599,7 +4605,7 @@ window.HA_ENGINEERING_PROJECT_TABS={
   const project=currentEngineeringProject();
   if(!project)return null;
   const active=engineeringProjectTabs.find(t=>t.id===engineeringActiveProjectTab)?.section||'home';
-  return {sections:[engineeringProjectHome,...engineeringProjectSections],active};
+  return {id:project.id,sections:[engineeringProjectHome,...engineeringProjectSections],active};
  },
  openSection(section){
   const project=currentEngineeringProject();
@@ -5212,9 +5218,9 @@ function engineeringQuickCollect(form){
   [...row.querySelectorAll('[data-line-field]')].map(el=>[el.dataset.lineField,el.value])));
  return data;
 }
-function engineeringQuickStart(query='',draft=null){
+function engineeringQuickStart(query='',draft=null,initialType=''){
  if(!window.HA_ENGINEERING_BRIDGE?.allowed())return;
- const wizard={id:draft?.id||uid(),revision:draft?JSON.stringify(draft):'',type:draft?.type||'',
+ const wizard={id:draft?.id||uid(),revision:draft?JSON.stringify(draft):'',type:draft?.type||initialType,
   projectId:draft?.projectId??currentEngineeringProject()?.id??'',values:draft?.values||{},query:draft?.query??query};
  engineeringQuickChoose(wizard);
 }
@@ -5442,7 +5448,7 @@ function mountEngineeringTopSearch(allowed){
   <button type="button" class="btn secondary small" data-top-drafts>المسودات</button></div>
   <div class="eng-search-top-list" id="engineeringTopSearchList" hidden></div>`;
  const input=holder.querySelector('input'),list=holder.querySelector('.eng-search-top-list');
- let matches=[];
+ let matches=[],commands=[];
  const update=()=>{
   if(KEY!==account)return;
   const query=normalizeEngineeringSearch(input.value);
@@ -5452,7 +5458,8 @@ function mountEngineeringTopSearch(allowed){
    .sort((a,b)=>Number(b.barcodes.includes(barcode))-Number(a.barcodes.includes(barcode))||
     Number(normalizeEngineeringSearch(b.title).startsWith(query))-Number(normalizeEngineeringSearch(a.title).startsWith(query))).slice(0,8);
   list.hidden=false;
-  list.innerHTML=`<p role="status">${matches.length?'اقتراحات البحث':'ماكو نتيجة مطابقة.'}</p>`+
+  commands=workspaceCommandMatches('engineering',query);
+  list.innerHTML=`<p role="status">${matches.length||commands.length?'اقتراحات البحث':'ماكو نتيجة مطابقة.'}</p>`+workspaceCommandSuggestions(commands)+
    matches.map((row,index)=>`<div class="eng-search-line">
     <button type="button" class="btn secondary eng-search-result" data-top-hit="${index}"><strong>${esc(row.title)}</strong>
      <span>${esc(row.type)}</span>${searchPreviewMeta(row.meta,engineeringSearchDetails(row))}</button>
@@ -5464,7 +5471,7 @@ function mountEngineeringTopSearch(allowed){
   if(e.key==='Escape'){list.hidden=true;return;}
   if(e.target===input&&!list.hidden&&['ArrowDown','Enter'].includes(e.key)){
    e.preventDefault();
-   const first=list.querySelector('[data-top-hit]')||list.querySelector('[data-top-add]');
+   const first=list.querySelector('[data-workspace-command],[data-top-hit]')||list.querySelector('[data-top-add]');
    if(e.key==='ArrowDown')first?.focus();else first?.click();
   }
  };
@@ -5476,6 +5483,7 @@ function mountEngineeringTopSearch(allowed){
   if(b.hasAttribute('data-top-add'))return engineeringQuickStart(query);
   if(b.hasAttribute('data-top-drafts'))return engineeringQuickDraftList(query);
   if(b.hasAttribute('data-top-all'))return openEngineeringSearch({query});
+  if(b.dataset.workspaceCommand!==undefined)return commands[Number(b.dataset.workspaceCommand)]?.open();
   const result=matches[Number(b.dataset.topHit??b.dataset.topReport)];
   if(!result)return;
   if(b.dataset.topReport!==undefined)openEngineeringSearchStatement(result,{query});
@@ -7214,13 +7222,13 @@ function engineeringProjectContractRemaining(project){
  return engineeringMoney(Math.max(0,dsNumber(project.contractValue)-Math.max(0,total-reversed)));
 }
 
-const engineeringSidebar=(()=>{
+const workspaceSidebar=(()=>{
  const sidebar=document.getElementById('sidebar');
  const layout=sidebar.parentElement;
- const toggle=document.getElementById('engineeringSidebarToggle');
+ const toggle=document.getElementById('workspaceSidebarToggle');
  const label=toggle.querySelector('[data-sidebar-label]');
- const close=document.getElementById('engineeringSidebarClose');
- const backdrop=document.getElementById('engineeringSidebarBackdrop');
+ const close=document.getElementById('workspaceSidebarClose');
+ const backdrop=document.getElementById('workspaceSidebarBackdrop');
  const mobile=window.matchMedia('(max-width:700px)');
  const preference='ha-accounting-engineering-sidebar-hidden';
  let active=false,hiddenOnDesktop=false;
@@ -7229,8 +7237,8 @@ const engineeringSidebar=(()=>{
   const drawerOpen=active&&mobile.matches&&sidebar.classList.contains('open');
   const collapsed=active&&!mobile.matches&&hiddenOnDesktop;
   const expanded=active&&(mobile.matches?drawerOpen:!collapsed);
-  layout.classList.toggle('engineering-sidebar-scope',active);
-  layout.classList.toggle('engineering-sidebar-collapsed',collapsed);
+  layout.classList.toggle('workspace-sidebar-scope',active);
+  layout.classList.toggle('workspace-sidebar-collapsed',collapsed);
   toggle.hidden=!active;
   toggle.setAttribute('aria-expanded',String(expanded));
   label.textContent=expanded?'إخفاء القائمة':'إظهار القائمة';
@@ -7288,7 +7296,6 @@ function showEngineeringProjectEntry(view){
  const removedSalesRoute=['engineering-sales','engineering-pos'].includes(page);
  const allowed=!!(engineeringRoute&&window.HA_ENGINEERING_BRIDGE?.allowed());
  mountEngineeringTopSearch(allowed);
- engineeringSidebar(allowed);
  projectWorkspaceScope();
  if(!allowed){
   drawEngineeringProjectMenu(false);drawEngineeringProjectBar(null);return false;
@@ -7508,6 +7515,7 @@ function showEngineeringProjectEntry(view){
 }
 
 function render(){const v=document.getElementById('view');
+ workspaceSidebar(v.closest('.layout').classList.contains('authenticated'));
  const reviewButton=document.getElementById('invoiceReviewButton');
  if(reviewButton)reviewButton.hidden=!invoiceReviewAllowed();
  invoiceReviewBanner();
@@ -9923,7 +9931,8 @@ window.HA_FINANCIAL_OVERVIEW_BRIDGE={
 
 function workspaceSearchScope(){
  if(!document.querySelector('.layout.authenticated')||document.body.classList.contains('ha-staff-mode'))return '';
- if(window.HA_ENGINEERING_BRIDGE?.allowed()||activeModuleType==='generator')return '';
+ if(window.HA_ENGINEERING_BRIDGE?.allowed())return '';
+ if(activeModuleType==='generator')return 'generator';
  return sectionRegisterScope()==='processor'?'processor':expandedOverviewScope();
 }
 function workspaceSearchFields(scope,item,detail=false){
@@ -9958,6 +9967,7 @@ function workspaceSearchFields(scope,item,detail=false){
 
 function workspaceSearchBook(scope){
  if(workspaceSearchScope()!==scope)return null;
+ if(scope==='generator')return {rows:[]};
  const processor=scope==='processor',workshop=scope==='workshop';
  if(processor)processorEnsure();
  const source=processor?processorData:workshop?state.yemen||{}:state;
@@ -10323,9 +10333,9 @@ function workspaceSearchOpenReport(scope,key,query,details=false){
  };
  draw();
 }
-function workspaceSearchAdd(scope,query){
- if(workspaceSearchScope()!==scope)return;
- const account=KEY,choices=[];
+function workspaceSearchChoices(scope){
+ if(scope==='generator')return [];
+ const choices=[];
  const add=(id,label,open,fields)=>choices.push({id,label,open,fields});
  const standard=scope!=='processor'&&scope!=='workshop'&&scope!=='service';
  if(scope==='processor'){
@@ -10333,7 +10343,8 @@ function workspaceSearchAdd(scope,query){
   add('supplier','مجهّز',()=>processorAddContact('','supplier'),['name']);add('purchase','فاتورة شراء',()=>processorInvoiceModal('purchase'),['party']);
   add('sale','فاتورة بيع',()=>processorInvoiceModal('sale'),['party']);add('rep','مندوب',()=>processorRepresentativeModal(),['name']);
   add('quote','عرض سعر',()=>processorQuoteModal(),['party']);add('expense','مصروف',()=>processorExpenseModal(),['memo','description']);
-  add('receipt','وصل قبض',()=>treasuryModal('receipt'),['contactName','party']);add('payment','سند دفع',()=>treasuryModal('payment'),['contactName','party']);
+  const voucher=kind=>{if(activeModuleType!=='processor'&&page!=='processor-vouchers')go('processor-vouchers');treasuryModal(kind);};
+  add('receipt','وصل قبض',()=>voucher('receipt'),['contactName','party']);add('payment','سند دفع',()=>voucher('payment'),['contactName','party']);
  }else if(scope==='workshop'){
   add('workshop','فتح سجل الورشة',()=>{document.getElementById('modal').close();go('yemen');},[]);
  }else{
@@ -10352,6 +10363,85 @@ function workspaceSearchAdd(scope,query){
   if(standard&&moduleAllowsPage('payroll'))add('employee','موظف',()=>employeeModal(),['name']);
   if(standard&&moduleAllowsPage('accounts'))add('account','حساب',()=>accountModal(),['name']);
  }
+ return choices;
+}
+function workspaceNavigationMode(){
+ if(activeModuleType!=='full')return activeModuleType;
+ if(page==='engineering'||page.startsWith('engineering-'))return 'engineering';
+ if(page.startsWith('processor-'))return 'processor';
+ return 'full';
+}
+function workspaceNavigationPages(){
+ const mode=workspaceNavigationMode();
+ return modulePages[mode].filter(route=>moduleAllowsPage(route)&&
+  (mode!=='full'||!route.startsWith('processor-')&&!route.startsWith('engineering'))&&
+  (mode!=='engineering'||!['engineering-sales','engineering-pos'].includes(route)));
+}
+function workspaceCommandActions(scope){
+ const action=(id,label,open)=>({id,label,open});
+ if(scope==='engineering'){
+  const names={receipt:'سند قبض جديد',payment:'سند دفع جديد',purchase:'فاتورة شراء جديدة'};
+  return engineeringQuickGroups.flatMap(([,types])=>types.map(([id,label])=>action(id,names[id]||label,()=>{
+   const project=currentEngineeringProject();
+   if(id==='receipt'||id==='payment'){
+    if(project)return engineeringProjectAction(project,'vouchers','new-'+id);
+    return window.HAEngineeringUpgrade?.cash(id);
+   }
+   if(id==='purchase'&&project)return engineeringProjectAction(project,'purchases','new-purchase');
+   return engineeringQuickStart('',null,id);
+  })));
+ }
+ if(scope==='generator')return [];
+ const actions=workspaceSearchChoices(scope);
+ if(scope==='personal'){
+  for(const [id,label] of [['revenue','كشف الإيرادات'],['expenses','كشف المصروفات'],['cash','كشف الصندوق'],['bank','كشف المصرف'],['today-profit','كشف ربح اليوم']]){
+   actions.push(action(id,label,()=>dashboardDetailModal(id)));
+  }
+ }
+ return actions.map(row=>({...row,label:row.id==='receipt'?'سند قبض جديد':row.id==='payment'?'سند دفع جديد':row.label}));
+}
+function workspaceNavigationOptions(scope){
+ const project=scope==='engineering'?window.HA_ENGINEERING_PROJECT_TABS?.shortcuts():null;
+ const routes=project?project.sections.map(([id,label])=>({
+  key:'project:'+id,label,open:()=>window.HA_ENGINEERING_PROJECT_TABS.openSection(id)
+ })):workspaceNavigationPages().map(route=>({key:'page:'+route,label:fmtTitle(route),open:()=>go(route)}));
+ if(document.body.classList.contains('ha-staff-mode'))return routes.filter(row=>['page:dashboard','page:cashier','page:sales','page:purchases','page:inventory'].includes(row.key));
+ const actions=workspaceCommandActions(scope).map(({id,label,open})=>({key:'action:'+id,label,open}));
+ return [...routes,...actions];
+}
+const workspaceCommandAliases={
+ receipt:'وضع قبض وصل قبض استلام مبلغ دفعة واردة تسجيل قبض تسديد زبون اضافة قبض',
+ payment:'وضع دفع وصل دفع صرف مبلغ دفعة صادرة تسجيل دفع تسديد مجهز اضافة دفع',
+ expense:'مصاريف مصروفات تكاليف نفقات',
+ purchase:'مشتريات شراء شراء مواد فاتورة شراء',
+ sale:'مبيعات بيع فاتورة بيع',
+ product:'مواد مخزون صنف باركود منتج',
+ return:'ارجاع مرتجع استرجاع',
+ inventory:'مخزون جرد كميات مواد اصناف',
+ treasury:'صندوق مصرف نقد حسابات القبض والدفع سندات'
+};
+function workspaceCommandMatches(scope,query){
+ const terms=query.split(' ');
+ const ranked=workspaceNavigationOptions(scope).map(row=>{
+  const label=normalizeEngineeringSearch(row.label),key=row.key.split(':')[1];
+  const aliases=normalizeEngineeringSearch(workspaceCommandAliases[key]||'');
+  const full=label+' '+aliases;
+  return {...row,rank:label===query?4:aliases.includes(query)?3:label.startsWith(query)?2:1,
+   match:terms.every(word=>full.includes(word))};
+ });
+ return ranked.filter(row=>row.match).sort((a,b)=>b.rank-a.rank).slice(0,5);
+}
+function workspaceCommandSuggestions(commands){
+ return commands.map((command,index)=>`<button type="button" class="btn secondary workspace-search-command" data-workspace-command="${index}">
+  <strong>${esc(command.label)}</strong><span>${command.key.startsWith('action:')?'إجراء':'قسم'}</span></button>`).join('');
+}
+window.HA_WORKSPACE_NAVIGATION={
+ mode:workspaceNavigationMode,scope:workspaceSearchScope,options:workspaceNavigationOptions,
+ showProjectPicker:showEngineeringProjectPicker
+};
+function workspaceSearchAdd(scope,query){
+ if(workspaceSearchScope()!==scope)return;
+ const account=KEY,choices=workspaceSearchChoices(scope);
  openModal('إضافة من البحث',`<p>اختَر نوع السجل حتى يفتح النموذج.</p><div class="form-actions" data-workspace-search-add>${
   choices.map(choice=>`<button type="button" class="btn secondary" data-workspace-add-id="${choice.id}">${choice.label}</button>`).join('')||
   '<p>إضافة سجل جديد تتم من واجهة القسم.</p>'}</div>`);
@@ -10377,38 +10467,40 @@ function mountWorkspaceTopSearch(){
  const identity=KEY+'|'+scope;
  if(root.children.length&&root.dataset.context===identity)return;
  root.dataset.context=identity;
- const hint=scope==='service'?'اسم الزبون، الهاتف أو رقم الوصل':scope==='personal'?'حساب، سند، مصروف أو جهة':scope==='market'?'امسح الباركود أو ابحث بالاسم أو رقم المستند':'اسم، صنف، باركود أو رقم مستند';
+ const hint=scope==='generator'?'ابحث عن قسم أو إجراء':scope==='service'?'اسم الزبون، الهاتف أو رقم الوصل':scope==='personal'?'حساب، سند، مصروف أو جهة':scope==='market'?'امسح الباركود أو ابحث بالاسم أو رقم المستند':'اسم، صنف، باركود أو رقم مستند';
  root.innerHTML=`<div class="eng-search-top-field"><label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>
   <input id="workspaceSearchInput" type="search" dir="auto" aria-label="بحث القسم" placeholder="${hint}" autocomplete="off" aria-controls="workspaceTopSearchResults"></label>
   ${scope==='market'?'<button type="button" class="btn secondary small" data-wsearch-camera aria-label="مسح باركود بالكاميرا">📷 مسح باركود</button>':''}
-  <button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button></div>
+  ${scope==='generator'?'':'<button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button>'}</div>
   <div class="eng-search-top-list" id="workspaceTopSearchResults" hidden></div>`;
  const field=root.querySelector('input'),list=root.querySelector('.eng-search-top-list');
- let matches=[],cached=null,lastState,lastData,lastRevision;
+ let matches=[],commands=[],cached=null,lastState,lastData,lastRevision,recordsUnavailable=false;
  const update=()=>{
   if(root.dataset.context!==identity||workspaceSearchScope()!==scope)return;
   const key=normalizeEngineeringSearch(field.value),digits=searchBarcodeKey(key);
   if(!key){list.hidden=true;return;}
   if(!cached||lastState!==state||lastData!==processorData||lastRevision!==uiFormSaveRevision){
-   cached=workspaceSearchBook(scope);lastState=state;lastData=processorData;lastRevision=uiFormSaveRevision;
+   try{cached=workspaceSearchBook(scope);recordsUnavailable=false;}
+   catch{cached={rows:[]};recordsUnavailable=true;}
+   lastState=state;lastData=processorData;lastRevision=uiFormSaveRevision;
   }
-  if(!cached)return;
-  matches=cached.rows.filter(r=>r.barcodes.includes(digits)||key.split(' ').every(word=>r.tokens.includes(word))||/^\d+$/.test(digits)&&r.tokens.replace(/(?<=\d) +(?=\d)/g,'').includes(digits))
+  matches=(cached?.rows||[]).filter(r=>r.barcodes.includes(digits)||key.split(' ').every(word=>r.tokens.includes(word))||/^\d+$/.test(digits)&&r.tokens.replace(/(?<=\d) +(?=\d)/g,'').includes(digits))
    .sort((a,b)=>Number(b.barcodes.includes(digits))-Number(a.barcodes.includes(digits))||
     Number(normalizeEngineeringSearch(b.title).startsWith(key))-Number(normalizeEngineeringSearch(a.title).startsWith(key))).slice(0,15);
   list.hidden=false;
-  list.innerHTML=`<p role="status">${matches.length?'اقتراحات البحث':'ماكو نتيجة مطابقة.'}</p>`+matches.map((r,i)=>
+  commands=workspaceCommandMatches(scope,key);
+  list.innerHTML=`<p role="status">${recordsUnavailable?'تعذّر عرض السجلات حالياً.':matches.length||commands.length?'اقتراحات البحث':'ماكو نتيجة مطابقة.'}</p>`+workspaceCommandSuggestions(commands)+matches.map((r,i)=>
    `<div class="eng-search-line"><button type="button" class="btn secondary eng-search-result" data-wsearch-open="${i}">
     <strong>${esc(r.title)}</strong><span>${esc(r.label)}</span>${searchPreviewMeta(r.meta,workspaceSearchFields(scope,r))}</button>
     <button type="button" class="btn secondary small" data-wsearch-statement-index="${i}">الكشف</button></div>`).join('')+
-   (!matches.length?'<div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button></div>':'');
+   (!matches.length&&scope!=='generator'?'<div class="form-actions"><button type="button" class="btn secondary small" data-wsearch-add>＋ إضافة سجل جديد</button></div>':'');
  };
  field.oninput=field.onfocus=update;
  root.onfocusout=e=>{if(e.relatedTarget&&!root.contains(e.relatedTarget))list.hidden=true;};
  root.onkeydown=e=>{
   if(e.key==='Escape'){list.hidden=true;return;}
   if(e.target===field&&!list.hidden&&(e.key==='ArrowDown'||e.key==='Enter')){
-   e.preventDefault();const first=list.querySelector('[data-wsearch-open],[data-wsearch-add]');
+   e.preventDefault();const first=list.querySelector('[data-workspace-command],[data-wsearch-open],[data-wsearch-add]');
    if(e.key==='ArrowDown')first?.focus();else first?.click();
   }
  };
@@ -10418,6 +10510,7 @@ function mountWorkspaceTopSearch(){
   list.hidden=true;
   if(b.hasAttribute('data-wsearch-camera'))return startCameraBarcodeScan(field.id);
   if(b.hasAttribute('data-wsearch-add'))return workspaceSearchAdd(scope,field.value);
+  if(b.dataset.workspaceCommand!==undefined)return commands[Number(b.dataset.workspaceCommand)]?.open();
   const row=matches[Number(b.dataset.wsearchOpen??b.dataset.wsearchStatementIndex)];
   if(!row)return;
   const actual=workspaceSearchBook(scope)?.rows.find(r=>r.key===row.key);
@@ -10473,7 +10566,6 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-engineering-upgrade.js?v=165-compact-payment"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
-<script defer src="./ha-bottom-submenus.js?v=1"></script>
 <script defer src="./ha-processor-design.js?v=6-stability"></script>
 <script defer src="./ha-invoice-layout.js?v=14-a4-contrast"></script>
 <script defer src="./ha-voucher-design.js?v=3-stability"></script>
@@ -10490,7 +10582,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=159-accounting-audit"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=166"></script>
+<script defer src="./ha-app-update.js?v=167"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -10763,19 +10855,6 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 (()=>{
  const tabsBar=document.getElementById('appTabs'),bar=document.getElementById('appBottomShortcuts'),go=window.HA_APP_GO;
  if(!tabsBar||!bar||typeof go!=='function')return;
- const routeMaps={
-  generator:[['generator','⚙','إدارة المولدة']],
-  processor:[['processor-dashboard','▦','لوحة التحكم'],['processor-quotes','▤','عرض سعر'],['processor-pos','▣','نقطة بيع'],['processor-consumption','◒','المستهلكة'],['processor-sales','🧾','المبيعات'],['processor-purchases','🛒','المشتريات'],['processor-inventory','📦','المخزون'],['processor-vouchers','🧾','السندات'],['processor-partners','♧','الشركاء'],['processor-expenses','−','المصروفات']],
-  engineering:[['engineering','🏗','الهندسة'],['engineering-sales','🧾','المبيعات'],['engineering-purchases','🛒','المشتريات'],['engineering-inventory','📦','المخزون'],['engineering-vouchers','💵','السندات'],['engineering-partners','♧','الشركاء'],['engineering-expenses','−','المصروفات'],['engineering-projects','📁','المشاريع'],['engineering-analytics','▥','التقارير']],
-  service:[['dashboard','▦','الرئيسية'],['service','🛠','الصيانة'],['inventory','📦','المخزون'],['contacts','👥','الزبائن'],['reports','▥','التقارير']],
-  yemen:[['yemen','🧾','الورشة'],['sales','↗','المبيعات'],['purchases','🛒','المشتريات'],['inventory','📦','المخزون'],['treasury','▣','الصندوق']],
-  personal:[['dashboard','▦','الرئيسية'],['sales','↗','الإيرادات'],['expenses','−','المصروفات'],['treasury','▣','الصندوق'],['reports','▥','التقارير']],
-  simple:[['dashboard','▦','الرئيسية'],['sales','↗','المبيعات'],['purchases','🛒','المشتريات'],['inventory','📦','المخزون'],['installments','◷','الأقساط']],
-  restaurant:[['dashboard','▦','الرئيسية'],['cashier','▣','الكاشير'],['sales','↗','المبيعات'],['inventory','📦','المخزون'],['installments','◷','الأقساط']],
-  wholesale:[['dashboard','▦','الرئيسية'],['sales','↗','المبيعات'],['purchases','🛒','المشتريات'],['inventory','📦','المخزون'],['treasury','▣','الصندوق']],
-  market:[['dashboard','▦','الرئيسية'],['cashier','▣','الكاشير'],['sales','↗','المبيعات'],['purchases','🛒','المشتريات'],['inventory','📦','المخزون']],
-  full:[['dashboard','▦','الرئيسية'],['sales','↗','المبيعات'],['purchases','🛒','المشتريات'],['inventory','📦','المخزون'],['treasury','▣','الصندوق']]
- };
  const getType=()=>window.HA_APP_MODULE_TYPE||'full',getPage=()=>window.HA_APP_PAGE?.()||new URLSearchParams(location.search).get('page')||'dashboard',title=p=>window.HA_APP_FMT_TITLE?.(p)||({ 'processor-vouchers':'سندات القبض والدفع','processor-returns':'المرتجعات والإلغاءات' }[p]||p),safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let tabs=[];try{tabs=JSON.parse(sessionStorage.getItem('ha-accounting-open-tabs-v2')||'[]')}catch{}if(!Array.isArray(tabs))tabs=[];tabs=tabs.filter(t=>t&&t.id&&t.page);if(!tabs.length){const p=getPage();tabs=[{id:'tab-'+Date.now(),page:p,stack:[p],index:0}];}
  let activeId=sessionStorage.getItem('ha-accounting-active-tab-v2')||tabs[0].id;if(!tabs.some(t=>t.id===activeId))activeId=tabs[0].id;const active=()=>tabs.find(t=>t.id===activeId)||tabs[0],persist=()=>{try{sessionStorage.setItem('ha-accounting-open-tabs-v2',JSON.stringify(tabs));sessionStorage.setItem('ha-accounting-active-tab-v2',activeId)}catch{}};
@@ -10805,15 +10884,80 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   <button type="button" class="ha-open-work-label" data-activate-work-tab="${safe(t.id)}" aria-current="${work.active()===t?'page':'false'}">${safe(t.title)}</button>
   <button type="button" class="ha-open-tab-close" data-close-work-tab="${safe(t.id)}" aria-label="إغلاق ${safe(t.title)}">×</button>
  </div>`).join('')+'<button type="button" class="ha-open-tab-new" data-new-open-tab title="فتح قسم في تبويب جديد" aria-label="فتح قسم في تبويب جديد">＋</button><div class="ha-tab-picker" data-tab-picker hidden><b>افتح قسماً في تبويب جديد</b>'+((window.HA_APP_MODULE_PAGES?.[getType()]||['dashboard']).map(p=>`<button type="button" data-open-page="${safe(p)}">${safe(title(p))}</button>`).join(''))+'</div>';persist();}
- function drawShortcuts(){const type=getType(),p=getPage();bar.dataset.module=p.startsWith('engineering')?'engineering':p.startsWith('processor-')?'processor':type;
- const project=window.HA_ENGINEERING_PROJECT_TABS?.shortcuts();
- if(project){
-  bar.dataset.projectShortcuts='true';
-  bar.innerHTML=project.sections.map(([section,label])=>`<button type="button" class="ha-bottom-shortcut ${project.active===section?'active':''}" data-bottom-project-section="${section}" aria-current="${project.active===section?'page':'false'}"><span class="ha-bottom-shortcut-label">${safe(label)}</span></button>`).join('');
-  return;
+ const navigation=window.HA_WORKSPACE_NAVIGATION;
+ const settings=document.getElementById('workspaceNavSettings');
+ const editor=document.getElementById('workspaceNavEditor');
+ const preference='ha-accounting-workspace-shortcuts-v1';
+ let saved=Object.create(null),currentOptions=[],currentKey='',homeKey='',editKey='';
+ let projectHistory=[],lastProjectId='';
+ try{saved=Object.assign(saved,JSON.parse(localStorage.getItem(preference)||'{}'));}catch{}
+ function navigationModel(){
+  const mode=navigation.mode();
+  const project=mode==='engineering'?window.HA_ENGINEERING_PROJECT_TABS?.shortcuts():null;
+  const scope=mode==='engineering'||mode==='generator'?mode:navigation.scope()||mode;
+  const options=navigation.options(scope);
+  const home=project?'project:home':'page:'+({engineering:'engineering',processor:'processor-dashboard',generator:'generator',yemen:'yemen'}[mode]||'dashboard');
+  const defaults=(project?['project:purchases','project:inventory','project:vouchers']:({
+   engineering:['page:engineering-purchases','page:engineering-inventory','page:engineering-vouchers'],
+   processor:['page:processor-sales','page:processor-purchases','page:processor-vouchers'],
+   personal:['page:personal-appointments','action:revenue','action:expenses'],
+   service:['page:service','page:inventory','page:contacts'],
+   restaurant:['page:cashier','page:sales','page:inventory'],
+   market:['page:cashier','page:sales','page:inventory']
+  }[mode]||['page:sales','page:purchases','page:inventory']));
+  const middle=options.filter(option=>option.key!==home);
+  const valid=new Set(middle.map(option=>option.key));
+  const key=mode+(project?':project':'');
+  const configured=saved[key];
+  const defaultsValid=[...new Set([...defaults.filter(id=>valid.has(id)),...middle.map(option=>option.key)])];
+  const chosen=Array.isArray(configured)?configured.map(id=>valid.has(id)?id:''):defaultsValid;
+  return {mode,project,home,key,middle,slots:[0,1,2].map(index=>chosen[index]||'')};
  }
- delete bar.dataset.projectShortcuts;
- let routes=(p.startsWith('engineering')&&['engineering','full'].includes(type)?routeMaps.engineering:p.startsWith('processor-')&&['processor','full'].includes(type)?routeMaps.processor:routeMaps[type]||routeMaps.full).filter(([page])=>(window.HA_APP_MODULE_PAGES?.[type]||window.HA_APP_MODULE_PAGES?.full||[]).includes(page));const returnPage=bar.dataset.module==='engineering'?'engineering-returns':bar.dataset.module==='processor'?'processor-returns':'returns',allowed=window.HA_APP_MODULE_PAGES?.[type]||window.HA_APP_MODULE_PAGES?.full||[];if(allowed.includes(returnPage)){routes=routes.filter(([route])=>route!==returnPage);const purchaseAt=routes.findIndex(([route])=>route==='purchases'||route==='processor-purchases'||route==='engineering-purchases');routes.splice(purchaseAt<0?routes.length:purchaseAt+1,0,[returnPage,'↩',returnPage==='returns'?'المرتجعات':'فواتير المرتجعات']);}if(type==='personal'){const personal=[['work-appointments','🗓','مواعيد العمل'],['revenue','↗','الإيرادات'],['expenses','−','المصروفات'],['cash','▣','الصندوق'],['bank','▣','المصرف'],['today-profit','📈','ربح اليوم'],['customer-debts','↗','ديون الناس إليّ'],['supplier-dues','↙','ديون الناس عليّ']];bar.innerHTML=personal.map(([key,icon,label])=>`<button type="button" class="ha-bottom-shortcut" data-bottom-personal="${key}"><span class="ha-bottom-shortcut-icon" aria-hidden="true">${icon}</span><span class="ha-bottom-shortcut-label">${label}</span></button>`).join('')+(allowed.includes('returns')?'<button type="button" class="ha-bottom-shortcut" data-bottom-go="returns"><span class="ha-bottom-shortcut-icon">↩</span><span class="ha-bottom-shortcut-label">المرتجعات</span></button>':'')+'<button type="button" class="ha-bottom-shortcut ha-bottom-back" data-bottom-back aria-label="رجوع خطوة واحدة" title="رجوع خطوة واحدة"><span class="ha-bottom-shortcut-icon">←</span><span class="ha-bottom-shortcut-label">رجوع</span></button>';return;}bar.innerHTML=routes.map(([page,icon,label])=>`<button type="button" class="ha-bottom-shortcut ${page===p?'active':''}" data-bottom-go="${page}" aria-current="${page===p?'page':'false'}"><span class="ha-bottom-shortcut-icon" aria-hidden="true">${icon}</span><span class="ha-bottom-shortcut-label">${label}</span></button>`).join('')+'<button type="button" class="ha-bottom-shortcut ha-bottom-back" data-bottom-back aria-label="رجوع خطوة واحدة" title="رجوع خطوة واحدة"><span class="ha-bottom-shortcut-icon">←</span><span class="ha-bottom-shortcut-label">رجوع</span></button>';}
+ function drawShortcuts(){
+  const {mode,project,home,key,middle,slots}=navigationModel();
+  if(project?.id!==lastProjectId){projectHistory=[];lastProjectId=project?.id;}
+  if(project&&projectHistory.at(-1)!==project.active)projectHistory.push(project.active);
+  bar.dataset.module=mode;
+  currentOptions=middle;currentKey=key;homeKey=home;
+  const current=project?'project:'+project.active:'page:'+getPage();
+  const item=(label,attribute,active=false,icon='')=>`<button type="button" class="workspace-nav-slot${active?' active':''}" ${attribute}${active?' aria-current="page"':''}>
+   ${icon?`<span aria-hidden="true">${icon}</span>`:''}<span>${safe(label)}</span></button>`;
+  bar.innerHTML=item('لوحة التحكم','data-workspace-home',current===home,'▦')+slots.map((id,index)=>{
+   const match=middle.find(option=>option.key===id);
+   return match?item(match.label,`data-workspace-slot="${index}"`,current===id):
+    item('تعيين اختصار',`data-workspace-nav-edit="${index}"`,false,'＋');
+  }).join('')+item('رجوع','data-workspace-back',false,'←');
+  settings.disabled=!middle.length;
+ }
+ function showNavigationEditor(index=0){
+  const model=navigationModel();
+  if(!model.middle.length)return;
+  editKey=model.key;
+  editor.querySelector('[data-workspace-nav-fields]').innerHTML=model.slots.map((selected,i)=>`
+   <label class="field">الاختصار ${['الأول','الثاني','الثالث'][i]}<select name="slot-${i}">
+    <option value="">بدون اختصار</option>${model.middle.map(option=>`<option value="${safe(option.key)}"${option.key===selected?' selected':''}>${safe(option.label)}</option>`).join('')}
+   </select></label>`).join('');
+  editor.querySelector('[data-workspace-nav-error]').hidden=true;
+  editor.showModal();
+  editor.querySelectorAll('select')[index]?.focus();
+ }
+ settings.addEventListener('click',()=>showNavigationEditor());
+ editor.querySelector('form').addEventListener('submit',event=>{
+  if(event.submitter?.value==='cancel')return;
+  event.preventDefault();
+  const model=navigationModel();
+  if(model.key!==editKey){editor.close();return;}
+  const values=[...event.currentTarget.querySelectorAll('select')].map(input=>input.value);
+  const used=values.filter(Boolean);
+  if(new Set(used).size!==used.length){
+   editor.querySelector('[data-workspace-nav-error]').hidden=false;
+   return;
+  }
+  saved[model.key]=values;
+  try{localStorage.setItem(preference,JSON.stringify(saved));}catch{}
+  editor.close();
+  drawShortcuts();
+ });
 
  window.HA_DRAW_ACCOUNTING_TABS=drawTabs;
  window.HA_BOTTOM_SHORTCUTS_UPDATE=drawShortcuts;
@@ -10835,9 +10979,41 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   if(workOpen){work?.activate(workOpen.dataset.activateWorkTab);return;}
   const close=e.target.closest('[data-close-tab]');if(close){e.stopPropagation();const id=close.dataset.closeTab,at=tabs.findIndex(t=>t.id===id);if(at<0)return;if(tabs.length===1){const home=getType()==='processor'?'processor-dashboard':getType()==='engineering'?'engineering':'dashboard';tabs[0]={id:'tab-'+Date.now(),page:home,stack:[home],index:0};activeId=tabs[0].id;if(!work?.active()){setUrl(home);go(home,{history:false,tabSwitch:true});}else drawTabs();return;}tabs.splice(at,1);if(activeId===id){const next=tabs[Math.min(at,tabs.length-1)];activeId=next.id;if(!work?.active()){setUrl(next.page);go(next.page,{history:false,tabSwitch:true});}}drawTabs();return;}if(e.target.closest('[data-new-open-tab]')){const picker=tabsBar.querySelector('[data-tab-picker]');if(picker){const r=e.target.closest('[data-new-open-tab]').getBoundingClientRect();picker.style.top=Math.max(8,tabsBar.getBoundingClientRect().bottom+4)+'px';picker.style.right=Math.max(8,window.innerWidth-r.right)+'px';picker.hidden=!picker.hidden;}return;}const openPage=e.target.closest('[data-open-page]');if(openPage){const p=openPage.dataset.openPage,t={id:'tab-'+Date.now()+'-'+Math.random().toString(36).slice(2,5),page:p,stack:[p],index:0};tabs.push(t);activeId=t.id;setUrl(p);go(p,{history:false,tabSwitch:true});drawTabs();return;}const button=e.target.closest('[data-open-tab]');if(button){const t=tabs.find(x=>x.id===button.dataset.openTab);if(!t)return;activeId=t.id;setUrl(t.page);go(t.page,{history:false,tabSwitch:true});drawTabs();}});
  document.addEventListener('click',e=>{const picker=tabsBar.querySelector('[data-tab-picker]');if(picker&&!picker.hidden&&!e.target.closest('#appTabs'))picker.hidden=true;});
- bar.addEventListener('click',e=>{const project=e.target.closest('[data-bottom-project-section]');
- if(project){window.HA_ENGINEERING_PROJECT_TABS?.openSection(project.dataset.bottomProjectSection);return;}
- const personal=e.target.closest('[data-bottom-personal]');if(personal){dashboardDetailModal(personal.dataset.bottomPersonal);return;}const b=e.target.closest('[data-bottom-go]');if(b){go(b.dataset.bottomGo);return;}if(e.target.closest('[data-bottom-back]')){const t=active();if(t&&(t.index||0)>0){t.index--;t.page=t.stack[t.index];t.label='';setUrl(t.page);go(t.page,{history:false});}else{const home=getType()==='processor'?'processor-dashboard':getType()==='engineering'?'engineering':'dashboard';if(t&&t.page!==home){t.stack=[home];t.index=0;t.page=home;t.label='';setUrl(home);go(home,{history:false});}}}});
+ bar.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button)return;
+  if(button.hasAttribute('data-workspace-nav-edit'))return showNavigationEditor(Number(button.dataset.workspaceNavEdit));
+  const model=navigationModel();
+  if(model.key!==currentKey)return drawShortcuts();
+  if(button.hasAttribute('data-workspace-slot')){
+   const option=currentOptions.find(row=>row.key===model.slots[Number(button.dataset.workspaceSlot)]);
+   if(option)option.open();
+   return;
+  }
+  const goHome=()=>{
+   if(homeKey==='project:home')window.HA_ENGINEERING_PROJECT_TABS.openSection('home');
+   else go(homeKey.slice('page:'.length));
+  };
+  if(button.hasAttribute('data-workspace-home'))return goHome();
+  if(!button.hasAttribute('data-workspace-back'))return;
+  if(work?.leave())return;
+  if(model.project){
+   if(projectHistory.length>1){
+    projectHistory.pop();
+    window.HA_ENGINEERING_PROJECT_TABS.openSection(projectHistory.at(-1));
+   }else if(model.project.active!=='home')goHome();
+   else navigation.showProjectPicker();
+   return;
+  }
+  const t=active();
+  if(t&&(t.index||0)>0){
+   t.index--;
+   t.page=t.stack[t.index];
+   t.label='';
+   setUrl(t.page);
+   go(t.page,{history:false});
+  }else if(homeKey!=='page:'+getPage())goHome();
+ });
  window.addEventListener('popstate',()=>{const t=active(),p=getPage();if(t){t.page=p;t.label='';const at=(t.stack||[]).lastIndexOf(p);if(at>=0)t.index=at;else{t.stack=[p];t.index=0;}}drawTabs();drawShortcuts();});
  view?.addEventListener('change',e=>{if(e.target?.id==='processorStocktakeIncludeZero'){const show=e.target.checked;view.querySelectorAll('tr[data-product-id]').forEach(row=>{const qty=Number(row.querySelector('.processor-expected')?.textContent||0);row.hidden=!show&&qty===0;});}});
  document.addEventListener('ha-accounting-module-access',()=>{work?.reconcile();drawTabs();drawShortcuts();});drawTabs();drawShortcuts();
@@ -11005,28 +11181,86 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 <link rel="stylesheet" href="./ha-dashboard-tiles.css?v=2">
 <link rel="stylesheet" href="./ha-polish.css?v=1">
 <style id="ha-engineering-sidebar-controls">
-#engineeringSidebarToggle[hidden],#engineeringSidebarClose[hidden],#engineeringSidebarBackdrop[hidden]{display:none!important}
-.engineering-sidebar-scope #menuBtn{display:none}
-#engineeringSidebarToggle{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:5px;
+#workspaceSidebarToggle[hidden],#workspaceSidebarClose[hidden],#workspaceSidebarBackdrop[hidden]{display:none!important}
+.workspace-sidebar-scope #menuBtn{display:none}
+#workspaceSidebarToggle{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:5px;
  min-height:34px;border:1px solid #0f716b;border-radius:8px;background:#0f716b;color:#fff;
  padding:4px 8px;font:700 11px/1.3 Tahoma,Arial,sans-serif;white-space:nowrap;cursor:pointer}
-#engineeringSidebarToggle>span:first-child{font-size:15px}
-#engineeringSidebarToggle:focus-visible,#engineeringSidebarClose:focus-visible{outline:2px solid #dda43f;outline-offset:2px}
-#engineeringSidebarBackdrop{position:fixed;inset:0;z-index:60;background:#102a4359}
-#engineeringSidebarClose{flex:none;margin-inline-start:auto;width:31px;height:31px;border:1px solid #ffffff80;
+#workspaceSidebarToggle>span:first-child{font-size:15px}
+#workspaceSidebarToggle:focus-visible,#workspaceSidebarClose:focus-visible{outline:2px solid #dda43f;outline-offset:2px}
+#workspaceSidebarBackdrop{position:fixed;inset:0;z-index:60;background:#102a4359}
+#workspaceSidebarClose{flex:none;margin-inline-start:auto;width:31px;height:31px;border:1px solid #ffffff80;
  border-radius:7px;background:#ffffff20;color:#fff;font-size:20px;cursor:pointer}
 @media(min-width:701px){
- .layout.authenticated.engineering-sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
- .layout.engineering-sidebar-collapsed>.sidebar{display:none}
- .layout.engineering-sidebar-collapsed>.main>#appBottomShortcuts{inset-inline:0}
- .engineering-sidebar-scope>.main>.topbar>div.ha-top-context{flex-basis:215px;min-width:185px}
+ .layout.authenticated.workspace-sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
+ .layout.workspace-sidebar-collapsed>.sidebar{display:none}
+ .layout.workspace-sidebar-collapsed>.main>#appBottomShortcuts{inset-inline:0}
+ .workspace-sidebar-scope>.main>.topbar>div.ha-top-context{flex-basis:215px;min-width:185px}
 }
 @media(max-width:700px){
- .engineering-sidebar-scope>.sidebar{z-index:61;visibility:hidden;transition:transform .22s}
- .engineering-sidebar-scope>.sidebar.open{visibility:visible}
- #engineeringSidebarToggle,#engineeringSidebarClose{min-height:44px}
- #engineeringSidebarClose{width:44px}
+ .workspace-sidebar-scope>.sidebar{z-index:61;visibility:hidden;transition:transform .22s}
+ .workspace-sidebar-scope>.sidebar.open{visibility:visible}
+ #workspaceSidebarToggle,#workspaceSidebarClose{min-height:44px}
+ #workspaceSidebarClose{width:44px}
 }
-@media(prefers-reduced-motion:reduce){.engineering-sidebar-scope>.sidebar{transition:none}}
+@media(prefers-reduced-motion:reduce){.workspace-sidebar-scope>.sidebar{transition:none}}
+</style>
+<style id="ha-workspace-navigation-style">
+.layout>.main>.topbar{display:flex;flex-wrap:nowrap;gap:8px;padding-block:6px;min-width:0}
+.layout>.main>.topbar>div.ha-top-context{flex:0 0 auto;min-width:0;max-width:38%;flex-wrap:nowrap}
+.layout>.main>.topbar>div.top-actions{
+ display:flex;flex:1 1 0;min-width:0;flex-wrap:nowrap;gap:5px;justify-content:flex-start;
+ overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;padding:2px 2px 5px
+}
+.layout>.main>.topbar .top-actions .btn,.layout>.main>.topbar .top-actions .date-chip{
+ flex:0 0 70px;width:70px;max-width:70px;height:37px;min-height:37px;box-sizing:border-box;
+ align-items:center;justify-content:center;padding:3px;text-align:center;font-size:10px;line-height:1.2;white-space:normal
+}
+.layout>.main>.topbar .top-actions .date-chip:not([hidden]){display:grid;place-items:center}
+.layout>.main>.topbar .top-actions .btn:not([hidden]):not(.hidden){display:inline-grid;place-items:center}
+.layout>.main>.topbar .top-actions .btn[hidden]{display:none!important}
+.layout>.main>.topbar .ha-top-identity #companyShort{max-width:115px}
+.layout>.main>.topbar .ha-top-identity{overflow:hidden}
+#engineeringTopSearch.eng-search-top,#workspaceTopSearch.eng-search-top{padding-block:4px}
+.eng-search-top .eng-search-top-field label{flex-basis:410px}
+.eng-search-top .eng-search-top-field input{height:32px;font-size:12px}
+.eng-search-top .eng-search-top-field .btn{min-height:30px;padding:4px 8px}
+.eng-search-top-list .workspace-search-command{display:flex;justify-content:space-between;gap:10px;min-height:37px;text-align:start}
+.workspace-search-command>span{font-size:11px;color:#536d8a}
+.layout>.main>#appBottomShortcuts{
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));direction:rtl;gap:5px;min-height:52px;
+ padding:4px 8px calc(4px + env(safe-area-inset-bottom,0px));background:#e8f2fc;border-top:2px solid #9ab8d7;overflow:visible
+}
+.workspace-nav-slot{
+ min-width:0;min-height:42px;border:1px solid #b6cce3;border-radius:8px;background:#fff;color:#184977;
+ padding:3px;font:700 12px/1.25 Tahoma,Arial,sans-serif;
+ display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;overflow-wrap:anywhere
+}
+.workspace-nav-slot.active,.workspace-nav-slot[data-workspace-home]{background:#d3e6fb;border-color:#80a8d2}
+.workspace-nav-slot[data-workspace-back]{background:#f6f9fd}
+.workspace-nav-slot:focus-visible{outline:2px solid #086e68;outline-offset:-2px}
+#workspaceNavEditor{width:min(440px,calc(100% - 24px));max-height:90vh;padding:18px;border:1px solid #abc0d6;border-radius:12px;color:#173857}
+#workspaceNavEditor::backdrop{background:#19345270}
+#workspaceNavEditor h2{margin:0 0 12px;font-size:18px}
+#workspaceNavEditor .field{margin-block:9px}
+#workspaceNavEditor .field select{height:38px}
+#workspaceNavEditor .form-actions{gap:7px}
+#appTabs,.layout>.main>.topbar>div.top-actions{scrollbar-width:auto;scrollbar-color:#7897b7 #edf4fb}
+#appTabs::-webkit-scrollbar,.top-actions::-webkit-scrollbar{height:7px}
+#appTabs::-webkit-scrollbar-thumb,.top-actions::-webkit-scrollbar-thumb{background:#7897b7;border-radius:6px}
+@media(min-width:701px){
+ .layout>.main>#appBottomShortcuts{inset-inline-start:var(--ha-sidebar-width,210px);inset-inline-end:0}
+ .layout.workspace-sidebar-collapsed>.main>#appBottomShortcuts{inset-inline:0}
+ .main:has(>#appWorkPanel:not([hidden]))>#appBottomShortcuts{inset:auto}
+}
+@media(max-width:700px){
+ .layout>.main>.topbar>div.ha-top-context{max-width:34%}
+ .layout>.main>.topbar .ha-top-identity .top-title{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .layout>.main>.topbar .ha-top-identity #companyShort{display:none}
+ #workspaceSidebarToggle{padding-inline:6px;width:35px;min-height:35px}
+ #workspaceSidebarToggle>[data-sidebar-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .eng-search-top .eng-search-top-field label{flex:1 1 100%}
+ .workspace-nav-slot{font-size:10px;min-height:42px;gap:2px}
+}
 </style>
 </body></html>
