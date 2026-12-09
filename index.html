@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-engineering-site-delivery-v172">
+<meta name="ha-app-build" content="20261210-assistant-coming-soon-v173">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1208,7 +1208,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   <div class="side-foot">مساحة محاسبية لكل حساب<br>مزامنة عند الاتصال بالإنترنت</div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
+  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceAssistantButton" class="btn small" type="button" aria-haspopup="dialog" aria-controls="workspaceAssistantPreview">المساعد الذكي</button><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
   <div id="appStickyNavigation">
   <div id="invoiceReviewBanner" class="notice" role="status" aria-live="polite" hidden style="margin:0;border-radius:0;background:#fff1c8;color:#623d08">
  <span data-invoice-review-count></span> <button type="button" class="btn secondary small" data-invoice-review-open>فتح قائمة المراجعة</button>
@@ -1230,6 +1230,13 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
     <p id="workspaceSyncDetailsMessage"></p>
     <ul id="workspaceSyncDetailsList" hidden></ul>
     <button class="btn secondary" type="submit">إغلاق</button>
+   </form>
+  </dialog>
+  <dialog id="workspaceAssistantPreview" dir="rtl" aria-labelledby="workspaceAssistantTitle" aria-describedby="workspaceAssistantStatus">
+   <form method="dialog">
+    <h2 id="workspaceAssistantTitle">المساعد الذكي</h2>
+    <p id="workspaceAssistantStatus">قريباً</p>
+    <button class="btn secondary" type="submit" autofocus>إغلاق</button>
    </form>
   </dialog>
   <dialog id="workspaceNavEditor" aria-labelledby="workspaceNavTitle">
@@ -11360,7 +11367,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=172"></script>
+<script defer src="./ha-app-update.js?v=173"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12094,4 +12101,28 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 .eng-delivery-review-row:last-child{border-bottom:0}
 .eng-client-statement{overflow-wrap:anywhere}
 </style>
+<style id="ha-workspace-assistant-preview">
+.layout>.main>.topbar .top-actions #workspaceAssistantButton{
+ position:sticky;inset-inline-start:2px;z-index:1;border-color:#0d6c68;background:#0d6c68;color:#fff
+}
+#workspaceAssistantButton:focus-visible{outline:2px solid #ffd466;outline-offset:-3px}
+#workspaceAssistantPreview{
+ width:min(355px,calc(100% - 24px));padding:22px;border:1px solid #cbdde3;
+ border-radius:13px;background:#fff;color:#173957;box-shadow:0 15px 50px #18334f36
+}
+#workspaceAssistantPreview::backdrop{background:#18334f66}
+#workspaceAssistantPreview h2{font-size:18px;margin:0}
+#workspaceAssistantPreview p{font-size:16px;color:#0d6c68;margin:12px 0 18px}
+</style>
+<script>
+(()=>{
+ const launcher=document.getElementById('workspaceAssistantButton');
+ const preview=document.getElementById('workspaceAssistantPreview');
+ launcher.addEventListener('click',()=>{
+  if(preview.open)return;
+  if(typeof preview.showModal==='function')preview.showModal();
+  else window.alert('المساعد الذكي · قريباً');
+ });
+})();
+</script>
 </body></html>
