@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261209-processor-invoice-profit-details-v162';
+  const build = '20261209-engineering-payment-vouchers-v163';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
