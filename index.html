@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-compact-sync-alert-v170">
+<meta name="ha-app-build" content="20261210-engineering-project-planning-v171">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -3859,6 +3859,10 @@ function viewEngineeringAccountingRecord(id){
  ];
  if(!invoice&&doc.category)totals.push(['الغرض',doc.category]);
  if(doc.payeeRole)totals.push(['صفة المستلم',doc.payeeRole]);
+ if(doc.ownerInstallmentId&&project){
+  const plan=(project.ownerInstallments||[]).find(row=>row.id===doc.ownerInstallmentId);
+  if(plan)totals.push(['دفعة صاحب المشروع',plan.title]);
+ }
  if(doc.materialName)totals.push(['المادة',doc.materialName]);
  if(doc.paymentLabel)totals.push(['السبب المختصر',doc.paymentLabel]);
  if(doc.paymentType)totals.push(['نوع الدفع',({supplier:'تسديد فاتورة مورد',expense:'مصروف مباشر',labor:'أجور أو سلفة'})[doc.paymentType]]);
@@ -4591,13 +4595,200 @@ function engineeringTransferBody(project,filter=''){
 const engineeringProjectSections=[
  ['transfer','نقل المواد','engineering-sales'],['purchases','المشتريات','engineering-purchases'],
  ['returns','المرتجعات','engineering-returns'],['inventory','المخزون','engineering-inventory'],
- ['vouchers','القبض والدفع','engineering-vouchers'],['debts','الديون','engineering-debts'],
+ ['vouchers','القبض والدفع','engineering-vouchers'],['schedule','دفعات صاحب المشروع'],['extras','الأعمال الإضافية'],['debts','الديون','engineering-debts'],
  ['expenses','المصروفات','engineering-expenses'],['employees','الموظفون','engineering-payees'],
  ['suppliers','المجهزون'],['customers','الزبائن'],['partners','الشركاء ورأس المال','engineering-partners'],
  ['reports','التقارير','engineering-analytics'],...engineeringTeamRoles.map(([id,label])=>[id,label])
 ];
 const engineeringProjectHome=['home','لوحة المشروع'];
-const engineeringMainSections=new Set(['vouchers','employees','partners','reports']);
+const engineeringMainSections=new Set(['vouchers','schedule','extras','employees','partners','reports']);
+const engineeringPlanningSections={
+ schedule:{field:'ownerInstallments',label:'دفعة صاحب المشروع',heading:'جدول دفعات صاحب المشروع'},
+ extras:{field:'contractChanges',label:'عمل إضافي',heading:'الأعمال الإضافية'}
+};
+function engineeringContractAmounts(project){
+ const original=dsNumber(project.contractValue);
+ const added=processorReturnRound((project.contractChanges||[]).filter(row=>row.status==='approved').reduce((sum,row)=>sum+dsNumber(row.amount),0));
+ return {original,added,total:processorReturnRound(original+added)};
+}
+function engineeringInstallmentPaid(projectId,id){
+ return window.HAEngineeringUpgrade?.ownerInstallmentPaid({transactions:state.engineeringTransactions,returns:sharedReturnRows('engineering')},projectId,id)||0;
+}
+function engineeringPlanList(project,section,id=''){
+ const spec=engineeringPlanningSections[section],isSchedule=section==='schedule';
+ const rows=(project[spec.field]||[]).filter(row=>!id||row.id===id);
+ const stageName=row=>engineeringConstructionStages(project).find(stage=>stage.id===row.stageId)?.name||'—';
+ const headers=isSchedule?['الدفعة','المرحلة','الاستحقاق','المبلغ','المقبوض','المتبقي','الحالة','الإجراء']:
+  ['العمل الإضافي','المرحلة','التاريخ','المبلغ','الحالة','الإجراء'];
+ return table(headers,rows.map(row=>{
+  const received=isSchedule?engineeringInstallmentPaid(project.id,row.id):0;
+  const left=Math.max(0,processorReturnRound(row.amount-received));
+  const overdue=row.date&&row.date<iso()&&left>0;
+  const status=isSchedule?left===0?'مسددة':overdue?(received?'جزئية ومتأخرة':'متأخرة'):received?'جزئية':'بانتظار الدفع':
+   row.status==='approved'?'موافق عليه':row.status==='rejected'?'مرفوض':'بانتظار الموافقة';
+  return `<tr>
+   <td><button class="ds-record-link" type="button" data-eng-plan-view="${esc(row.id)}" data-eng-plan-section="${section}">${esc(row.title)}</button></td>
+   <td>${esc(stageName(row))}</td><td>${row.date?fmtDate(row.date):'—'}</td><td>${esc(engineeringMoney(row.amount))}</td>
+   ${isSchedule?`<td>${esc(engineeringMoney(received))}</td><td>${esc(engineeringMoney(left))}</td>`:''}
+   <td${overdue?' class="eng-plan-warning"':''}>${status}</td>
+   <td><div class="form-actions">
+    ${isSchedule&&left>0?`<button type="button" class="btn small" data-eng-plan-receipt="${esc(row.id)}">سند قبض</button>`:''}
+    <button type="button" class="btn secondary small" data-eng-plan-edit="${esc(row.id)}" data-eng-plan-section="${section}">تعديل</button>
+    <button type="button" class="btn secondary small" data-eng-plan-delete="${esc(row.id)}" data-eng-plan-section="${section}">حذف</button>
+   </div></td></tr>`;
+ }).join(''),isSchedule?'ماكو دفعات مجدولة.':'ماكو أعمال إضافية مسجلة.');
+}
+function editEngineeringPlan(project,section,id=''){
+ const spec=engineeringPlanningSections[section],isSchedule=section==='schedule';
+ if(!spec)return;
+ const existing=(project[spec.field]||[]).find(row=>row.id===id),account=KEY;
+ if(id&&!existing)return;
+ const revision=JSON.stringify(existing);
+ openModal((id?'تعديل ':'إضافة ')+spec.label,`<form id="engProjectPlanForm">
+  <div class="form-grid">
+   <label class="field">الاسم / الوصف<input name="title" maxlength="140" required value="${esc(existing?.title||'')}"></label>
+   <label class="field">مرحلة البناء<select name="stageId"><option value="">بدون مرحلة</option>
+    ${engineeringConstructionStages(project).map(stage=>`<option value="${esc(stage.id)}" ${stage.id===existing?.stageId?'selected':''}>${esc(stage.name)}</option>`).join('')}
+   </select></label>
+   <label class="field">${isSchedule?'موعد الاستحقاق':'تاريخ العمل'}<input type="date" name="date" value="${esc(existing?.date||'')}"></label>
+   <label class="field">المبلغ بالدينار<input type="number" min=".01" step=".01" name="amount" required value="${esc(existing?.amount??'')}"></label>
+   ${isSchedule?'':`<label class="field">موافقة صاحب المشروع<select name="status">
+    <option value="pending">بانتظار الموافقة</option><option value="approved" ${existing?.status==='approved'?'selected':''}>موافق عليه</option>
+    <option value="rejected" ${existing?.status==='rejected'?'selected':''}>مرفوض</option>
+   </select></label>`}
+   <label class="field full">الملاحظات<textarea name="note" maxlength="1000">${esc(existing?.note||'')}</textarea></label>
+  </div><p class="notice" role="alert" hidden></p><div class="form-actions"><button class="btn" type="submit">حفظ</button></div></form>`);
+ const f=document.getElementById('engProjectPlanForm');
+ f.addEventListener('save-data',event=>{
+  event.preventDefault();
+  try{
+   const latest=state.engineeringProjects.find(row=>row.id===project.id);
+   if(KEY!==account||!latest||!window.HA_ENGINEERING_BRIDGE?.allowed())throw Error('تغيّر الحساب أو المشروع.');
+   const d=new FormData(f),rows=latest[spec.field]||[],current=rows.find(row=>row.id===id);
+   if(id&&JSON.stringify(current)!==revision)throw Error('تغيّر السجل. أعد فتحه.');
+   const title=String(d.get('title')||'').trim(),stageId=String(d.get('stageId')||'');
+   const value=Number(d.get('amount')),date=String(d.get('date')||''),status=String(d.get('status')||'');
+   if(!title)throw Error('اكتب وصفاً للدفعة أو العمل.');
+   if(!Number.isFinite(value)||value<=0||value>1e11||Math.abs(value-processorReturnRound(value))>.00001)throw Error('أدخل مبلغاً صالحاً بدقة منزلتين.');
+   if(stageId&&!engineeringConstructionStages(latest).some(stage=>stage.id===stageId))throw Error('مرحلة البناء غير موجودة.');
+   if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))throw Error('تحقق من التاريخ.');
+   if(isSchedule&&id&&value+.0001<engineeringInstallmentPaid(latest.id,id))throw Error('مبلغ الدفعة أقل من المقبوض المرتبط بها.');
+   if(isSchedule&&id&&stageId&&stageId!==current?.stageId&&state.engineeringTransactions.some(doc=>doc.projectId===latest.id&&doc.ownerInstallmentId===id&&doc.stageId!==stageId))
+    throw Error('عدّل مرحلة سندات القبض المرتبطة أو افصل ربطها قبل تغيير مرحلة الدفعة.');
+   const entry={id:id||uid(),title,amount:value,stageId,date,note:String(d.get('note')||'').trim(),
+    ...(!isSchedule?{status:['approved','rejected'].includes(status)?status:'pending'}:{})};
+   sharedReturnAtomic(()=>{latest[spec.field]=current?rows.map(row=>row.id===id?entry:row):[...rows,entry];});
+   document.getElementById('modal').close();render();
+  }catch(error){const notice=f.querySelector('[role="alert"]');notice.hidden=false;notice.textContent=error.message;}
+ });
+}
+function engineeringOpenPlan(project,section,id){
+ const spec=engineeringPlanningSections[section],row=spec&&(project[spec.field]||[]).find(r=>r.id===id);
+ if(!row)return;
+ const docs=section==='schedule'?engineeringProjectRecords(project.id).records.filter(doc=>doc.ownerInstallmentId===id&&doc.type==='receipt'):[];
+ openModal(esc(spec.label+' · '+row.title),`<div data-project-execution="${esc(project.id)}">
+  ${engineeringPlanList(project,section,id)}
+  ${row.note?`<p class="notice">${esc(row.note)}</p>`:''}
+  ${section==='schedule'?table(['رقم السند','التاريخ','المبلغ','الإجراء'],docs.map(doc=>`
+   <tr><td>${dsRecordButton(doc.number,dsRecord('engineering-doc',doc.id))}</td><td>${fmtDate(doc.date)}</td><td>${esc(engineeringMoney(doc.amount))}</td>
+   <td>${engineeringRecordActions('doc',doc.id)}</td></tr>`).join(''),'ماكو سندات قبض مرتبطة بهذه الدفعة.') :''}</div>`);
+}
+function archiveEngineeringPlan(project,section,id){
+ const spec=engineeringPlanningSections[section];
+ if(!spec)return;
+ return sharedReturnAtomic(()=>{
+  const latest=state.engineeringProjects.find(row=>row.id===project.id);
+  const rows=latest?.[spec.field]||[],record=rows.find(row=>row.id===id);
+  if(!record)throw Error('السجل غير موجود.');
+  if(section==='schedule'&&(state.engineeringTransactions.some(doc=>doc.projectId===latest.id&&doc.ownerInstallmentId===id)||
+   engineeringProjectTrash(latest).some(entry=>!entry.restoredAt&&entry.kind==='voucher'&&entry.record?.ownerInstallmentId===id)))
+   throw Error('الدفعة مرتبطة بسند قبض. افصل السند قبل حذف الدفعة.');
+  pushEngineeringProjectTrash(latest,{kind:section==='schedule'?'owner-installment':'contract-change',label:record.title,record});
+  latest[spec.field]=rows.filter(row=>row.id!==id);
+ });
+}
+function engineeringClosingSnapshot(project){
+ const contract=engineeringContractAmounts(project),figures=engineeringExecutionFigures(project);
+ const result=contract.total>0?processorReturnRound(contract.total-figures.projectCost):null;
+ return {name:project.name,owner:project.owner||'',...contract,received:figures.ownerReceived,cost:figures.projectCost,
+  remaining:contract.total>0?processorReturnRound(Math.max(0,contract.total-figures.ownerReceived)):null,result,
+  partners:(project.projectProfitPartners||[]).map(row=>({name:row.name,rate:row.rate,contribution:row.contribution,
+   share:result==null?null:processorReturnRound(result*row.rate/100)}))};
+}
+function engineeringClosingRecord(project){return (project.executionClosings||[]).at(-1);}
+function engineeringClosingBody(snapshot){
+ const display=value=>value==null?'—':engineeringMoney(value);
+ return accountingRecordSummary([['المشروع',snapshot.name],['صاحب المشروع',snapshot.owner||'—'],
+  ['الاتفاق الأصلي',display(snapshot.original)],['إضافات موافق عليها',display(snapshot.added)],['قيمة الاتفاق بعد الإضافات',display(snapshot.total)],
+  ['المقبوض',display(snapshot.received)],['المتبقي على صاحب المشروع',display(snapshot.remaining)],
+  ['كلفة التنفيذ المسجلة',display(snapshot.cost)],['نتيجة العقد بعد الكلفة',display(snapshot.result)]])+
+  table(['الشريك','النسبة','المساهمة','حصته من نتيجة العقد'],snapshot.partners.map(row=>
+   `<tr><td>${esc(row.name)}</td><td>${esc(row.rate)}%</td><td>${esc(display(row.contribution))}</td><td>${esc(display(row.share))}</td></tr>`).join(''),'ماكو شركاء مسجلين.');
+}
+function showEngineeringClosing(project,index=null){
+ const history=project.executionClosings||[],latest=engineeringClosingRecord(project);
+ const archived=Number.isInteger(index)?history[index]:null;
+ const active=latest&&!latest.reopenedAt;
+ const snapshot=archived?.snapshot||(active?latest.snapshot:engineeringClosingSnapshot(project));
+ const date=archived?.date||(active?latest.date:'');
+ openModal('كشف تسليم المشروع · '+esc(project.name),`<div data-project-execution="${esc(project.id)}">
+  <p class="notice">${date?'كشف معتمد بتاريخ '+fmtDate(date):'معاينة الكشف قبل الاعتماد'}. الحصة محسوبة من نتيجة العقد، والمقبوض ظاهر وحده.</p>
+  ${engineeringClosingBody(snapshot)}<div class="form-actions">
+   ${archived?`<button type="button" class="btn secondary" data-eng-closing="open">الرجوع للكشف الحالي</button>`:
+    `<button type="button" class="btn" data-eng-closing="${active?'reopen':'approve'}">${active?'إعادة فتح الكشف':'اعتماد كشف التسليم'}</button>`}
+   <button type="button" class="btn secondary" data-eng-closing="print" ${archived?`data-eng-closing-index="${index}"`:''}>طباعة</button>
+   <button type="button" class="btn secondary" data-eng-closing="pdf" ${archived?`data-eng-closing-index="${index}"`:''}>حفظ PDF</button>
+  </div>${!archived&&history.some(row=>row.reopenedAt)?`<details><summary>كشوف التسليم المؤرشفة</summary>
+   ${history.map((row,i)=>row.reopenedAt?`<button type="button" class="btn secondary small" data-eng-closing="archive" data-eng-closing-index="${i}">
+    كشف ${i+1} · ${fmtDate(row.date)}</button>`:'').join(' ')}
+   </details>`:''}</div>`);
+}
+function engineeringClosingAction(project,action,index=null){
+ const last=engineeringClosingRecord(project),closed=last&&!last.reopenedAt;
+ if(action==='print'||action==='pdf'){
+  const archived=Number.isInteger(index)?project.executionClosings?.[index]:null;
+  const snapshot=archived?.snapshot||(closed?last.snapshot:engineeringClosingSnapshot(project));
+  return window.HABusinessPrint?.open(engineeringClosingBody(snapshot),'كشف تسليم المشروع · '+snapshot.name,action);
+ }
+ if(!['approve','reopen'].includes(action)||action==='reopen'&&!closed||action==='approve'&&closed)return;
+ if(!confirm(closed?'فتح كشف التسليم لإصدار نسخة جديدة؟ النسخة السابقة تبقى مؤرشفة.':'اعتماد كشف التسليم بالأرقام الحالية؟'))return;
+ sharedReturnAtomic(()=>{
+  if(closed)last.reopenedAt=Date.now();
+  else project.executionClosings=[...(project.executionClosings||[]),{id:uid(),date:iso(),snapshot:engineeringClosingSnapshot(project)}];
+ });
+ render();
+ showEngineeringClosing(project);
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-eng-plan-view],[data-eng-plan-edit],[data-eng-plan-delete],[data-eng-plan-receipt],[data-eng-closing]');
+ const root=button?.closest('[data-project-execution]');
+ if(!root||!window.HA_ENGINEERING_BRIDGE?.allowed())return;
+ const project=state.engineeringProjects.find(row=>row.id===root.dataset.projectExecution);
+ if(!project)return;
+ const tag=button.dataset,section=tag.engPlanSection;
+ try{
+  if(tag.engClosing){
+   const index=tag.engClosingIndex===undefined?null:Number(tag.engClosingIndex);
+   if(tag.engClosing==='open'||tag.engClosing==='archive')return showEngineeringClosing(project,index);
+   return engineeringClosingAction(project,tag.engClosing,index);
+  }
+  if(tag.engPlanReceipt){
+   const plan=(project.ownerInstallments||[]).find(row=>row.id===tag.engPlanReceipt);
+   if(!plan)return;
+   const remaining=processorReturnRound(plan.amount-engineeringInstallmentPaid(project.id,plan.id));
+   if(remaining<=0)return;
+   return window.HAEngineeringUpgrade.cash('receipt','',project.id,true,{ownerInstallmentId:plan.id,stageId:plan.stageId});
+  }
+  if(tag.engPlanView)return engineeringOpenPlan(project,section,tag.engPlanView);
+  if(tag.engPlanEdit!==undefined)return editEngineeringPlan(project,section,tag.engPlanEdit);
+  if(tag.engPlanDelete&&confirm('نقل هذا السجل إلى المحذوفات؟')){
+   archiveEngineeringPlan(project,section,tag.engPlanDelete);
+   if(document.getElementById('modal').open)document.getElementById('modal').close();
+   render();
+  }
+ }catch(error){alert(error.message);}
+});
+
 const engineeringRoleName=type=>engineeringTeamRoles.find(role=>role[3]===type)?.[2]||(type==='other'?'أخرى':type||'أخرى');
 function engineeringExecutionFigures(project){
  const summary=engineeringProjectSummary(project.id);
@@ -4880,6 +5071,8 @@ const engineeringProjectActions={
  returns:[['new-return','إضافة مرتجع'],['list','سجل المرتجعات'],['sale','مرتجعات المبيعات'],['purchase','مرتجعات المشتريات'],['vouchers','إرجاعات القبض والدفع']],
  inventory:[['list','حركة مواد المشروع'],['purchase','المواد المشتراة'],['sale','المواد المباعة'],['use','المواد المستهلكة'],['catalog','كتالوج المواد'],['consumption','الاستهلاك والتالف']],
  vouchers:[['new-receipt','سند قبض جديد'],['new-payment','سند دفع جديد'],['receipt','سندات القبض'],['expense','سندات الدفع']],
+ schedule:[['list','جدول الدفعات'],['plan-new','إضافة دفعة']],
+ extras:[['list','سجل الأعمال الإضافية'],['plan-new','إضافة عمل']],
  debts:[['list','كل المستحقات'],['customer','ديون الزبائن'],['supplier','مستحقات المجهزين']],
  expenses:[['new-payment','تسجيل مصروف'],['list','سجل المصروفات'],['statement','كشف المصروفات']],
  employees:[['list','العاملون بالمشروع'],['moves','حركات وأجور العاملين']],
@@ -4891,6 +5084,7 @@ const engineeringProjectActions={
 };
 function engineeringProjectAction(project,section,action){
  if(currentEngineeringProject()?.id!==project.id)return;
+ if(action==='plan-new'){openEngineeringProjectSection(project.id,section);return editEngineeringPlan(project,section);}
  if(action==='payment-drafts'){window.HAEngineeringUpgrade.engineeringPaymentDrafts(project.id);return;}
  if(action==='new-return'){
   openEngineeringProjectSection(project.id,'returns');
@@ -5067,6 +5261,14 @@ function engineeringProjectRegisterToolbar(section,actions){
 }
 function engineeringProjectSectionBody(project,section,filter=''){
  if(section==='transfer')return engineeringTransferBody(project,filter);
+ if(engineeringPlanningSections[section]){
+  const spec=engineeringPlanningSections[section],contract=engineeringContractAmounts(project);
+  const summary=section==='extras'?accountingRecordSummary([
+   ['الاتفاق الأصلي',engineeringMoney(contract.original)],['الأعمال الإضافية الموافق عليها',engineeringMoney(contract.added)],['قيمة الاتفاق الحالية',engineeringMoney(contract.total)]
+  ]):'';
+  return `<div class="form-actions"><button class="btn" type="button" data-eng-plan-edit="" data-eng-plan-section="${section}">＋ إضافة ${spec.label}</button></div>`+
+   summary+engineeringPlanList(project,section);
+ }
  if(section==='employees'){
   const toolbar='<button type="button" class="btn" data-eng-staff-add>＋ إضافة موظف أو متعهد</button>';
   if(filter!=='moves')return toolbar+engineeringStaffTable(project);
@@ -6722,7 +6924,7 @@ function engineeringStageFinance(project,stage,item=null,data=engineeringStageDa
  const purchaseRows=data.docs.filter(r=>r.type==='material_purchase');
  const lines=[...purchaseRows,...expenseRows].map(doc=>{
   const linked=returns.get(doc.id)||[],purchase=doc.type==='material_purchase';
-  const returned=purchase?linked.filter(r=>r.sourceClass==='doc').reduce((n,r)=>n+dsNumber(r.amount),0):0;
+  const returned=linked.filter(r=>purchase?r.sourceClass==='doc':r.sourceClass==='voucher'&&r.sourceKind==='payment').reduce((n,r)=>n+dsNumber(r.amount),0);
   const refunds=linked.filter(r=>purchase?r.sourceClass==='doc':r.sourceClass==='voucher'&&r.sourceKind==='payment')
    .flatMap(r=>r.refunds||[]).reduce((n,r)=>n+dsNumber(r.amount),0);
   const net=Math.max(0,dsNumber(doc.amount)-returned);
@@ -6734,6 +6936,14 @@ function engineeringStageFinance(project,stage,item=null,data=engineeringStageDa
  const spent=lines.reduce((n,row)=>n+row.paid,0),payable=lines.reduce((n,row)=>n+row.due,0);
  return {planned,planFromItems:planned!=null&&!hasPlan(costPlan.plannedCost),cost:processorReturnRound(expense+data.materialCost),
   spent:processorReturnRound(spent),payable:processorReturnRound(payable),lines,materialCost:data.materialCost};
+}
+function engineeringStageBudgetAlerts(project){
+ const rows=engineeringConstructionStages(project).map(stage=>({stage,finance:engineeringStageFinance(project,stage)}))
+  .filter(({finance})=>finance.planned!=null&&processorReturnRound(finance.cost-finance.planned)>0);
+ if(!rows.length)return '';
+ return `<section class="notice" aria-label="تنبيه تجاوز كلفة المرحلة"><strong>مراحل تجاوزت الكلفة المقدّرة</strong>
+  ${rows.map(({stage,finance})=>`<button class="ds-record-link" type="button" data-open-stage-card="actual" data-card-stage="${esc(stage.id)}" data-card-item="">
+   ${esc(stage.name)} · زيادة ${esc(engineeringMoney(finance.cost-finance.planned))}</button>`).join(' ')}</section>`;
 }
 const engineeringStageFinanceLabels={budget:'الموازنة المخططة',actual:'الكلفة الفعلية',paid:'المدفوع',due:'المستحق'};
 function engineeringStageFinanceValue(fin,key){
@@ -6817,6 +7027,7 @@ function archiveEngineeringStageLink(projectId,stageId,itemId,kind,recordId){
   }else if(kind==='stage'){
    const hasLinks=state.engineeringTransactions.some(row=>row.projectId===projectId&&row.stageId===stageId&&(!item||row.stageItemId===itemId));
    if(hasLinks)throw Error('افصل المستندات ورجّع المواد المصروفة قبل حذف المرحلة أو التفصيل.');
+   if(!item&&[...(project.ownerInstallments||[]),...(project.contractChanges||[])].some(row=>row.stageId===stageId))throw Error('المرحلة مرتبطة بدفعة أو عمل إضافي. عدّل الربط قبل حذفها.');
    const index=(item?stage.items:engineeringConstructionStages(project)).indexOf(target);
    pushEngineeringProjectTrash(project,{kind,label:target.name,stageId,itemId,record:target,index});
    if(item)stage.items=stage.items.filter(row=>row.id!==item.id);
@@ -6871,6 +7082,11 @@ function restoreEngineeringProjectItem(projectId,archivedId){
    }
   }else if(['transfer','return','linked-voucher','writeoff'].includes(kind)){
    restoreEngineeringStockAction(archived);
+  }else if(kind==='owner-installment'||kind==='contract-change'){
+   const field=kind==='owner-installment'?'ownerInstallments':'contractChanges',rows=project[field]||[];
+   if(rows.some(row=>row.id===record.id))throw Error('السجل موجود بالفعل.');
+   if(record.stageId&&!engineeringConstructionStages(project).some(stage=>stage.id===record.stageId))throw Error('استرجع المرحلة المرتبطة أولاً.');
+   project[field]=[...rows,record];
   }else if(kind==='profit-partner'){
    const rows=project.projectProfitPartners||[];
    if(rows.some(row=>row.id===record.id||normalizeEngineeringSearch(row.name)===normalizeEngineeringSearch(record.name))||
@@ -6894,6 +7110,10 @@ function restoreEngineeringProjectItem(projectId,archivedId){
    state[book]=[...list,record];
   }else if(kind==='voucher'){
    if(record.stageId)findEngineeringConstructionLink(project,record.stageId,record.stageItemId);
+   if(record.ownerInstallmentId){
+    const plan=(project.ownerInstallments||[]).find(row=>row.id===record.ownerInstallmentId);
+    if(!plan||engineeringInstallmentPaid(projectId,plan.id)+dsNumber(record.amount)>plan.amount+.0001)throw Error('الدفعة المرتبطة غير موجودة أو مبلغ السند يتجاوز المتبقي.');
+   }
    if(state.engineeringTransactions.some(row=>row.id===record.id||row.number===record.number))throw Error('رقم السند مستخدم حالياً.');
    state.engineeringTransactions.push(record);
   }else if(kind==='usage'){
@@ -7029,7 +7249,9 @@ function openEngineeringStageDocumentPicker(project,stageId,itemId,done){
 }
 function engineeringProjectSummaryRows(project){
  const summary=engineeringExecutionFigures(project);
- return [['قيمة الاتفاق',project.contractValue?engineeringMoney(project.contractValue):'—'],
+ const contract=engineeringContractAmounts(project);
+ return [['قيمة الاتفاق الأصلية',contract.original?engineeringMoney(contract.original):'—'],
+  ['إضافات موافق عليها',engineeringMoney(contract.added)],['قيمة الاتفاق الحالية',contract.total?engineeringMoney(contract.total):'—'],
   ['المقبوض من صاحب المشروع',engineeringMoney(summary.ownerReceived)],['المدفوع',engineeringMoney(summary.spent)],
   ['الكلفة المقدّرة',summary.planned?engineeringMoney(summary.planned):'—'],['كلفة التنفيذ المسجلة',engineeringMoney(summary.projectCost)],
   ['الربح المتوقع',engineeringMoney(summary.expected)],['فرق المقبوض والكلفة',engineeringMoney(summary.actual)],
@@ -7040,7 +7262,8 @@ function openEngineeringProjectSummary(project,focus=''){
  const list=engineeringExecutionRows(project,focus);
  openModal('الكشف العام للمشروع · '+esc(project.name),`<div data-eng-summary>
   ${accountingRecordSummary(rows)}<div data-project-execution="${esc(project.id)}">${list}</div>
-  <h3>الشركاء</h3><div data-project-execution="${esc(project.id)}">${engineeringProfitPartnerTable(project)}</div>
+  <h3>الشركاء</h3><div data-project-execution="${esc(project.id)}">${engineeringProfitPartnerTable(project)}
+  <button class="btn secondary" type="button" data-eng-closing="open">كشف تسليم المشروع</button></div>
   ${table(['مرحلة البناء','الإنجاز',...Object.values(engineeringStageFinanceLabels)],engineeringConstructionStages(project).map(stage=>{
    const fin=engineeringStageFinance(project,stage);
    return `<tr><td>${esc(stage.name)}</td><td>${esc(stage.percent)}%</td>${Object.keys(engineeringStageFinanceLabels).map(key=>
@@ -7088,7 +7311,7 @@ function archiveEmptyEngineeringProject(projectId){
    state.engineeringMaterials.some(m=>(m.batches||[]).some(b=>b.projectId===projectId))||
    sharedReturnRows('engineering').some(r=>engineeringReturnProject(r)===projectId)||
    (state.engineeringQuotes||[]).some(row=>row.projectId===projectId)||(state.engineeringWriteoffs||[]).some(row=>row.projectId===projectId)||
-   engineeringProjectTrash(project).length||engineeringConstructionStages(project).length||(project.projectContacts||[]).length||(project.partnerLinks||[]).length||(project.projectProfitPartners||[]).length||
+   engineeringProjectTrash(project).length||engineeringConstructionStages(project).length||(project.projectContacts||[]).length||(project.partnerLinks||[]).length||(project.projectProfitPartners||[]).length||(project.ownerInstallments||[]).length||(project.contractChanges||[]).length||(project.executionClosings||[]).length||
    [...(state.engineeringPayees||[]),...(state.engineeringRepresentatives||[]),...(state.engineeringPartnerData?.book?.partners||[]),
     ...(state.engineeringPartnerData?.book?.transactions||[])].some(row=>row.projectId===projectId)||
    invoiceTrashArchive('engineering').some(row=>row.record?.projectId===projectId);
@@ -7176,7 +7399,7 @@ function editEngineeringManualReturn(projectId,id){
 function openEngineeringProjectTrash(projectId=''){
  if(!window.HA_ENGINEERING_BRIDGE?.allowed())return;
  const projects=(state.engineeringProjects||[]).filter(p=>!projectId||p.id===projectId);
- const labels={'profit-partner':'شريك المشروع',writeoff:'إخراج مادة',stage:'مرحلة / تفصيل',usage:'صرف مادة',team:'ربط عضو بالفريق',document:'ربط مستند',voucher:'سند قبض / دفع','team-profile':'اسم من فريق المشروع',transfer:'نقل مواد',return:'مرتجع','linked-voucher':'سند دفع مرتبط بفاتورة',contact:'زبون / مجهّز','partner-link':'ربط شريك'};
+ const labels={'owner-installment':'دفعة صاحب المشروع','contract-change':'عمل إضافي','profit-partner':'شريك المشروع',writeoff:'إخراج مادة',stage:'مرحلة / تفصيل',usage:'صرف مادة',team:'ربط عضو بالفريق',document:'ربط مستند',voucher:'سند قبض / دفع','team-profile':'اسم من فريق المشروع',transfer:'نقل مواد',return:'مرتجع','linked-voucher':'سند دفع مرتبط بفاتورة',contact:'زبون / مجهّز','partner-link':'ربط شريك'};
  const rows=projects.flatMap(project=>engineeringProjectTrash(project).map(entry=>({project,entry}))).sort((a,b)=>b.entry.deletedAt-a.entry.deletedAt);
  const archivedProjects=projectId?[]:invoiceTrashArchive('engineering').filter(entry=>entry.kind==='empty-project');
  const general=invoiceTrashArchive('engineering').filter(entry=>entry.label&&(!projectId||entry.record?.projectId===projectId))
@@ -7442,9 +7665,9 @@ function adminDemoSeedConstructionStages(){
 }
 
 function engineeringProjectContractRemaining(project){
- if(!project.contractValue)return '—';
+ if(!engineeringContractAmounts(project).total)return '—';
  const {ownerReceived}=engineeringExecutionFigures(project);
- return engineeringMoney(Math.max(0,dsNumber(project.contractValue)-Math.max(0,ownerReceived)));
+ return engineeringMoney(Math.max(0,engineeringContractAmounts(project).total-Math.max(0,ownerReceived)));
 }
 
 const workspaceSidebar=(()=>{
@@ -7686,7 +7909,7 @@ function showEngineeringProjectEntry(view){
    <div class="eng-project-shortcut-panel"><div class="eng-project-grid">
     ${engineeringProjectSections.filter(([section])=>engineeringMainSections.has(section)).map(([section,label])=>`<button type="button" class="btn secondary eng-project-shortcut" data-project-shortcut="${section}">${label}</button>`).join('')}
    </div></div><div class="eng-project-account-panel"><h2>حسابات المشروع</h2><div class="eng-project-grid">
-    ${[['agreement','قيمة الاتفاق',project.contractValue?engineeringMoney(project.contractValue):'—'],
+    ${[['agreement','قيمة الاتفاق بعد الإضافات',engineeringContractAmounts(project).total?engineeringMoney(engineeringContractAmounts(project).total):'—'],
       ['received','المقبوض من صاحب المشروع',engineeringMoney(summary.ownerReceived)],
       ['plan','الكلفة المقدّرة',summary.planned?engineeringMoney(summary.planned):'—'],
       ['cost','كلفة التنفيذ المسجلة',engineeringMoney(summary.projectCost)],
@@ -7696,10 +7919,12 @@ function showEngineeringProjectEntry(view){
       `<button class="stat" type="button" data-project-finance-card="${id}"><span class="label">${label}</span><span class="value">${esc(value)}</span></button>`).join('')}
    </div></div><div class="form-actions">
     <button type="button" class="btn" data-project-statement>الكشف العام للمشروع</button>
+    <span data-project-execution="${esc(project.id)}"><button type="button" class="btn secondary" data-eng-closing="open">
+     ${engineeringClosingRecord(project)&&!engineeringClosingRecord(project).reopenedAt?'كشف التسليم المعتمد':'كشف تسليم المشروع'}</button></span>
     <button type="button" class="btn secondary" data-eng-home-trash>محذوفات المشروع</button>
     <button type="button" class="btn secondary" data-project-edit>تعديل بيانات المشروع</button>
     <button type="button" class="btn secondary" data-delete-empty-project>حذف المشروع الفارغ</button>
-   </div>${engineeringConstructionProgress(project)}
+   </div>${engineeringStageBudgetAlerts(project)}${engineeringConstructionProgress(project)}
    <details class="eng-project-shortcut-panel"><summary>السجلات السابقة للمشروع</summary><div class="eng-project-grid">
     ${engineeringProjectSections.filter(([section])=>!engineeringMainSections.has(section)).map(([section,label])=>`<button type="button" class="btn secondary" data-project-shortcut="${section}">${label}</button>`).join('')}
    </div></details></section>`;
@@ -10795,7 +11020,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=168-project-execution"></script>
+<script defer src="./ha-engineering-upgrade.js?v=171-project-planning"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-processor-design.js?v=6-stability"></script>
@@ -10814,7 +11039,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=170"></script>
+<script defer src="./ha-app-update.js?v=171"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -11529,5 +11754,11 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 @media(min-width:940px){
  .eng-execution-home>.eng-project-shortcut-panel>.eng-project-grid,.eng-execution-home .eng-project-account-panel>.eng-project-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+</style>
+<style id="ha-engineering-planning">
+.eng-plan-warning{color:#a0362e;font-weight:700}
+.eng-project-entry [data-eng-plan-section]{white-space:normal}
+.eng-project-entry [data-eng-plan-section]+[data-eng-plan-section]{margin-inline-start:3px}
+[data-project-execution] details summary{cursor:pointer;padding:7px 0}
 </style>
 </body></html>
