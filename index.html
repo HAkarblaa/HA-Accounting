@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261209-engineering-payment-choices-v164">
+<meta name="ha-app-build" content="20261209-engineering-compact-payment-v165">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -143,7 +143,25 @@
 .eng-pay-form .eng-pay-search input{flex:1;min-width:0}
 .eng-pay-form .eng-pay-search button{white-space:nowrap}
 .eng-pay-form [data-pay-attachment]{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.eng-pay-form h3{border-top:1px solid #cfdeeb;padding-top:12px}
+#modalBody .eng-pay-compact{display:grid;gap:5px}
+#modalBody .eng-pay-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;align-items:end}
+#modalBody .eng-pay-grid[hidden]{display:none}
+#modalBody .eng-pay-grid .field{margin:0;display:grid;gap:2px;font-size:12px}
+#modalBody .eng-pay-grid .full{grid-column:1/-1}
+#modalBody .eng-pay-grid input:not([type=file]),#modalBody .eng-pay-grid select,#modalBody .eng-pay-grid .btn{height:33px;min-height:33px;padding:4px 8px;box-sizing:border-box}
+#modalBody .eng-pay-grid textarea{min-height:45px}
+#modalBody .eng-pay-actions{position:sticky;top:0;z-index:9;display:flex;flex-wrap:wrap;gap:5px;margin:0;background:#fff;padding:3px 0 6px;border-bottom:1px solid #e3ebf2}
+#modalBody .eng-pay-actions .btn{min-height:30px;padding:4px 10px}
+#modalBody .eng-pay-compact [data-payment-notice]{margin:0;padding:6px 9px}
+#modalBody .eng-pay-fold{border:1px solid #d9e6ee;border-radius:7px;margin:0;padding:0 7px}
+#modalBody .eng-pay-fold>summary{padding:4px 2px;font-size:12px;color:#183e61;cursor:pointer}
+#modalBody .eng-pay-fold:not([open])>:not(summary){display:none!important}
+#modalBody .eng-pay-fold[open]{padding-bottom:6px}
+#modalBody .eng-pay-company{margin-top:5px}
+#modalBody:has(.eng-pay-compact) .modal-title{margin-bottom:3px!important;min-height:26px;padding:0}
+#modalBody:has(.eng-pay-compact) .modal-title h2{font-size:16px}
+@media (max-width:760px){#modalBody .eng-pay-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#modalBody .eng-pay-grid .btn{font-size:11px}}
+@media (max-width:340px){#modalBody .eng-pay-grid{grid-template-columns:minmax(0,1fr)}}
 
 .eng-project-entry{max-width:960px;margin:20px auto;padding:clamp(14px,3vw,30px)}
 .eng-project-header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px}
@@ -10381,7 +10399,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=164-payment-choices"></script>
+<script defer src="./ha-engineering-upgrade.js?v=165-compact-payment"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-bottom-submenus.js?v=1"></script>
@@ -10401,7 +10419,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=159-accounting-audit"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=164"></script>
+<script defer src="./ha-app-update.js?v=165"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');

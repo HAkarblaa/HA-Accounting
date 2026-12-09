@@ -458,45 +458,58 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
    <button type="button" class="btn secondary small" data-pay-add="${key}">＋ إضافة</button>
    <div role="listbox" id="eng-pay-${key}" class="eng-pay-suggestions" hidden></div>
   </div></div>`;
- const f=modal(old?'تعديل سند دفع هندسي':'سند دفع هندسي',`${old?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,old)||window.HA_ACCOUNTING_COMPANY)||'':window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engPaymentOptional')||''}
- <form id="engPaymentOptional" class="eng-pay-form">
-  <p class="hint">${old?'عدّل الحقول المطلوبة لهذا السند.':'كل الحقول اختيارية. احفظ مسودة إذا المبلغ فارغ.'}</p>
-  <p class="notice" data-payment-notice role="status" hidden></p><div class="form-grid">
-   <label class="field">نوع الدفع<select name="paymentType"><option value="">اختياري</option><option value="supplier">تسديد فاتورة مورد</option>
-    <option value="expense">مصروف مباشر</option><option value="labor">أجور أو سلفة</option></select></label>
-   ${look('label','السبب المختصر · كلمة واحدة',old?.paymentLabel||draftValues.label||'',35)}
-   <label class="field" data-pay-labor hidden>أجور أو سلفة<select name="laborKind"><option value="">أجور</option><option value="advance">سلفة</option></select></label>
-   ${look('project','اسم المشروع',draftValues.project??initialProject?.name??'')}
-   ${look('stage','مرحلة البناء',draftValues.stage??initialStage?.name??'')}
-   ${look('detail','التفصيل',draftValues.detail??initialDetail?.name??'')}
-   ${look('role','الصفة',old?.payeeRole||draftValues.role||'')}
-   ${look('person','اسم المستلم',old?.payee||old?.party||draftValues.person||'')}
-   ${look('purpose','الغرض',old?.category||draftValues.purpose||'')}
-   ${look('material','المادة',old?.materialName||draftValues.material||'')}
-   <label class="field">المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(old?.amount??draftValues.amount??'')}"></label>
-   <label class="field">التاريخ<input name="date" type="date" max="${today()}" value="${esc(old?.date||draftValues.date||'')}"><small>إذا خليته فارغ، يُسجّل تاريخ اليوم عند الترحيل.</small></label>
-   <label class="field">رقم السند<input name="number" maxlength="100" value="${esc(template.number||'')}" placeholder="تلقائي عند الترحيل"></label>
-   <div class="field full"><label for="eng-pay-input-memo">التفاصيل</label><div class="eng-pay-completion">
-    <textarea id="eng-pay-input-memo" name="memo" rows="3" maxlength="1000">${esc(template.memo||'')}</textarea>
-    <div role="listbox" id="eng-pay-memo" class="eng-pay-suggestions" hidden></div>
-   </div><button type="button" class="btn secondary small" data-pay-add="memo">＋ حفظ كقالب تفاصيل</button></div>
-  </div><h3>خيارات إضافية</h3><div class="form-grid">
-   <label class="field">جهة الدفع<select name="paymentChannel"><option value="">تلقائي · الصندوق</option><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></label>
-   <label class="field">ربط فاتورة شراء<select name="purchaseInvoiceId"></select><small data-pay-due></small></label>
-   <div class="field full" data-pay-allocations></div>
-   <div class="field full"><button type="button" class="btn secondary small" data-pay-allocation-add>＋ توزيع مبلغ على فاتورة</button></div>
-   <label class="field">من الصندوق<input name="cashAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-   <label class="field">من المصرف<input name="bankAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-   ${look('reference','رقم المرجع',template.reference||'',80)}
-   <label class="field">إرفاق صورة الوصل<input type="file" accept="image/jpeg,image/png,image/webp" data-pay-file></label>
-   <div class="field full" data-pay-attachment></div>
-  </div>
-  <div class="form-actions">
-   <button type="button" class="btn secondary" data-engx="cancel">إلغاء</button>
-   ${old?'':'<button type="button" class="btn secondary" data-save-pay-draft>حفظ مسودة</button>'}
+ const companyHeader=old?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,old)||window.HA_ACCOUNTING_COMPANY):
+  window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engPaymentOptional');
+ const f=modal(old?'تعديل سند دفع هندسي':'سند دفع هندسي',`
+ <form id="engPaymentOptional" class="eng-pay-form eng-pay-compact">
+  <div class="eng-pay-actions form-actions" role="group" aria-label="إجراءات السند">
    <button type="submit" class="btn">${old?'حفظ التعديل':'ترحيل السند'}</button>
+   ${old?'':'<button type="button" class="btn secondary" data-save-pay-draft>حفظ مسودة</button>'}
+   <button type="button" class="btn secondary" data-engx="cancel">إلغاء</button>
   </div>
- </form>`);
+  <p class="notice" data-payment-notice role="status" hidden></p>
+  <div class="eng-pay-grid">
+   ${look('project','المشروع',draftValues.project??initialProject?.name??'')}
+   <label class="field">نوع الدفع<select name="paymentType"><option value="">اختياري</option>
+    <option value="supplier">تسديد فاتورة مورد</option><option value="expense">مصروف مباشر</option><option value="labor">أجور أو سلفة</option></select></label>
+   ${look('person','اسم المستلم',old?.payee||old?.party||draftValues.person||'')}
+   ${look('label','السبب · كلمة واحدة',old?.paymentLabel||draftValues.label||'',35)}
+   <label class="field">المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(old?.amount??draftValues.amount??'')}"></label>
+   <label class="field">جهة الدفع<select name="paymentChannel"><option value="">الصندوق تلقائياً</option><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></label>
+  </div>
+  <div data-pay-labor hidden class="eng-pay-grid eng-pay-dependent">
+   <label class="field">أجور أو سلفة<select name="laborKind"><option value="">أجور</option><option value="advance">سلفة</option></select></label>
+  </div>
+  <details class="eng-pay-fold" data-pay-invoices>
+   <summary>ربط وتوزيع دفعة على الفواتير</summary>
+   <div class="eng-pay-grid">
+    <label class="field">ربط فاتورة شراء<select name="purchaseInvoiceId"></select><small data-pay-due></small></label>
+    <button type="button" class="btn secondary small" data-pay-allocation-add>＋ توزيع مبلغ على فاتورة</button>
+    <div class="field full" data-pay-allocations></div>
+   </div>
+  </details>
+  <details class="eng-pay-fold" data-pay-extra>
+   <summary>خيارات إضافية</summary>
+   <div class="eng-pay-grid">
+    ${look('stage','مرحلة البناء',draftValues.stage??initialStage?.name??'')}
+    ${look('detail','التفصيل',draftValues.detail??initialDetail?.name??'')}
+    ${look('role','صفة المستلم',old?.payeeRole||draftValues.role||'')}
+    ${look('purpose','الغرض',old?.category||draftValues.purpose||'')}
+    ${look('material','المادة',old?.materialName||draftValues.material||'')}
+    <label class="field">التاريخ<input name="date" type="date" max="${today()}" value="${esc(old?.date||draftValues.date||'')}"></label>
+    <label class="field">رقم السند<input name="number" maxlength="100" value="${esc(template.number||'')}" placeholder="تلقائي عند الترحيل"></label>
+    ${look('reference','رقم المرجع',template.reference||'',80)}
+    <label class="field">إرفاق صورة الوصل<input type="file" accept="image/jpeg,image/png,image/webp" data-pay-file></label>
+    <label class="field">من الصندوق<input name="cashAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label class="field">من المصرف<input name="bankAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <div class="field full" data-pay-attachment></div>
+    <div class="field full"><label for="eng-pay-input-memo">التفاصيل</label><div class="eng-pay-completion">
+     <textarea id="eng-pay-input-memo" name="memo" rows="2" maxlength="1000">${esc(template.memo||'')}</textarea>
+     <div role="listbox" id="eng-pay-memo" class="eng-pay-suggestions" hidden></div>
+    </div><button type="button" class="btn secondary small" data-pay-add="memo">＋ حفظ كقالب تفاصيل</button></div>
+   </div>
+  </details>
+ </form>${companyHeader?`<details class="eng-pay-fold eng-pay-company"><summary>ترويسة السند</summary>${companyHeader}</details>`:''}`);
  const fieldOf=name=>f.elements.namedItem(name),notice=f.querySelector('[data-payment-notice]');
  const show=message=>{notice.hidden=!message;notice.textContent=message;};
  const find=(rows,value)=>rows.find(row=>paymentName(row.name)===paymentName(value));
@@ -544,7 +557,11 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
   holder.append(row);
  }
  f.querySelector('[data-pay-allocation-add]').onclick=()=>allocationRow();
- fieldOf('paymentType').onchange=()=>{f.querySelector('[data-pay-labor]').hidden=val('paymentType')!=='labor';};
+ fieldOf('paymentType').onchange=()=>{
+  const kind=val('paymentType');
+  f.querySelector('[data-pay-labor]').hidden=kind!=='labor';
+  if(kind==='supplier')f.querySelector('[data-pay-invoices]').open=true;
+ };
  fieldOf('paymentType').value=old?.paymentType||(old?.paymentMode==='advance'?'labor':old?.purchaseInvoiceId?'supplier':draftValues.paymentType||'');
  fieldOf('laborKind').value=old?.paymentMode==='advance'?'advance':draftValues.laborKind||'';
  fieldOf('paymentType').onchange();
@@ -594,6 +611,7 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  const initialAllocations=old?.purchaseAllocations?.length>1?old.purchaseAllocations:draftValues.allocations||[];
  refresh(initialAllocations.length?'':template.purchaseInvoiceId||'');
  initialAllocations.forEach(allocationRow);drawAttachment();
+ if(initialAllocations.length||val('purchaseInvoiceId'))f.querySelector('[data-pay-invoices]').open=true;
  f.querySelectorAll('[data-pay-add]').forEach(button=>button.onclick=()=>{
   const option=button.dataset.payAdd;
   const name=val(option).trim()||window.prompt('اكتب الاسم الجديد:','')?.trim();
@@ -640,6 +658,7 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
   }catch(err){show(err.message);saving=false;}
  }
  f.querySelector('[data-save-pay-draft]')?.addEventListener('click',()=>finish(true));
+ f.addEventListener('invalid',event=>{const fold=event.target.closest('.eng-pay-fold');if(fold)fold.open=true;},true);
  f.onsubmit=event=>{event.preventDefault();finish(false);};
 }
 function engineeringPaymentDrafts(projectId=''){
