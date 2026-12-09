@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261209-engineering-payment-vouchers-v163';
+  const build = '20261209-engineering-payment-choices-v164';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

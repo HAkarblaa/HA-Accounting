@@ -8,9 +8,11 @@ function consume(m,qty){const layers=[];let left=qty;for(const b of (m.batches||
 function schedule(total,count,first){const cents=Math.round(total*100),base=Math.floor(cents/count),anchor=new Date(first+'T12:00:00Z');return Array.from({length:count},(_,i)=>{const t=new Date(Date.UTC(anchor.getUTCFullYear(),anchor.getUTCMonth()+i,1,12)),last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();t.setUTCDate(Math.min(anchor.getUTCDate(),last));return{dueDate:t.toISOString().slice(0,10),amount:(base+(i<cents%count?1:0))/100,paid:0};});}
 const paymentRoles=[['عامل','worker'],['أسطة','foreman'],['مهندس','engineer'],['مندوب','representative'],['مقاول','contractor']];
 const paymentPurposes=['شراء مواد','تأجير الآليات','أجور عمل','نقل','صيانة'];
+const paymentSavedFields={role:'roles',purpose:'purposes',label:'labels',reference:'references',memo:'memoTemplates'};
+const paymentLabels=['مواد','أسطة','مصروف','نقل','إيجار','أجور','سلفة','صيانة'];
 const paymentText=(value,max=100)=>String(value??'').trim().slice(0,max);
 const paymentName=value=>paymentText(value).normalize('NFKC').toLocaleLowerCase('ar');
-const paymentRoleKey=value=>paymentName(value).replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه');
+const paymentRoleKey=value=>paymentText(value,1000).normalize('NFKC').toLocaleLowerCase('ar').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه');
 const paymentRole=value=>paymentRoles.find(([label,key])=>key===value||paymentRoleKey(label)===paymentRoleKey(value));
 
 function paymentPersonRows(m,projectId){
@@ -130,7 +132,7 @@ function saveEngineeringPayment(m,v,old,{today,uid,now,unique,audit}){
  return m;
 }
 function engineeringPaymentAddOption(m,input,uid){
- const name=paymentText(input.name);
+ const name=paymentText(input.name,input.option==='memo'?1000:input.option==='label'?35:input.option==='reference'?80:100);
  if(!name)fail('اكتب الاسم أولاً.');
  const project=m.projects.find(row=>row.id===input.projectId);
  const stage=project?.constructionStages?.find(row=>row.id===input.stageId);
@@ -147,9 +149,11 @@ function engineeringPaymentAddOption(m,input,uid){
   if(!stage)fail('اختَر أو أضف المرحلة أولاً.');
   add(stage.items ||= [],{percent:0});
  }else if(input.option==='material')add(m.materials,{unit:'وحدة',qty:0,cost:0,salePrice:0,batches:[]});
- else if(input.option==='role'||input.option==='purpose'){
-  const key=input.option==='role'?'roles':'purposes',list=m.paymentOptions[key] ||= [];
-  if(!list.some(value=>paymentName(value)===paymentName(name)))list.push(name);
+ else if(Object.hasOwn(paymentSavedFields,input.option)){
+  if(input.option==='label'&&/[^\p{L}\p{M}]/u.test(name))fail('السبب المختصر كلمة واحدة.');
+  const list=m.paymentOptions[paymentSavedFields[input.option]] ||= [];
+  const equal=(left,right)=>paymentRoleKey(left)===paymentRoleKey(right);
+  if(!list.some(value=>equal(value,name)))list.push(name);
  }else if(input.option==='person'){
   const role=paymentText(input.role),type=paymentRole(role)?.[1]||role||'other';
   const list=type==='representative'?m.representatives:m.payees,projectId=project?.id||'';
@@ -397,6 +401,47 @@ function engineeringPaymentImage(file){
   image.src=url;
  });
 }
+function bindPaymentSuggestions(control,list,available){
+ const matching=()=>{
+  const query=paymentRoleKey(control.value);
+  return available().filter(value=>!query||paymentRoleKey(value).startsWith(query)).slice(0,8);
+ };
+ let hover=-1,current=[];
+ const close=()=>{list.hidden=true;control.setAttribute('aria-expanded','false');control.removeAttribute('aria-activedescendant');hover=-1;};
+ const choose=value=>{
+  control.value=value;
+  control.dispatchEvent(new Event('change',{bubbles:true}));
+  close();
+ };
+ const draw=()=>{
+  current=matching();hover=-1;
+  list.replaceChildren(...current.map((value,index)=>{
+   const option=document.createElement('button');option.type='button';option.className='eng-pay-suggestion';
+   option.textContent=value;option.id=list.id+'-'+index;option.setAttribute('role','option');option.tabIndex=-1;
+   option.addEventListener('mousedown',event=>event.preventDefault());option.onclick=()=>{choose(value);control.focus();close();};
+   return option;
+  }));
+  list.hidden=!current.length;control.setAttribute('aria-expanded',String(!!current.length));control.removeAttribute('aria-activedescendant');
+ };
+ control.setAttribute('aria-controls',list.id);
+ control.setAttribute('aria-autocomplete','list');
+ control.addEventListener('input',draw);
+ control.addEventListener('focus',draw);
+ control.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();close();return;}
+  if(['ArrowDown','ArrowUp'].includes(event.key)){
+   if(list.hidden)draw();
+   if(!current.length)return;
+   event.preventDefault();
+   hover=event.key==='ArrowDown'?(hover+1)%current.length:(hover<=0?current.length-1:hover-1);
+   [...list.children].forEach((item,index)=>item.setAttribute('aria-selected',String(index===hover)));
+   control.setAttribute('aria-activedescendant',list.children[hover].id);
+   list.children[hover].scrollIntoView({block:'nearest'});
+  }else if(event.key==='Enter'&&!list.hidden&&hover>=0){event.preventDefault();choose(current[hover]);}
+ });
+ control.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==control&&!list.contains(document.activeElement))close();},0);});
+}
+
 function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  let model=read();
  const old=id&&model.transactions.find(t=>t.id===id);
@@ -407,17 +452,19 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  const initialProject=model.projects.find(row=>row.id===(template.projectId||projectId));
  const initialStage=initialProject?.constructionStages?.find(row=>row.id===(template.stageId||construction.stageId));
  const initialDetail=initialStage?.items?.find(row=>row.id===(template.stageItemId||construction.stageItemId));
- const look=(key,label,val,adding=true)=>`<label class="field"><span>${label}</span><span class="eng-pay-search">
-  <input name="${key}" list="eng-pay-${key}" value="${esc(val)}" autocomplete="off" maxlength="120">
-  ${adding?`<button type="button" class="btn secondary small" data-pay-add="${key}">＋ إضافة</button>`:''}</span>
-  <datalist id="eng-pay-${key}"></datalist></label>`;
+ const look=(key,label,val,max=120)=>`<div class="field"><label for="eng-pay-input-${key}">${label}</label>
+  <div class="eng-pay-search eng-pay-completion">
+   <input id="eng-pay-input-${key}" name="${key}" value="${esc(val)}" autocomplete="off" maxlength="${max}" role="combobox" aria-expanded="false">
+   <button type="button" class="btn secondary small" data-pay-add="${key}">＋ إضافة</button>
+   <div role="listbox" id="eng-pay-${key}" class="eng-pay-suggestions" hidden></div>
+  </div></div>`;
  const f=modal(old?'تعديل سند دفع هندسي':'سند دفع هندسي',`${old?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,old)||window.HA_ACCOUNTING_COMPANY)||'':window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engPaymentOptional')||''}
  <form id="engPaymentOptional" class="eng-pay-form">
   <p class="hint">${old?'عدّل الحقول المطلوبة لهذا السند.':'كل الحقول اختيارية. احفظ مسودة إذا المبلغ فارغ.'}</p>
   <p class="notice" data-payment-notice role="status" hidden></p><div class="form-grid">
    <label class="field">نوع الدفع<select name="paymentType"><option value="">اختياري</option><option value="supplier">تسديد فاتورة مورد</option>
     <option value="expense">مصروف مباشر</option><option value="labor">أجور أو سلفة</option></select></label>
-   ${look('label','السبب المختصر · كلمة واحدة',old?.paymentLabel||draftValues.label||'',false)}
+   ${look('label','السبب المختصر · كلمة واحدة',old?.paymentLabel||draftValues.label||'',35)}
    <label class="field" data-pay-labor hidden>أجور أو سلفة<select name="laborKind"><option value="">أجور</option><option value="advance">سلفة</option></select></label>
    ${look('project','اسم المشروع',draftValues.project??initialProject?.name??'')}
    ${look('stage','مرحلة البناء',draftValues.stage??initialStage?.name??'')}
@@ -429,7 +476,10 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
    <label class="field">المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(old?.amount??draftValues.amount??'')}"></label>
    <label class="field">التاريخ<input name="date" type="date" max="${today()}" value="${esc(old?.date||draftValues.date||'')}"><small>إذا خليته فارغ، يُسجّل تاريخ اليوم عند الترحيل.</small></label>
    <label class="field">رقم السند<input name="number" maxlength="100" value="${esc(template.number||'')}" placeholder="تلقائي عند الترحيل"></label>
-   <label class="field full">التفاصيل<textarea name="memo" rows="3" maxlength="1000">${esc(template.memo||'')}</textarea></label>
+   <div class="field full"><label for="eng-pay-input-memo">التفاصيل</label><div class="eng-pay-completion">
+    <textarea id="eng-pay-input-memo" name="memo" rows="3" maxlength="1000">${esc(template.memo||'')}</textarea>
+    <div role="listbox" id="eng-pay-memo" class="eng-pay-suggestions" hidden></div>
+   </div><button type="button" class="btn secondary small" data-pay-add="memo">＋ حفظ كقالب تفاصيل</button></div>
   </div><h3>خيارات إضافية</h3><div class="form-grid">
    <label class="field">جهة الدفع<select name="paymentChannel"><option value="">تلقائي · الصندوق</option><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></label>
    <label class="field">ربط فاتورة شراء<select name="purchaseInvoiceId"></select><small data-pay-due></small></label>
@@ -437,7 +487,7 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
    <div class="field full"><button type="button" class="btn secondary small" data-pay-allocation-add>＋ توزيع مبلغ على فاتورة</button></div>
    <label class="field">من الصندوق<input name="cashAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
    <label class="field">من المصرف<input name="bankAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-   <label class="field">رقم المرجع<input name="reference" maxlength="80" value="${esc(template.reference||'')}"></label>
+   ${look('reference','رقم المرجع',template.reference||'',80)}
    <label class="field">إرفاق صورة الوصل<input type="file" accept="image/jpeg,image/png,image/webp" data-pay-file></label>
    <div class="field full" data-pay-attachment></div>
   </div>
@@ -453,10 +503,18 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  const val=key=>fieldOf(key).value,project=()=>find(model.projects,val('project'));
  const stage=()=>find(project()?.constructionStages||[],val('stage'));
  const detail=()=>find(stage()?.items||[],val('detail'));
+ const optionsByField=new Map();
  const list=(name,rows)=>{
-  const names=[...new Set(rows.map(row=>typeof row==='string'?row:row.name).filter(Boolean))];
-  f.querySelector('#eng-pay-'+name).replaceChildren(...names.map(text=>new Option(text,text)));
+  const names=new Map();
+  for(const row of rows){
+   const text=typeof row==='string'?row:row.name;
+   if(text&&!names.has(paymentRoleKey(text)))names.set(paymentRoleKey(text),text);
+  }
+  optionsByField.set(name,[...names.values()]);
  };
+ for(const key of ['project','stage','detail','role','person','purpose','material','label','memo','reference']){
+  bindPaymentSuggestions(fieldOf(key),f.querySelector('#eng-pay-'+key),()=>optionsByField.get(key)||[]);
+ }
  const dueFor=invoice=>Math.max(0,(model.due?.[invoice.id]??((+invoice.amount||0)-(+invoice.paidAmount||0)))+
   paymentAllocations(old||{}).filter(row=>row.invoiceId===invoice.id).reduce((n,row)=>n+row.amount,0));
  const holder=f.querySelector('[data-pay-allocations]');
@@ -514,7 +572,8 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
   const p=project(),s=stage();
   list('project',model.projects);list('stage',p?.constructionStages||[]);list('detail',s?.items||[]);
   const roles=[...paymentRoles.map(([label])=>label),...(model.paymentOptions.roles||[])];
-  list('label',['مواد','أسطة','مصروف','نقل','إيجار','أجور','سلفة','صيانة']);
+  list('label',[...paymentLabels,...(model.paymentOptions.labels||[])]);
+  list('reference',model.paymentOptions.references||[]);list('memo',model.paymentOptions.memoTemplates||[]);
   list('role',roles);list('purpose',[...paymentPurposes,...(model.paymentOptions.purposes||[])]);list('material',model.materials);
   const role=val('role'),type=paymentRole(role)?.[1]||role;
   list('person',paymentPersonRows(model,p?.id||'').filter(row=>!type||row.type===type));

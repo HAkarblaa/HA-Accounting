@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261209-engineering-payment-vouchers-v163">
+<meta name="ha-app-build" content="20261209-engineering-payment-choices-v164">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1016,6 +1016,11 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 .eng-search-result small{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
 [data-search-card]{display:grid;gap:12px}
 [data-search-card] h3{margin-block:0}
+.eng-pay-completion{position:relative}
+.eng-pay-suggestions:not([hidden]){position:absolute;z-index:18;inset-inline:0;inset-block-start:100%;display:grid;max-height:190px;overflow:auto;border:1px solid #bad1e3;border-radius:8px;background:#fff;box-shadow:0 6px 16px #18385533}
+.eng-pay-suggestion{border:0;background:#fff;color:#183a59;text-align:start;padding:.55rem .7rem;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+.eng-pay-suggestion:hover,.eng-pay-suggestion[aria-selected="true"]{background:#e9f5fa;color:#163d63}
+.eng-pay-completion textarea{width:100%}
 .search-card-image{display:block;max-width:200px;max-height:140px;object-fit:contain;border-radius:8px}
 
 
@@ -10376,7 +10381,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=163-payment-vouchers"></script>
+<script defer src="./ha-engineering-upgrade.js?v=164-payment-choices"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-bottom-submenus.js?v=1"></script>
@@ -10396,7 +10401,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=159-accounting-audit"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=163"></script>
+<script defer src="./ha-app-update.js?v=164"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
