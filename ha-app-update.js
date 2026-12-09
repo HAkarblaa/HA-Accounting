@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261209-statement-layout-v169';
+  const build = '20261210-compact-sync-alert-v170';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261209-statement-layout-v169">
+<meta name="ha-app-build" content="20261210-compact-sync-alert-v170">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1209,10 +1209,14 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 </aside>
 <main class="main">
   <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
+  <div id="appStickyNavigation">
   <div id="invoiceReviewBanner" class="notice" role="status" aria-live="polite" hidden style="margin:0;border-radius:0;background:#fff1c8;color:#623d08">
  <span data-invoice-review-count></span> <button type="button" class="btn secondary small" data-invoice-review-open>فتح قائمة المراجعة</button>
-</div><div id="workspaceSyncStatus" role="status" aria-live="polite" hidden></div>
-  <div id="appStickyNavigation">
+</div>
+  <div id="workspaceSyncStatus" hidden>
+   <span id="workspaceSyncStatusText" role="status" aria-live="polite"></span>
+   <button id="workspaceSyncDetailsButton" class="btn secondary small" type="button" aria-haspopup="dialog" aria-controls="workspaceSyncDetails" hidden>عرض التفاصيل</button>
+  </div>
     <div id="engineeringProjectBar" class="eng-project-bar" hidden></div>
     <div id="engineeringTopSearch" class="eng-search-top" hidden></div>
     <div id="workspaceTopSearch" class="eng-search-top" hidden></div>
@@ -1220,6 +1224,14 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
     <div id="cashierCategoryDock" hidden></div>
   </div>
   <nav id="appBottomShortcuts" class="ha-bottom-shortcuts" aria-label="التنقل السفلي"></nav>
+  <dialog id="workspaceSyncDetails" aria-labelledby="workspaceSyncDetailsTitle">
+   <form method="dialog">
+    <h2 id="workspaceSyncDetailsTitle">تفاصيل تعارض المزامنة</h2>
+    <p id="workspaceSyncDetailsMessage"></p>
+    <ul id="workspaceSyncDetailsList" hidden></ul>
+    <button class="btn secondary" type="submit">إغلاق</button>
+   </form>
+  </dialog>
   <dialog id="workspaceNavEditor" aria-labelledby="workspaceNavTitle">
    <form method="dialog"><h2 id="workspaceNavTitle">تعديل الاختصارات الثلاثة</h2>
     <div data-workspace-nav-fields></div>
@@ -10800,9 +10812,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=159-accounting-audit"></script>
+<script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=169"></script>
+<script defer src="./ha-app-update.js?v=170"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -11350,9 +11362,26 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 
  </style>
 <style>
-#workspaceSyncStatus{padding:6px 12px;background:#fff5db;color:#694c18;font-size:12px;overflow-wrap:anywhere}
-#workspaceSyncStatus.sync-confirmed{background:#e5f5ed;color:#165942}
-#workspaceSyncStatus[hidden],#invoiceReviewBanner[hidden],#invoiceReviewButton[hidden]{display:none!important}
+#workspaceSyncStatus{
+ display:flex;align-items:center;justify-content:space-between;gap:6px;
+ min-width:0;padding:4px 9px;background:#fff5db;color:#694c18;font-size:12px;
+ border-block-end:1px solid #e8d7a9
+}
+#workspaceSyncStatusText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#workspaceSyncStatus.sync-conflict{background:#fff1d5;color:#664710}
+#workspaceSyncStatus.sync-confirmed{background:#e5f5ed;color:#165942;border-color:#c6e2d5}
+#workspaceSyncDetailsButton{flex:none;min-height:26px;padding:3px 8px;font-size:11px}
+#workspaceSyncStatus[hidden],#workspaceSyncDetailsButton[hidden],#workspaceSyncDetailsList[hidden],
+#invoiceReviewBanner[hidden],#invoiceReviewButton[hidden]{display:none!important}
+#workspaceSyncDetails{width:min(620px,calc(100% - 28px));max-height:calc(100vh - 32px);padding:15px 18px;border:1px solid #d4dfea;border-radius:12px;color:#163753}
+#workspaceSyncDetails::backdrop{background:#16375370}
+#workspaceSyncDetails form{margin:0}
+#workspaceSyncDetails h2{margin:0;font-size:17px}
+#workspaceSyncDetails p{font-size:13px;overflow-wrap:anywhere}
+#workspaceSyncDetailsList{max-height:45vh;overflow:auto;background:#f5f8fb;padding:7px 28px 7px 9px;border:1px solid #d9e3ee;border-radius:7px;margin:8px 0 14px}
+#workspaceSyncDetailsList li{padding:4px 2px;border-bottom:1px solid #e0e8f2;overflow-wrap:anywhere}
+#workspaceSyncDetailsList li:last-child{border-bottom:0}
+@media(max-width:700px){#workspaceSyncStatus{font-size:11px}}
 </style>
 <style id="ha-dashboard-interface">
 /* The account identity sits with the page title so it cannot strand a second toolbar row. */

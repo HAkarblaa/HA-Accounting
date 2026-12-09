@@ -57,8 +57,7 @@ function watchWorkspace(user){
     if(result.conflicts.length){
      localStorage.setItem(pendingKey(user.id),'1');
      const warning='وجدنا تعديلات متزامنة على نفس البيانات. احتفظنا بتغييرات هذا الجهاز ولم نستبدلها.';
-     window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));
-     showWorkspaceMessage(warning);
+     showWorkspaceConflict(user,warning,result.conflicts,local,remote);
      return;
     }
     localStorage.setItem(userKey(user.id),JSON.stringify(result.data));
@@ -131,15 +130,71 @@ function watchWorkspace(user){
 }
 
 const showMessage=(text,ok=false)=>{msg.textContent=text;msg.classList.toggle('success',ok);};
+const syncStatus=document.getElementById('workspaceSyncStatus');
+const syncStatusText=document.getElementById('workspaceSyncStatusText');
+const syncDetailsButton=document.getElementById('workspaceSyncDetailsButton');
+const syncDetails=document.getElementById('workspaceSyncDetails');
+const syncDetailsMessage=document.getElementById('workspaceSyncDetailsMessage');
+const syncDetailsList=document.getElementById('workspaceSyncDetailsList');
+let workspaceConflict=null;
+
 function showWorkspaceMessage(text='',ok=false){
- const status=document.getElementById('workspaceSyncStatus');
- if(!status)return;
- status.textContent=text;
- status.hidden=!text;
- status.classList.toggle('sync-confirmed',ok);
+ if(!syncStatus)return;
+ if(ok){
+  workspaceConflict=null;
+  if(syncDetails?.open)syncDetails.close();
+ }
+ const active=workspaceConflict&&(!currentUser||workspaceConflict.userId===currentUser.id)?workspaceConflict:null;
+ const count=active?.names.length||0;
+ syncStatusText.textContent=active?
+  (count?'المزامنة تحتاج مراجعة ('+count+' سجل) · التعديلات محفوظة على هذا الجهاز':'المزامنة تحتاج مراجعة · التعديلات محفوظة على هذا الجهاز'):
+  text;
+ syncStatusText.title=syncStatusText.textContent;
+ syncStatus.hidden=!syncStatusText.textContent;
+ syncStatus.classList.toggle('sync-confirmed',ok&&!active);
+ syncStatus.classList.toggle('sync-conflict',!!active);
+ syncDetailsButton.hidden=!active;
 }
+function clearWorkspaceMessage(){
+ workspaceConflict=null;
+ if(syncDetails?.open)syncDetails.close();
+ showWorkspaceMessage();
+}
+function showWorkspaceConflict(user,text,ids=[],local={},remote={}){
+ const labels=new Map();
+ for(const product of [...(remote?.products||[]),...(local?.products||[])]){
+  if(product?.id!=null&&product.name)labels.set(String(product.id),String(product.name));
+ }
+ const names=[...new Set(ids)].map(id=>{
+  const key=String(id);
+  return labels.get(key)||(key.startsWith('رقم فاتورة مكرّر: ')?key:'سجل '+key.slice(0,8));
+ });
+ const previous=workspaceConflict;
+ workspaceConflict={userId:user.id,text,names};
+ showWorkspaceMessage();
+ if(syncDetails?.open&&(previous?.text!==text||JSON.stringify(previous?.names)!==JSON.stringify(names)))renderSyncDetails();
+ window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text}}));
+}
+function renderSyncDetails(){
+ if(!workspaceConflict||!syncDetails)return;
+ syncDetailsMessage.textContent=workspaceConflict.text;
+ syncDetailsList.replaceChildren(...workspaceConflict.names.map(name=>{
+  const li=document.createElement('li');
+  li.textContent=name;
+  return li;
+ }));
+ syncDetailsList.hidden=!workspaceConflict.names.length;
+}
+syncDetailsButton?.addEventListener('click',()=>{
+ if(!workspaceConflict||workspaceConflict.userId!==currentUser?.id||syncDetails.open)return;
+ renderSyncDetails();
+ syncDetails.showModal();
+});
+window.addEventListener('ha-accounting-auth-ready',()=>{
+ if(workspaceConflict&&workspaceConflict.userId!==currentUser?.id)clearWorkspaceMessage();
+});
 const adminMsg=(text,ok=false)=>{adminMessage.textContent=text;adminMessage.classList.toggle('success',ok);};
-const hideApp=()=>{document.querySelector('.layout').classList.remove('authenticated');gate.classList.remove('auth-pending');gate.style.display='grid';boot?.remove();};
+const hideApp=()=>{clearWorkspaceMessage();document.querySelector('.layout').classList.remove('authenticated');gate.classList.remove('auth-pending');gate.style.display='grid';boot?.remove();};
 const showApp=()=>{if(staffContext){boot?.remove();gate.style.display='none';document.querySelector('.layout').classList.add('authenticated');window.HAStaff?.mount(staffContext);return;}window.HAStaff?.unmount();const layout=document.querySelector('.layout'),wasOpen=layout.classList.contains('authenticated');boot?.remove();gate.classList.remove('auth-pending');gate.style.display='none';layout.classList.add('authenticated');document.getElementById('openAdmin').classList.toggle('hidden',!isAdmin||window.HA_ADMIN_DEMO);document.getElementById('adminInterfacePreview')?.classList.toggle('hidden',!isAdmin);window.HA_ACCOUNTING_IS_ADMIN=isAdmin;window.HA_ACCOUNTING_MODULE_TYPE=isAdmin?'full':moduleType;if(!wasOpen||displayedModuleType!==window.HA_ACCOUNTING_MODULE_TYPE){displayedModuleType=window.HA_ACCOUNTING_MODULE_TYPE;window.HA_APPLY_MODULE_ACCESS?.(displayedModuleType,{entry:!wasOpen});}adminDemoControls();updateLinkedAccountsMenu();window.dispatchEvent(new Event('ha-accounting-auth-ready'));};
 function adminDemoControls(){
  let button=document.getElementById('adminDemoButton'),reset=document.getElementById('adminDemoReset');const beside=document.getElementById('adminInterfacePreview');if(!beside)return;
@@ -253,7 +308,7 @@ function clearRememberedSessions(){
  localStorage.removeItem(linkKey);
 }
 async function signOutHere(){
- logoutRequested=true;currentUser=null;clearTimeout(syncTimer);clearInterval(workspacePollTimer);refreshWorkspaceOnResume=null;
+ logoutRequested=true;currentUser=null;clearWorkspaceMessage();clearTimeout(syncTimer);clearInterval(workspacePollTimer);refreshWorkspaceOnResume=null;
  const slots=linkedAccounts()?['primary','secondary']:[authSlot];
  try{
   if(client)await Promise.race([
@@ -396,7 +451,7 @@ async function manualRefreshAccounting({allowReadOnlyModal=false}={}){
   return false;
  }
  showSyncToast('تم تحديث البيانات ومزامنة التعديلات.',true);return true;}
- catch(error){needsReconnect=true;console.error('HA manual sync failed',error);showWorkspaceMessage(error?.message||'تعذّر التحديث؛ بياناتك محفوظة.');showSyncToast(error?.message||'تعذّر التحديث؛ بياناتك محفوظة. حاول مجدداً.');return false;}
+ catch(error){needsReconnect=true;console.error('HA manual sync failed',error);showWorkspaceMessage(error?.message||'تعذّر التحديث؛ بياناتك محفوظة.');if(workspaceConflict?.userId!==user.id)showSyncToast('تعذّر تحديث البيانات. راجع حالة المزامنة بالأعلى.');return false;}
  finally{manualSyncButton.disabled=false;manualSyncButton.textContent=oldText;}
 }
 window.HA_MANUAL_REFRESH=manualRefreshAccounting;manualSyncButton?.addEventListener('click',manualRefreshAccounting);
@@ -627,12 +682,17 @@ async function writeWorkspace(user,data,{signal,attempt=0}={}){
  if(readError){localStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر فحص آخر نسخة قبل المزامنة. بقيت الفواتير محفوظة بهذا الجهاز وستتم إعادة المحاولة عند عودة الاتصال.');}
  let outgoing=data,mergedRemote=false;
  if(remoteRow?.data){
-  if(!baseRevision&&!base&&stableJson(data)!==stableJson(remoteRow.data)){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'لا توجد نسخة مقارنة لهذا الجهاز. التعديلات محفوظة محلياً ولم نستبدل نسخة السحابة.'}}));throw new Error('توجد نسخة سحابية سابقة ولا توجد نسخة مقارنة لهذا الجهاز. بقيت التعديلات محلياً حتى لا نستبدل بيانات الحساب.');}
+  if(!baseRevision&&!base&&stableJson(data)!==stableJson(remoteRow.data)){localStorage.setItem(pendingKey(user.id),'1');showWorkspaceConflict(user,'لا توجد نسخة مقارنة لهذا الجهاز. التعديلات محفوظة محلياً ولم نستبدل نسخة السحابة.');throw new Error('توجد نسخة سحابية سابقة ولا توجد نسخة مقارنة لهذا الجهاز. بقيت التعديلات محلياً حتى لا نستبدل بيانات الحساب.');}
   const changed=baseRevision&&remoteRow.updated_at?Date.parse(remoteRow.updated_at)!==Date.parse(baseRevision):stableJson(base)!==stableJson(remoteRow.data);
-  if(changed){if(!base){localStorage.setItem(pendingKey(user.id),'1');window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.'}}));throw new Error('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. احتفظنا بالتعديلات محلياً وأوقفنا الاستبدال حتى لا تضيع الفواتير.');}
+  if(changed){if(!base){localStorage.setItem(pendingKey(user.id),'1');showWorkspaceConflict(user,'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.');throw new Error('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. احتفظنا بالتعديلات محلياً وأوقفنا الاستبدال حتى لا تضيع الفواتير.');}
    const result=mergeWorkspaces(base,data,remoteRow.data);
    if(result.conflicts.length&&moduleType==='market'&&marketSalesExtendCloud(data,remoteRow.data)){result.data={...data};if(data.accountingAudit||remoteRow.data.accountingAudit)result.data.accountingAudit=mergeAuditHistory(remoteRow.data.accountingAudit,data.accountingAudit);result.conflicts=[];}
-   if(result.conflicts.length){const names=result.conflicts.map(id=>(data.products||[]).find(p=>String(p.id)===id)?.name||(remoteRow.data.products||[]).find(p=>String(p.id)===id)?.name||(id.startsWith('رقم فاتورة مكرّر: ')?id:'سجل '+id.slice(0,8)));localStorage.setItem(pendingKey(user.id),'1');const warning='تعارض كمية أو تعديل متزامن: '+names.join('، ')+'. بقيت التعديلات بهذا الجهاز ولم نستبدل نسخة السحابة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning+' راجع الكميات في الجهازين قبل المتابعة.');}
+   if(result.conflicts.length){
+    localStorage.setItem(pendingKey(user.id),'1');
+    const warning='صار تعارض بالكمية أو التعديل بين الأجهزة. التعديلات محفوظة على هذا الجهاز؛ راجع السجلات قبل إعادة المزامنة.';
+    showWorkspaceConflict(user,warning,result.conflicts,data,remoteRow.data);
+    throw new Error(warning);
+   }
    outgoing=result.data;mergedRemote=true;
   }
  }else if(baseRevision){localStorage.setItem(pendingKey(user.id),'1');throw new Error('نسخة السحابة غير موجودة بعد مزامنة سابقة. بقيت البيانات محلياً ولم نرفعها فوق نسخة غير معروفة.');}
@@ -640,7 +700,7 @@ async function writeWorkspace(user,data,{signal,attempt=0}={}){
   ...(Array.isArray(outgoing.invoiceReviews)?{invoiceReviews:outgoing.invoiceReviews.map(r=>r.origin==='offline'?{...r,synced:true}:r)}:{})};const previousTime=Date.parse(remoteRow?.updated_at||'');const revision=new Date(Math.max(Date.now(),Number.isFinite(previousTime)?previousTime+1:0)).toISOString();rememberSelfWrite(user.id,outgoing);let writeError=null;
  if(remoteRow){const {data:written,error}=await syncQuery(client.from('accounting_workspaces').update({data:outgoing,updated_at:revision}).eq('user_id',user.id).eq('updated_at',remoteRow.updated_at).select('updated_at').maybeSingle(),signal);writeError=error;if(!error&&!written){
   if(moduleType==='market'&&attempt<3)return writeWorkspace(user,data,{signal,attempt:attempt+1});
-  localStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';window.dispatchEvent(new CustomEvent('ha-accounting-sync-conflict',{detail:{text:warning}}));throw new Error(warning);}}
+  localStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';showWorkspaceConflict(user,warning);throw new Error(warning);}}
  else{
   const {error}=await syncQuery(client.from('accounting_workspaces').insert({user_id:user.id,data:outgoing,updated_at:revision}),signal);
   if(moduleType==='market'&&error?.code==='23505'&&attempt<3)return writeWorkspace(user,data,{signal,attempt:attempt+1});
