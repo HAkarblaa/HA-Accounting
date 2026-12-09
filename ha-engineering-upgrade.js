@@ -98,7 +98,12 @@ function saveEngineeringPayment(m,v,old,{today,uid,now,unique,audit}){
  const materialId=paymentText(v.materialId),material=materialId&&m.materials.find(row=>row.id===materialId);
  if(materialId&&!material)fail('المادة غير موجودة.');
  const payee=paymentText(supplier||v.party),role=paymentRole(v.role)?.[0]||paymentText(v.role),roleType=paymentRole(role)?.[1];
- const person=paymentPersonRows(m,projectId).find(row=>paymentName(row.name)===paymentName(payee)&&(!role||row.type===(roleType||role)));
+ const type=roleType||role||'other';
+ let person=paymentPersonRows(m,projectId).find(row=>paymentName(row.name)===paymentName(payee)&&(!role||row.type===type));
+ if(payee&&projectId&&!supplier&&!person){
+  person={id:uid(),name:payee,type,projectId,phone:'',phones:[],note:''};
+  (type==='representative'?m.representatives:m.payees).push(person);
+ }
  const sourceSplit=v.cashAmount!==''&&v.cashAmount!=null||v.bankAmount!==''&&v.bankAmount!=null;
  const cashAmount=sourceSplit?amount(v.cashAmount||0):v.paymentChannel==='bank'?0:total;
  const bankAmount=sourceSplit?amount(v.bankAmount||0):v.paymentChannel==='bank'?total:0;
@@ -148,6 +153,9 @@ function engineeringPaymentAddOption(m,input,uid){
  }else if(input.option==='detail'){
   if(!stage)fail('اختَر أو أضف المرحلة أولاً.');
   add(stage.items ||= [],{percent:0});
+ }else if(input.option==='owner'){
+  if(!project)fail('اختَر أو أضف المشروع أولاً.');
+  project.owner=name;
  }else if(input.option==='material')add(m.materials,{unit:'وحدة',qty:0,cost:0,salePrice:0,batches:[]});
  else if(Object.hasOwn(paymentSavedFields,input.option)){
   if(input.option==='label'&&/[^\p{L}\p{M}]/u.test(name))fail('السبب المختصر كلمة واحدة.');
@@ -225,7 +233,7 @@ function apply(source,command,env){const m=clone(source),v=clone(command.input||
  old.paidAmount=rnd((+old.paidAmount||0)+n);
  if(cashPart)old.payments.push({date:d,amount:cashPart,paymentChannel:'cash'});
  if(bankPart)old.payments.push({date:d,amount:bankPart,paymentChannel:'bank'});let left=n;for(const p of old.installments||[]){const take=Math.min(left,Math.max(0,p.amount-p.paid));p.paid=rnd(p.paid+take);left-=take;}return m;}
- if(command.type==='cash'){const d=date(v.date,today),n=amount(v.amount,.01),receipt=v.kind==='receipt';if(v.projectId&&!m.projects.some(p=>p.id===v.projectId))fail('المشروع غير موجود.');if(old&&v.revision!==JSON.stringify(old))fail('السند تغير؛ أعد فتحه.');if(old&&v.dateOnly){if((m.returnDates||{})[old.id]&&d>m.returnDates[old.id])fail('تاريخ السند لا يصير بعد إرجاعه.');const before={number:old.number,date:old.date,amount:old.amount,paidAmount:old.paidAmount};old.date=d;audit(old,before);return m;}if(old&&(m.locked||[]).includes(old.id))fail('السند مرتبط بإرجاع؛ صحح الإرجاع من سجله.');const party=String(v.party||'').trim();if(!party)fail('أدخل اسم الجهة.');const record={...(old||{}),id:old?.id||uid(),number:String(v.number||'').trim()||unique(receipt?'ENG-RV':'ENG-PV'),type:receipt?'receipt':'expense',isReceipt:receipt,projectId:v.projectId||'',...stageLink(m.projects,v,old),date:d,party:receipt?party:'',payee:receipt?'':party,payeeId:receipt?'':(m.payees.find(p=>p.name===party&&p.projectId&&p.projectId===v.projectId)||m.payees.find(p=>p.name===party&&!p.projectId))?.id||(old?.payee===party?old.payeeId:'')||'',amount:n,paidAmount:receipt?n:amount(v.paidAmount??n),category:receipt?'':String(v.category||'مصروف هندسي').trim().slice(0,120),reference:receipt?'':String(v.reference||'').trim().slice(0,80),paymentMode:receipt?(v.paymentChannel==='bank'?'bank':'cash'):(old?.paymentMode||'cash'),paymentChannel:v.paymentChannel==='bank'?'bank':'cash',memo:String(v.memo||''),createdAt:old?.createdAt||now,upgradeVersion:1};if(!old&&Object.keys(v.companyHeaderOverride||{}).length)record.companyHeaderOverride=v.companyHeaderOverride;if(record.paidAmount>n)fail('المدفوع لا يتجاوز المبلغ.');if(old?.payments?.length){let left=record.paidAmount;const keepChannel=old.payments.some(p=>p.paymentChannel==='bank')&&old.payments.some(p=>p.paymentChannel!=='bank');record.payments=old.payments.map(p=>{const n=Math.min(left,+p.amount||0);left-=n;return{...p,amount:n,paymentChannel:keepChannel?(p.paymentChannel||'cash'):record.paymentChannel}}).filter(p=>p.amount>0);if(left>.001)record.payments.push({date:today,amount:rnd(left),paymentChannel:record.paymentChannel,note:'تعديل المدفوع'});}if(m.transactions.some(t=>t.id!==old?.id&&t.number===record.number))fail('رقم السند مستخدم.');if(old){audit(record,{number:old.number,date:old.date,amount:old.amount,party:old.party||old.payee});m.transactions=m.transactions.map(t=>t.id===old.id?record:t);}else m.transactions.unshift(record);return m;}
+ if(command.type==='cash'){const d=date(v.date,today),n=amount(v.amount,.01),receipt=v.kind==='receipt';if(v.projectId&&!m.projects.some(p=>p.id===v.projectId))fail('المشروع غير موجود.');if(old&&v.revision!==JSON.stringify(old))fail('السند تغير؛ أعد فتحه.');if(old&&v.dateOnly){if((m.returnDates||{})[old.id]&&d>m.returnDates[old.id])fail('تاريخ السند لا يصير بعد إرجاعه.');const before={number:old.number,date:old.date,amount:old.amount,paidAmount:old.paidAmount};old.date=d;audit(old,before);return m;}if(old&&(m.locked||[]).includes(old.id))fail('السند مرتبط بإرجاع؛ صحح الإرجاع من سجله.');const party=String(v.party||'').trim();if(!party)fail('أدخل اسم الجهة.');const record={...(old||{}),id:old?.id||uid(),number:String(v.number||'').trim()||unique(receipt?'ENG-RV':'ENG-PV'),type:receipt?'receipt':'expense',isReceipt:receipt,ownerReceipt:receipt&&!!(v.ownerReceipt||old?.ownerReceipt),projectId:v.projectId||'',...stageLink(m.projects,v,old),date:d,party:receipt?party:'',payee:receipt?'':party,payeeId:receipt?'':(m.payees.find(p=>p.name===party&&p.projectId&&p.projectId===v.projectId)||m.payees.find(p=>p.name===party&&!p.projectId))?.id||(old?.payee===party?old.payeeId:'')||'',amount:n,paidAmount:receipt?n:amount(v.paidAmount??n),category:receipt?'':String(v.category||'مصروف هندسي').trim().slice(0,120),reference:receipt?'':String(v.reference||'').trim().slice(0,80),paymentMode:receipt?(v.paymentChannel==='bank'?'bank':'cash'):(old?.paymentMode||'cash'),paymentChannel:v.paymentChannel==='bank'?'bank':'cash',memo:String(v.memo||''),createdAt:old?.createdAt||now,upgradeVersion:1};if(!old&&Object.keys(v.companyHeaderOverride||{}).length)record.companyHeaderOverride=v.companyHeaderOverride;if(record.paidAmount>n)fail('المدفوع لا يتجاوز المبلغ.');if(old?.payments?.length){let left=record.paidAmount;const keepChannel=old.payments.some(p=>p.paymentChannel==='bank')&&old.payments.some(p=>p.paymentChannel!=='bank');record.payments=old.payments.map(p=>{const n=Math.min(left,+p.amount||0);left-=n;return{...p,amount:n,paymentChannel:keepChannel?(p.paymentChannel||'cash'):record.paymentChannel}}).filter(p=>p.amount>0);if(left>.001)record.payments.push({date:today,amount:rnd(left),paymentChannel:record.paymentChannel,note:'تعديل المدفوع'});}if(m.transactions.some(t=>t.id!==old?.id&&t.number===record.number))fail('رقم السند مستخدم.');if(old){audit(record,{number:old.number,date:old.date,amount:old.amount,party:old.party||old.payee});m.transactions=m.transactions.map(t=>t.id===old.id?record:t);}else m.transactions.unshift(record);return m;}
  if(['stocktake','stocktake-delete','stocktake-note'].includes(command.type)){
   const counts=m.stocktakes ||= [],prior=v.id&&counts.find(row=>row.id===v.id);
   if(v.id&&(!prior||JSON.stringify(prior)!==v.revision))fail('تغيّر سجل الجرد؛ أعد فتحه.');
@@ -473,9 +481,14 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
    <label class="field">نوع الدفع<select name="paymentType"><option value="">اختياري</option>
     <option value="supplier">تسديد فاتورة مورد</option><option value="expense">مصروف مباشر</option><option value="labor">أجور أو سلفة</option></select></label>
    ${look('person','اسم المستلم',old?.payee||old?.party||draftValues.person||'')}
-   ${look('label','السبب · كلمة واحدة',old?.paymentLabel||draftValues.label||'',35)}
+   ${look('reference','رقم الفاتورة / المرجع',template.reference||'',80)}
    <label class="field">المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(old?.amount??draftValues.amount??'')}"></label>
    <label class="field">جهة الدفع<select name="paymentChannel"><option value="">الصندوق تلقائياً</option><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></label>
+  </div>
+  <div class="eng-pay-grid">
+   ${look('role','صفة المستلم',old?.payeeRole||draftValues.role||'')}
+   ${look('stage','مرحلة البناء',draftValues.stage??initialStage?.name??'')}
+   ${look('purpose','الغرض',old?.category||draftValues.purpose||'')}
   </div>
   <div data-pay-labor hidden class="eng-pay-grid eng-pay-dependent">
    <label class="field">أجور أو سلفة<select name="laborKind"><option value="">أجور</option><option value="advance">سلفة</option></select></label>
@@ -491,14 +504,11 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
   <details class="eng-pay-fold" data-pay-extra>
    <summary>خيارات إضافية</summary>
    <div class="eng-pay-grid">
-    ${look('stage','مرحلة البناء',draftValues.stage??initialStage?.name??'')}
+    ${look('label','السبب · كلمة واحدة',old?.paymentLabel||draftValues.label||'',35)}
     ${look('detail','التفصيل',draftValues.detail??initialDetail?.name??'')}
-    ${look('role','صفة المستلم',old?.payeeRole||draftValues.role||'')}
-    ${look('purpose','الغرض',old?.category||draftValues.purpose||'')}
     ${look('material','المادة',old?.materialName||draftValues.material||'')}
     <label class="field">التاريخ<input name="date" type="date" max="${today()}" value="${esc(old?.date||draftValues.date||'')}"></label>
     <label class="field">رقم السند<input name="number" maxlength="100" value="${esc(template.number||'')}" placeholder="تلقائي عند الترحيل"></label>
-    ${look('reference','رقم المرجع',template.reference||'',80)}
     <label class="field">إرفاق صورة الوصل<input type="file" accept="image/jpeg,image/png,image/webp" data-pay-file></label>
     <label class="field">من الصندوق<input name="cashAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
     <label class="field">من المصرف<input name="bankAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
@@ -588,7 +598,8 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  function refresh(selectedInvoice=val('purchaseInvoiceId')){
   const p=project(),s=stage();
   list('project',model.projects);list('stage',p?.constructionStages||[]);list('detail',s?.items||[]);
-  const roles=[...paymentRoles.map(([label])=>label),...(model.paymentOptions.roles||[])];
+  const roles=[...paymentRoles.map(([label])=>label),...(model.paymentOptions.roles||[]),
+   ...paymentPersonRows(model,p?.id||'').map(person=>paymentRole(person.type)?.[0]||(person.type!=='other'&&person.type!=='supplier'?person.type:''))];
   list('label',[...paymentLabels,...(model.paymentOptions.labels||[])]);
   list('reference',model.paymentOptions.references||[]);list('memo',model.paymentOptions.memoTemplates||[]);
   list('role',roles);list('purpose',[...paymentPurposes,...(model.paymentOptions.purposes||[])]);list('material',model.materials);
@@ -606,6 +617,13 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
   if(key==='stage')fieldOf('detail').value='';
   refresh();
  }));
+ fieldOf('person').addEventListener('change',()=>{
+  if(val('role'))return;
+  const person=paymentPersonRows(model,project()?.id||'').find(row=>paymentName(row.name)===paymentName(val('person')));
+  if(!person?.type||['other','supplier'].includes(person.type))return;
+  fieldOf('role').value=paymentRole(person.type)?.[0]||person.type;
+  refresh();
+ });
  fieldOf('purchaseInvoiceId').onchange=dueLabel;
  fieldOf('paymentChannel').value=template.paymentChannel==='bank'?'bank':template.paymentChannel==='cash'?'cash':'';
  const initialAllocations=old?.purchaseAllocations?.length>1?old.purchaseAllocations:draftValues.allocations||[];
@@ -694,10 +712,60 @@ function engineeringPaymentDrafts(projectId=''){
  };
 }
 
+function bindEngineeringReceipt(form,model,record,selected){
+ const fields=form.elements,project=fields.namedItem('projectId'),stage=fields.namedItem('stageId'),item=fields.namedItem('stageItemId'),party=fields.namedItem('party');
+ const projects=model.projects;
+ bindStageFields(form,projects,selected);
+ function owner(){
+  const projectOwner=projects.find(row=>row.id===project.value)?.owner||'';
+  party.value=projectOwner;
+ }
+ project.addEventListener('change',owner);
+ if(!record.id&&!party.value)owner();
+ const choices=[
+  [project,'project','إضافة مشروع'],[stage,'stage','إضافة مرحلة'],[item,'detail','إضافة تفصيل'],[party,'owner','حفظ صاحب المشروع']
+ ];
+ for(const [control,option,label] of choices){
+  const button=document.createElement('button');
+  button.type='button';button.className='btn secondary small';button.textContent=label;
+  control.closest('.field').append(button);
+  button.onclick=()=>{
+   const name=option==='owner'?party.value.trim():window.prompt(label,'')?.trim();
+   if(!name)return;
+   const previousProject=project.value,previousStage=stage.value,payer=party.value;
+   try{
+    B().commit({scope:form.dataset.engScope,type:'payment-option',input:{option,name,projectId:project.value,stageId:stage.value}});
+    projects.splice(0,projects.length,...read().projects);
+    if(option==='project'){
+     const created=projects.find(row=>paymentName(row.name)===paymentName(name));
+     if(!created)return;
+     if(project.tagName==='SELECT'){
+      if(![...project.options].some(row=>row.value===created.id))project.add(new Option(created.name,created.id));
+      project.value=created.id;
+     }else{
+      project.value=created.id;
+      const display=project.closest('.field').querySelector('[readonly]');
+      if(display)display.value=created.name;
+     }
+     project.dispatchEvent(new Event('change'));
+    }else if(option==='stage'||option==='detail'){
+     project.dispatchEvent(new Event('change'));party.value=payer;
+     const newStage=projects.find(row=>row.id===previousProject)?.constructionStages?.find(row=>option==='stage'?paymentName(row.name)===paymentName(name):row.id===previousStage);
+     if(newStage){
+      stage.value=newStage.id;
+      stage.dispatchEvent(new Event('change'));
+      if(option==='detail')item.value=newStage.items?.find(row=>paymentName(row.name)===paymentName(name))?.id||'';
+     }
+    }
+   }catch(err){error(form,err.message);}
+  };
+ }
+}
+
 function cash(kind='receipt',id='',projectId='',fixedProject=false,construction={}){
  const m=read(),x=m.transactions.find(t=>t.id===id)||{};
  if(kind==='payment'&&(!id||x.optionalVoucher||x.type==='purchase_payment'))return engineeringPaymentForm(id,projectId,construction);
- const f=modal((id?'تعديل ':'')+(kind==='receipt'?'سند قبض هندسي':'سند دفع هندسي'),`${(id?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,x)||window.HA_ACCOUNTING_COMPANY):window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engAdvancedCash'))||''}<form id="engAdvancedCash" class="processor-mobile-form" data-ha-voucher-kind="${kind}" data-ha-voucher-scope="engineering" data-ha-voucher-id="${esc(id)}" ${id?'data-ha-voucher-edit="1"':''}>${id?'':'<input type="hidden" name="kind" value="'+kind+'">'}<div class="form-grid">${id?field('نوع السند',`<select name="kind"><option value="receipt" ${kind==='receipt'?'selected':''}>قبض</option><option value="payment" ${kind==='payment'?'selected':''}>دفع</option></select>`):''}${field('رقم السند',input('number','text',x.number,'placeholder="تلقائي"'))}${field('التاريخ',input('date','date',x.date||today(),'required'))}${projectField(m,x.projectId||projectId,!id&&fixedProject?projectId:'')}${stageFields()}${field(kind==='receipt'?'استلمنا من':'ندفع إلى',input('party','text',x.party||x.payee,'list="engCashParties" required'))}${field('الحساب النقدي',`<select name="paymentChannel"><option value="cash">الصندوق</option><option value="bank" ${x.paymentChannel==='bank'||x.paymentMode==='bank'?'selected':''}>المصرف</option></select>`)}${kind==='payment'||id?field('نوع المصروف',input('category','text',x.category||'مصروف هندسي')):''}${field('المبلغ بالدينار',input('amount','number',x.amount||'','min="0.01" step="0.01" required'))}${kind==='payment'||id?field('رقم الوصل أو المرجع',input('reference','text',x.reference,'maxlength=80')):''}${id&&kind==='payment'?field('المدفوع فعلياً',input('paidAmount','number',x.paidAmount??x.amount,'min="0" step="0.01" required')):''}${field('البيان',`<textarea name="memo" rows="3">${esc(x.memo)}</textarea>`)}</div><datalist id="engCashParties">${[...m.contacts,...m.payees].filter(p=>!p.projectId||p.projectId===(x.projectId||projectId)).map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button type="submit" class="btn">حفظ السند</button></div></form>`);window.HAVoucherDesign?.decorate();bindStageFields(f,m.projects,{...x,...construction});const first=values(f);let done=false;f.onsubmit=e=>{e.preventDefault();if(done)return;try{const v=values(f);if(projectId&&!id&&fixedProject)v.projectId=projectId;const strip=o=>{const z={...o};delete z.date;return JSON.stringify(z)};v.id=id;v.revision=id?JSON.stringify(x):undefined;v.dateOnly=id&&strip(v)===strip({...first,id,revision:JSON.stringify(x)});v.stageId=v.stageId||'';v.stageItemId=v.stageItemId||'';if(!id)v.companyHeaderOverride=window.HAInvoiceLayout?.readDocumentHeader?.(f);B().commit({scope:f.dataset.engScope,type:'cash',input:v});done=true;try{B().close();B().refresh();}catch(uiError){console.error('Engineering voucher saved; view refresh failed',uiError);const notice=document.createElement('div');notice.className='notice';notice.setAttribute('role','status');notice.style.cssText='position:fixed;bottom:24px;left:12px;right:12px;z-index:3000;background:#fff4da;padding:14px;text-align:center';notice.textContent='تم حفظ السند؛ تعذر تحديث الواجهة. راجع سجل السندات قبل إعادة التسجيل.';document.body.append(notice);setTimeout(()=>notice.remove(),12000);}}catch(err){error(f,err.message);}};}
+ const f=modal((id?'تعديل ':'')+(kind==='receipt'?'سند قبض هندسي':'سند دفع هندسي'),`${(id?window.HAInvoiceLayout?.companyHeader?.(window.HAInvoiceLayout?.companyForDocument?.(window.HA_ACCOUNTING_COMPANY,x)||window.HA_ACCOUNTING_COMPANY):window.HAInvoiceLayout?.documentHeaderEditor?.(window.HA_ACCOUNTING_COMPANY,'engAdvancedCash'))||''}<form id="engAdvancedCash" class="processor-mobile-form" data-ha-voucher-kind="${kind}" data-ha-voucher-scope="engineering" data-ha-voucher-id="${esc(id)}" ${id?'data-ha-voucher-edit="1"':''}>${id?'':'<input type="hidden" name="kind" value="'+kind+'">'}<div class="form-grid">${id?field('نوع السند',`<select name="kind"><option value="receipt" ${kind==='receipt'?'selected':''}>قبض</option><option value="payment" ${kind==='payment'?'selected':''}>دفع</option></select>`):''}${field('رقم السند',input('number','text',x.number,'placeholder="تلقائي"'))}${field('التاريخ',input('date','date',x.date||today(),'required'))}${projectField(m,x.projectId||projectId,kind==='receipt'?'':!id&&fixedProject?projectId:'')}${stageFields()}${field(kind==='receipt'?'المبلغ مستلم من صاحب المشروع':'ندفع إلى',input('party','text',x.party||x.payee,'list="engCashParties" required'))}${field('الحساب النقدي',`<select name="paymentChannel"><option value="cash">الصندوق</option><option value="bank" ${x.paymentChannel==='bank'||x.paymentMode==='bank'?'selected':''}>المصرف</option></select>`)}${kind==='payment'||id?field('نوع المصروف',input('category','text',x.category||'مصروف هندسي')):''}${field('المبلغ بالدينار',input('amount','number',x.amount||'','min="0.01" step="0.01" required'))}${kind==='payment'||id?field('رقم الوصل أو المرجع',input('reference','text',x.reference,'maxlength=80')):''}${id&&kind==='payment'?field('المدفوع فعلياً',input('paidAmount','number',x.paidAmount??x.amount,'min="0" step="0.01" required')):''}${field('البيان',`<textarea name="memo" rows="3">${esc(x.memo)}</textarea>`)}</div><datalist id="engCashParties">${[...m.contacts,...m.payees].filter(p=>!p.projectId||p.projectId===(x.projectId||projectId)).map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button type="submit" class="btn">حفظ السند</button></div></form>`);window.HAVoucherDesign?.decorate();if(kind==='receipt')bindEngineeringReceipt(f,m,x,{...x,...construction});else bindStageFields(f,m.projects,{...x,...construction});const first=values(f);let done=false;f.onsubmit=e=>{e.preventDefault();if(done)return;try{const v=values(f);if(projectId&&!id&&fixedProject&&kind!=='receipt')v.projectId=projectId;if(kind==='receipt'&&!v.projectId)fail('اختَر المشروع حتى يتسجل القبض بحسابه.');const strip=o=>{const z={...o};delete z.date;return JSON.stringify(z)};v.id=id;v.revision=id?JSON.stringify(x):undefined;v.dateOnly=id&&strip(v)===strip({...first,id,revision:JSON.stringify(x)});v.stageId=v.stageId||'';v.stageItemId=v.stageItemId||'';if(kind==='receipt')v.ownerReceipt=!!x.ownerReceipt||!id;if(!id)v.companyHeaderOverride=window.HAInvoiceLayout?.readDocumentHeader?.(f);B().commit({scope:f.dataset.engScope,type:'cash',input:v});done=true;try{B().close();B().refresh();}catch(uiError){console.error('Engineering voucher saved; view refresh failed',uiError);const notice=document.createElement('div');notice.className='notice';notice.setAttribute('role','status');notice.style.cssText='position:fixed;bottom:24px;left:12px;right:12px;z-index:3000;background:#fff4da;padding:14px;text-align:center';notice.textContent='تم حفظ السند؛ تعذر تحديث الواجهة. راجع سجل السندات قبل إعادة التسجيل.';document.body.append(notice);setTimeout(()=>notice.remove(),12000);}}catch(err){error(f,err.message);}};}
 function material(id=''){const m=read(),p=m.materials.find(p=>p.id===id)||{},f=modal(id?'تعديل المنتج الهندسي':'إضافة منتج هندسي',`<form id="engProductForm"><div class="form-grid">${field('اسم المنتج',input('name','text',p.name,'required maxlength="100"'))}${field('الوحدة',input('unit','text',p.unit||'وحدة','required'))}${field('القسم',`<select name="categoryId">${options(m.categories,p.categoryId)}</select>`)}${!id?field('الرصيد الافتتاحي',input('qty','number',0,'min="0" step="0.001"')):''}${field('كلفة الوحدة',input('cost','number',p.cost||0,'min="0" step="0.01" '+(id?'readonly title="كلفة الدفعات تُعدل من فواتير الشراء"':'')))}${field('سعر البيع',input('salePrice','number',p.salePrice||0,'min="0" step="0.01"'))}${field('الباركود',input('barcode','text',p.barcode||''))}${field('انتهاء الصلاحية (اختياري)',input('expiryDate','date',p.expiryDate||''))}</div><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button class="btn">حفظ المنتج</button></div></form>`);f.onsubmit=e=>{e.preventDefault();try{commit(f,'material',{...values(f),id});}catch(err){error(f,err.message);}};}
 function movement(kind='writeoff',id=''){const m=read(),x=m.writeoffs.find(w=>w.id===id)||{},f=modal(kind==='use'?'استهلاك مواد مشروع':'إخراج تالف أو منتهي',`<form id="engUseForm"><div class="form-grid">${field('المنتج',`<select name="materialId" required>${options(m.materials,x.materialId||'',false)}</select>`)}${field('المشروع',`<select name="projectId">${options(m.projects,x.projectId)}</select>`)}${field('التاريخ',input('date','date',x.date||today(),'required'))}${field('الكمية',input('qty','number',x.qty||'','min="0.001" step="0.001" required'))}${field('السبب / الملاحظات',input('memo','text',x.note||'','required'))}</div><p class="hint">يسحب من دفعات المخزون بالكلفة؛ لا ينشئ دفعة نقدية أو ديناً، ولا يغير الوصل الأصلي.</p><div class="form-actions"><button type="button" data-engx="cancel" class="btn secondary">إلغاء</button><button class="btn">حفظ الإخراج</button></div></form>`);f.onsubmit=e=>{e.preventDefault();try{commit(f,'writeoff',{...values(f),kind,id,revision:id?JSON.stringify(x):undefined});}catch(err){error(f,err.message);}};}
 function settle(id){
