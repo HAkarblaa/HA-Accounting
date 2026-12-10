@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-chat-v177">
+<meta name="ha-app-build" content="20261210-gemini-assistant-commands-v178">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1251,12 +1251,12 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
      </div>
      <div id="assistantAccountOptions" hidden>
       <label><input id="assistantAccess" type="checkbox"> تفعيل المحادثة</label>
-      <label><input id="assistantCanOpen" type="checkbox"> السماح بفتح النماذج والكشوفات</label>
+      <label><input id="assistantCanOpen" type="checkbox"> السماح بفتح الأقسام والنماذج والكشوفات والبحث</label>
       <button class="btn secondary small" id="assistantSaveAccess" type="button">حفظ الصلاحيات</button>
      </div>
      <p id="assistantAccessStatus" role="status"></p>
     </details>
-    <label class="field">اكتب سؤالك<textarea name="question" rows="3" maxlength="1000" placeholder="مثلاً: جهّز مسودة سند قبض لحسين بـ50 ألف"></textarea></label>
+    <label class="field">اكتب سؤالك<textarea name="question" rows="3" maxlength="1000" placeholder="مثلاً: افتح المشتريات أو ابحث عن فاتورة برقمها"></textarea></label>
     <div class="assistant-media-actions">
      <button class="btn secondary" type="button" id="assistantRecord">🎙 تسجيل صوت</button>
      <button class="btn secondary" type="button" id="assistantAttach">إرفاق وسائط</button>
@@ -11238,6 +11238,33 @@ const workspaceCommandAliases={
  inventory:'مخزون جرد كميات مواد اصناف',
  treasury:'صندوق مصرف نقد حسابات القبض والدفع سندات'
 };
+function workspaceAssistantOptions(){
+ if(!document.querySelector('.layout.authenticated'))return {context:'',options:[]};
+ const mode=workspaceNavigationMode();
+ const scope=mode==='engineering'||mode==='generator'?mode:workspaceSearchScope()||mode;
+ const project=scope==='engineering'?currentEngineeringProject():null;
+ const context=JSON.stringify([KEY,mode,scope,project?.id||'',document.body.classList.contains('ha-staff-mode')]);
+ const rows=workspaceNavigationOptions(scope);
+ if(!document.body.classList.contains('ha-staff-mode')){
+  const financial=document.querySelector('.top-actions [data-financial-overview]:not([hidden]):not(:disabled)');
+  if(financial)rows.unshift({key:'report:financial',label:'الكشف المالي الشامل',open:()=>financial.click()});
+  const search=document.querySelector('#engineeringTopSearch:not([hidden]) input, #workspaceTopSearch:not([hidden]) input');
+  if(search)rows.unshift({key:'search:records',label:'بحث بالاسم أو الباركود أو رقم المستند وعرض نتائج السجلات',open:query=>{
+   search.value=query;search.focus();search.dispatchEvent(new Event('input',{bubbles:true}));
+  }});
+  if(scope==='engineering'&&window.HA_ENGINEERING_BRIDGE?.allowed()){
+   if(project)rows.push({key:'action:project-picker',label:'اختيار مشروع آخر',open:showEngineeringProjectPicker});
+   const available=new Set(project?['material','purchase','return','transfer','usage','stocktake','expense','customer','supplier','contribution']:[]);
+   for(const [id,label] of engineeringQuickLabels){
+    if(available.has(id))rows.push({key:'action:'+id,label:'إضافة '+label,open:()=>engineeringQuickStart('',null,id)});
+   }
+  }
+  if(scope==='processor')rows.push({key:'action:return',label:'مرتجع جديد',open:()=>processorReturnChooseModal()});
+  else if(scope!=='engineering'&&moduleAllowsPage('returns'))rows.push({key:'action:return',label:'مرتجع جديد',open:()=>sharedReturnForm()});
+ }
+ const unique=new Map(rows.map(row=>[row.key,row]));
+ return {context,options:[...unique.values()].slice(0,62)};
+}
 function workspaceCommandMatches(scope,query){
  const terms=query.split(' ');
  const ranked=workspaceNavigationOptions(scope).map(row=>{
@@ -11255,7 +11282,7 @@ function workspaceCommandSuggestions(commands){
 }
 window.HA_WORKSPACE_NAVIGATION={
  mode:workspaceNavigationMode,scope:workspaceSearchScope,options:workspaceNavigationOptions,
- showProjectPicker:showEngineeringProjectPicker
+ showProjectPicker:showEngineeringProjectPicker, assistantOptions:workspaceAssistantOptions
 };
 function workspaceSearchAdd(scope,query){
  if(workspaceSearchScope()!==scope)return;
@@ -12184,8 +12211,7 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
  const saveAccess=document.getElementById('assistantSaveAccess');
  const newChat=document.getElementById('assistantNewChat');
  const messages=[];
- const actionLabels={receipt:'فتح سند قبض',payment:'فتح سند دفع',financial:'فتح الكشف المالي الشامل'};
- let accountKey='',loadedLogin='',managing=false;
+ let accountKey='',loadedLogin='',managing=false,canOpen=false;
  const send=form.querySelector('[type="submit"]');
  const file=form.elements.namedItem('media');
  const question=form.elements.namedItem('question');
@@ -12226,18 +12252,14 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   }
   return {...result.data,accountKey:currentAccount};
  }
- function resolveAction(action){
-  if(!document.querySelector('.layout.authenticated')||document.body.classList.contains('ha-staff-mode'))return;
-  if(action==='financial'){
-   const button=document.querySelector('.top-actions [data-financial-overview]:not([hidden]):not(:disabled)');
-   if(button)return ()=>button.click();
-   return;
-  }
-  const navigation=window.HA_WORKSPACE_NAVIGATION;
-  if(!navigation||!['receipt','payment'].includes(action))return;
-  const mode=navigation.mode();
-  const scope=mode==='engineering'||mode==='generator'?mode:navigation.scope()||mode;
-  return navigation.options(scope).find(option=>option.key==='action:'+action)?.open;
+ function assistantOptions(){
+  return window.HA_WORKSPACE_NAVIGATION?.assistantOptions()||{context:'',options:[]};
+ }
+ function resolveAction(command){
+  if(!canOpen||!command)return;
+  const {context,options}=assistantOptions();
+  if(context!==command.context)return;
+  return options.find(option=>option.key===command.key);
  }
  function showConversation(){
   conversation.hidden=false;
@@ -12251,14 +12273,15 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
    const content=document.createElement('div');
    content.textContent=message.text;
    bubble.append(speaker,content);
-   if(actionLabels[message.action]&&resolveAction(message.action)){
+   const option=resolveAction(message.command);
+   if(option){
     const button=document.createElement('button');
     button.type='button';button.className='btn secondary small';
-    button.textContent=actionLabels[message.action];
+    button.textContent=message.command.query?'بحث عن '+message.command.query:option.label;
     button.onclick=()=>{
-     const open=resolveAction(message.action);
+     const open=resolveAction(message.command)?.open;
      if(!ready||!open)return;
-     preview.close();open();
+     preview.close();open(message.command.query);
     };
     bubble.append(button);
    }
@@ -12327,7 +12350,7 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   if(preview.open)return;
   if(typeof preview.showModal!=='function'){window.alert('افتح المساعد بمتصفح محدّث.');return;}
   const current=++session;
-  ready=false;busy=false;starting=false;managing=false;loadedLogin='';controls();lookup.disabled=false;saveAccess.disabled=false;
+  ready=false;busy=false;starting=false;managing=false;canOpen=false;loadedLogin='';controls();lookup.disabled=false;saveAccess.disabled=false;
   permissions.hidden=true;permissions.open=false;accountOptions.hidden=true;accountStatus.textContent='';conversation.hidden=true;
   answer.hidden=true;
   status.textContent='جارٍ التحقق من حسابك…';
@@ -12336,7 +12359,7 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
    const result=await request({kind:'status'});
    if(current!==session||!preview.open)return;
    if(accountKey!==result.accountKey){messages.length=0;accountKey=result.accountKey;}
-   permissions.hidden=!result.usage.admin;
+   permissions.hidden=!result.usage.admin;canOpen=!!result.usage.canOpen;
    showConversation();showUsage(result.usage);ready=true;controls();
   }catch(error){if(current===session&&preview.open)status.textContent=error.message;}
  });
@@ -12424,14 +12447,19 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
    pending={role:'user',text:typedText};
    messages.push(pending);
    showConversation();
-   const body={kind:media?.kind||'text',text,history};
+   const {context,options}=assistantOptions();
+   const commands=canOpen?options.map(({key,label})=>[key,label]):[];
+   const body={kind:media?.kind||'text',text,history,commands};
    if(media)body.media={mimeType:media.mimeType,data:await readMedia(media.blob)};
    if(current!==session||!preview.open)return;
    const result=await request(body);
    if(current!==session||!preview.open)return;
    showUsage(result.usage);
    if(result.accountKey!==accountKey){messages.length=0;showConversation();return;}
-   messages.push({role:'model',text:result.answer,action:result.usage.canOpen?result.action:undefined});
+   canOpen=!!result.usage.canOpen;
+   const match=canOpen&&commands.find(([key])=>key===result.action);
+   const command=match?{context,key:match[0],query:result.query}:undefined;
+   messages.push({role:'model',text:result.answer,command});
    if(messages.length>80)messages.splice(0,messages.length-80);
    showConversation();
    question.value='';clearMedia();
