@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-review-v179">
+<meta name="ha-app-build" content="20261210-gemini-assistant-workspace-v180">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -3756,7 +3756,7 @@ function processorSaveWriteoff(input,id=''){return processorReturnAtomic(()=>{pr
 function processorWriteoffModal(id='',usage=false){processorEnsure();const old=id?processorData.batchAdjustments.find(a=>a.id===id&&a.source==='writeoff'):null;if(id&&!old)return;const consumed=usage||old?.reason==='consumed';if(!processorData.products.length){alert('أضف منتجاً للمخزون أولاً.');return;}openModal(consumed?(old?'تعديل استهلاك داخلي':'تسجيل مواد مستهلكة'):old?'تعديل إخراج تالف أو منتهي':'إخراج تالف أو منتهي من المخزون',`<form id="processorWriteoffForm"><p class="notice">${consumed?'ينقص المخزون ويُسجّل مصروف استخدام داخلي بكلفة الدفعات المستهلكة.':'ينقص المخزون وتُسجّل خسارة بكلفة الدفعات المستهلكة.'} لا ينشأ سند قبض أو دفع، ولا تتغير ديون الزبائن والمجهزين. الإخراج الجديد بتاريخ اليوم.</p><div class="form-grid"><div class="field"><label>المنتج</label><select name="productId">${processorData.products.map(p=>`<option value="${esc(p.id)}" ${String(old?.productId)===String(p.id)?'selected':''}>${esc(p.name)} · الرصيد ${+p.qty||0} ${esc(p.unit||'قطعة')}</option>`).join('')}</select></div><div class="field"><label>الكمية الخارجة</label><input type="number" name="qty" min="0.001" step="0.001" value="${old?-old.delta:''}" required></div><div class="field"><label>السبب</label><select name="reason">${consumed?'<option value="consumed" selected>استهلاك داخلي</option>':`<option value="damaged" ${old?.reason==='damaged'?'selected':''}>تالف</option><option value="expired" ${old?.reason==='expired'?'selected':''}>منتهي الصلاحية</option>`}</select></div><div class="field"><label>التاريخ</label><input type="text" value="${fmtDate(old?.date||iso())}" readonly></div><div class="field full"><label>ملاحظات</label><textarea name="note" maxlength="1000">${esc(old?.note||'')}</textarea></div></div><p class="hint">الكلفة تُحسب حسب أقدم دفعات المخزون، وليست سعر البيع. لا يتم إخراج المنتهي تلقائياً؛ اختر الكمية التي خرجت فعلاً. تعديل حركة لها حركات مخزون أحدث يتطلب مراجعتها أولاً.</p>${window.HAInvoiceLayout?.renderEdits?.(old?.editHistory)||''}<div class="form-actions"><button class="btn">حفظ الإخراج</button><button type="button" id="cancelModal" class="btn secondary">إلغاء</button></div></form>`);const form=document.getElementById('processorWriteoffForm');document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();form.addEventListener('save-data',ev=>{ev.preventDefault();try{const data=new FormData(form);processorSaveWriteoff({productId:data.get('productId'),qty:data.get('qty'),reason:data.get('reason'),note:data.get('note')},id);document.getElementById('modal').close();render();if(consumed)go('processor-consumption');else processorWriteoffRegister();}catch(error){processorFormError(form,error.message);}});}
 function processorWriteoffRegister(){processorEnsure();openModal('سجل التالف والمنتهي من المخزون',`<p class="notice">إجمالي الخسارة بالكلفة: <b>${engineeringMoney(processorData.batchAdjustments.filter(a=>a.source==='writeoff'&&a.reason!=='consumed').reduce((n,a)=>n+(+a.totalCost||0),0))}</b>. خسارة مخزون، وليست دفعة نقدية.</p><div class="table-wrap">${table(['الرقم','التاريخ','المنتج','الكمية','السبب','الخسارة بالكلفة','الملاحظات','إجراء'],processorWriteoffRows('','9999-12-31',true,true),'لا توجد حركات تالف أو منتهي.')}</div><div class="form-actions"><button type="button" class="btn" data-processor-writeoff="new">＋ إخراج جديد</button><button type="button" class="btn secondary" data-print-modal>طباعة السجل</button></div>`);}
 
-function processorInventory(){processorEnsure();const list=processorInventoryCategory==='all'?processorData.products:processorInventoryCategory==='uncategorized'?processorData.products.filter(p=>!p.categoryId):processorData.products.filter(p=>p.categoryId===processorInventoryCategory),rows=list.map(p=>`<tr class="processor-expiry-${productExpiryInfo(p)?.status||'none'}"><td>${esc(p.name)}${p.expiryDate?`<div>${productExpiryBadge(p)}</div>`:''}${p.requiresExchangeRateReview?'<small class="processor-review-badge">⭐ يحتاج مراجعة سعر الصرف</small>':''}${p.requiresReview?'<small class="processor-review-badge">⭐ يحتاج مراجعة بيانات المادة</small>':''}</td><td>${esc(processorData.categories.find(c=>c.id===p.categoryId)?.name||'بدون قسم')}</td><td>${esc(p.unit||'قطعة')}</td><td class="num">${+p.qty||0}</td><td>${processorCostLotsMarkup(p)}</td><td class="num">${engineeringMoney(p.price)}</td><td><div class="processor-inventory-actions"><button class="btn secondary small" data-processor-product-lots="${esc(p.id)}">دفعات الشراء</button>${p.requiresReview?`<button class="btn small" data-processor-product-review="${esc(p.id)}">تمت المراجعة</button>`:''}<button class="btn secondary small" data-processor-product-edit="${esc(p.id)}">تعديل</button><button class="btn danger small" data-processor-product-delete="${esc(p.id)}">حذف</button></div></td></tr>`).join(''),tabs=`<div class="toolbar" aria-label="أقسام مخزون المعالجات"><button type="button" class="btn ${processorInventoryCategory==='all'?'':'secondary'} small" data-processor-inventory-category="all">الكل (${processorData.products.length})</button>${processorData.categories.map(c=>`<button type="button" class="btn ${processorInventoryCategory===c.id?'':'secondary'} small" data-processor-inventory-category="${esc(c.id)}">${esc(c.name)} (${processorData.products.filter(p=>p.categoryId===c.id).length})</button>`).join('')}<button type="button" class="btn ${processorInventoryCategory==='uncategorized'?'':'secondary'} small" data-processor-inventory-category="uncategorized">بدون قسم (${processorData.products.filter(p=>!p.categoryId).length})</button></div>`;return `<div class="engineering-page">${head('مخزون المعالجات','هذا المخزون وأقسامه منفصلة عن مواد مشاريع الهندسة',`${processorNav()}<button class="btn secondary" data-go="processor-stocktake">جرد المخزون</button><button class="btn secondary" data-processor-report-kind="inventory">كشف رصيد المخزون</button><button class="btn secondary" data-processor-add-category>＋ إضافة قسم</button><button class="btn secondary" data-processor-stock-return="1">إرجاع للمجهز</button><button class="btn secondary" data-processor-writeoff="new">إخراج تالف / منتهي</button><button class="btn secondary" data-processor-writeoff-register="1">سجل التالف والمنتهي</button><button class="btn" data-processor-add-product>＋ إضافة منتج</button>`)}<section class="panel processor-inventory-list">${tabs}<p class="notice">🟠 برتقالي: تنتهي خلال 30 يوماً أو اليوم · 🔴 أحمر: منتهية · بدون تاريخ: بدون تنبيه صلاحية.</p><p class="hint processor-cost-note">كل دفعة شراء تحتفظ بكلفتها وكميتها المتبقية بشكل مستقل. سعر البيع موحّد للصنف ويُطبّق على كل الدفعات.</p>${table(['المنتج','القسم','الوحدة','إجمالي الكمية','كلفة كل دفعة متبقية','سعر البيع الموحد','إجراء'],rows,'أضف أول منتج للمخزون.')}</section></div>`}
+function processorInventory(){processorEnsure();const list=processorInventoryCategory==='all'?processorData.products:processorInventoryCategory==='uncategorized'?processorData.products.filter(p=>!p.categoryId):processorData.products.filter(p=>p.categoryId===processorInventoryCategory),rows=list.map(p=>`<tr class="processor-expiry-${productExpiryInfo(p)?.status||'none'}"><td>${p.imageUrl?productImage(p,true):''}${esc(p.name)}${p.expiryDate?`<div>${productExpiryBadge(p)}</div>`:''}${p.requiresExchangeRateReview?'<small class="processor-review-badge">⭐ يحتاج مراجعة سعر الصرف</small>':''}${p.requiresReview?'<small class="processor-review-badge">⭐ يحتاج مراجعة بيانات المادة</small>':''}</td><td>${esc(processorData.categories.find(c=>c.id===p.categoryId)?.name||'بدون قسم')}</td><td>${esc(p.unit||'قطعة')}</td><td class="num">${+p.qty||0}</td><td>${processorCostLotsMarkup(p)}</td><td class="num">${engineeringMoney(p.price)}</td><td><div class="processor-inventory-actions"><button class="btn secondary small" data-processor-product-lots="${esc(p.id)}">دفعات الشراء</button>${p.requiresReview?`<button class="btn small" data-processor-product-review="${esc(p.id)}">تمت المراجعة</button>`:''}<button class="btn secondary small" data-processor-product-edit="${esc(p.id)}">تعديل</button><button class="btn danger small" data-processor-product-delete="${esc(p.id)}">حذف</button></div></td></tr>`).join(''),tabs=`<div class="toolbar" aria-label="أقسام مخزون المعالجات"><button type="button" class="btn ${processorInventoryCategory==='all'?'':'secondary'} small" data-processor-inventory-category="all">الكل (${processorData.products.length})</button>${processorData.categories.map(c=>`<button type="button" class="btn ${processorInventoryCategory===c.id?'':'secondary'} small" data-processor-inventory-category="${esc(c.id)}">${esc(c.name)} (${processorData.products.filter(p=>p.categoryId===c.id).length})</button>`).join('')}<button type="button" class="btn ${processorInventoryCategory==='uncategorized'?'':'secondary'} small" data-processor-inventory-category="uncategorized">بدون قسم (${processorData.products.filter(p=>!p.categoryId).length})</button></div>`;return `<div class="engineering-page">${head('مخزون المعالجات','هذا المخزون وأقسامه منفصلة عن مواد مشاريع الهندسة',`${processorNav()}<button class="btn secondary" data-go="processor-stocktake">جرد المخزون</button><button class="btn secondary" data-processor-report-kind="inventory">كشف رصيد المخزون</button><button class="btn secondary" data-processor-add-category>＋ إضافة قسم</button><button class="btn secondary" data-processor-stock-return="1">إرجاع للمجهز</button><button class="btn secondary" data-processor-writeoff="new">إخراج تالف / منتهي</button><button class="btn secondary" data-processor-writeoff-register="1">سجل التالف والمنتهي</button><button class="btn" data-processor-add-product>＋ إضافة منتج</button>`)}<section class="panel processor-inventory-list">${tabs}<p class="notice">🟠 برتقالي: تنتهي خلال 30 يوماً أو اليوم · 🔴 أحمر: منتهية · بدون تاريخ: بدون تنبيه صلاحية.</p><p class="hint processor-cost-note">كل دفعة شراء تحتفظ بكلفتها وكميتها المتبقية بشكل مستقل. سعر البيع موحّد للصنف ويُطبّق على كل الدفعات.</p>${table(['المنتج','القسم','الوحدة','إجمالي الكمية','كلفة كل دفعة متبقية','سعر البيع الموحد','إجراء'],rows,'أضف أول منتج للمخزون.')}</section></div>`}
 function processorRepresentativeModal(id=''){processorEnsure();const old=processorData.representatives.find(x=>String(x.id)===String(id));openModal(old?'تعديل مندوب للمعالجات':'إضافة مندوب للمعالجات',`<form id="processorRepresentativeForm"><div class="form-grid"><div class="field"><label>اسم المندوب</label><input name="name" maxlength="100" required value="${esc(old?.name||'')}"></div><div class="field"><label>رقم الهاتف</label><input name="phone" type="tel" value="${esc(old?.phone||'')}"></div><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" value="${esc(old?.email||'')}"></div><div class="field"><label>العنوان</label><input name="address" value="${esc(old?.address||'')}"></div><div class="field full"><label>ملاحظات</label><textarea name="note" rows="2">${esc(old?.note||'')}</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إلغاء</button><button class="btn">حفظ المندوب</button></div></form>`);const f=document.getElementById('processorRepresentativeForm');document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();f.addEventListener('save-data',e=>{e.preventDefault();const d=new FormData(f),name=String(d.get('name')||'').trim();if(processorData.representatives.some(r=>r.id!==old?.id&&r.name.trim().toLowerCase()===name.toLowerCase())){alert('اسم المندوب مسجل مسبقاً.');return}const row={id:old?.id||uid(),name,phone:String(d.get('phone')||'').trim(),email:String(d.get('email')||'').trim(),address:String(d.get('address')||'').trim(),note:String(d.get('note')||'').trim()};if(old)Object.assign(old,row);else processorData.representatives.push(row);processorSave();document.getElementById('modal').close();render()})}
 function processorRepresentativeInvoiceTotals(doc){
  const items=doc.items||[];
@@ -6332,6 +6332,7 @@ function openEngineeringSearchCard(result,filters){
   ...engineeringSearchDetails(result),['الملاحظات',r.note||r.memo]];
  let body=accountingRecordSummary(searchFilledFields(fields));
  if(kind==='material'){
+  if(r.imageUrl)body=productImage(r,true)+body;
   const projectQty=new Map();
   for(const batch of r.batches||[])projectQty.set(batch.projectId,(projectQty.get(batch.projectId)||0)+dsNumber(batch.qty));
   if(projectQty.size)body+='<h3>الرصيد حسب المشروع</h3>'+table(['المشروع','الكمية'],[...projectQty].map(([id,qty])=>
@@ -11240,6 +11241,101 @@ const workspaceCommandAliases={
  inventory:'مخزون جرد كميات مواد اصناف',
  treasury:'صندوق مصرف نقد حسابات القبض والدفع سندات'
 };
+function assistantRecordRows(scope,operation){
+ if(!document.querySelector('.layout.authenticated')||document.body.classList.contains('ha-staff-mode'))return [];
+ if(scope==='engineering'){
+  if(!window.HA_ENGINEERING_BRIDGE?.allowed())return [];
+  const active=currentEngineeringProject();
+  return engineeringSearchRecords().flatMap(row=>{
+   if(active&&row.projectId&&row.projectId!==active.id)return [];
+   const ref=engineeringFullSubject(row),record=engineeringFullSource(ref);
+   if(!record||(operation==='photo'?ref.kind!=='material':!engineeringFullActions(ref).includes(operation)))return [];
+   return [{...row,key:ref.kind+':'+ref.id+':'+ref.projectId,label:row.type,record,
+    apply:()=>engineeringFullApply(operation,ref)}];
+  });
+ }
+ const rows=workspaceSearchBook(scope)?.rows||[];
+ return rows.filter(row=>operation==='photo'?row.kind==='product'&&scope!=='workshop':
+  (operation==='edit'?workspaceSearchCanEdit:workspaceSearchCanDelete)(scope,row))
+  .map(row=>({...row,apply:()=>workspaceSearchAction(scope,row,operation)}));
+}
+function assistantRecordMatches(rows,query){
+ const term=normalizeEngineeringSearch(query);
+ if(!term)return [];
+ const digits=searchBarcodeKey(term);
+ const exact=row=>[row.record.name,row.record.number,row.title].some(value=>value&&normalizeEngineeringSearch(value)===term)||
+  !!digits&&row.barcodes?.includes(digits);
+ const matched=rows.filter(exact);
+ if(matched.length)return matched.slice(0,20);
+ return rows.filter(row=>[row.record.name,row.record.number,row.title].some(value=>value&&
+  term.split(' ').every(word=>normalizeEngineeringSearch(value).includes(word)))).slice(0,20);
+}
+function assistantSavePhoto(scope,key,expected,image){
+ if(!/^data:image\/(png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)||image.length>1_200_000)
+  throw Error('حجم الصورة أكبر من الحد. قلّل الدقة وجرب مرة ثانية.');
+ const row=assistantRecordRows(scope,'photo').find(item=>item.key===key);
+ if(!row||JSON.stringify(row.record)!==expected)throw Error('بيانات المنتج تغيّرت. افتح معاينة جديدة.');
+ const update=()=>{
+  row.record.imageUrl=image;
+  if(scope==='processor')delete row.record.imageData;
+ };
+ if(scope==='processor')processorReturnAtomic(update);
+ else sharedReturnAtomic(update);
+ render();
+}
+function assistantActivity(scope){
+ const today=iso(),start=new Date();
+ start.setDate(start.getDate()-6);
+ const from=dateISO(start);
+ let docs=[],products=[],activeLabel='';
+ if(scope==='engineering'){
+  if(!window.HA_ENGINEERING_BRIDGE?.allowed())return '';
+  const project=currentEngineeringProject();
+  activeLabel=project?.name||'الهندسة المعمارية';
+  docs=state.engineeringTransactions.filter(row=>!row.sharedReturnId&&(!project||row.projectId===project.id));
+ }else if(scope==='processor'){
+  processorEnsure();
+  activeLabel='المعالجات';
+  docs=[...processorData.docs,...state.entries.filter(row=>row.processorVoucher)];
+  products=processorData.products;
+ }else if(scope==='workshop'){
+  activeLabel='الورشة';
+  docs=state.yemen?.invoices||[];
+ }else if(scope&&scope!=='generator'){
+  activeLabel=expandedOverviewLabels[scope]||'الحساب الحالي';
+  const data=expandedOverviewData(scope);
+  docs=[...data.docs.filter(row=>moduleAllowsPage(row.kind==='sale'?'sales':'purchases')),
+   ...(moduleAllowsPage('treasury')||scope==='personal'?data.entries:[])];
+  if(moduleAllowsPage('inventory'))products=state.products;
+ }else return '';
+ const dated=docs.filter(row=>row.date>=from&&row.date<=today);
+ const current=dated.filter(row=>row.date===today);
+ const sales=dated.filter(row=>row.kind==='sale');
+ const buys=current.filter(row=>row.kind==='purchase'||row.type==='material_purchase');
+ const receipts=current.filter(row=>row.kind==='receipt'||row.type==='receipt');
+ const payments=current.filter(row=>row.kind==='payment'||row.type==='expense'||row.type==='purchase_payment');
+ const top=new Map();
+ for(const sale of sales)for(const line of sale.items||[]){
+  const name=line.name||line.productName,unit=line.unit||'وحدة';
+  if(!name)continue;
+  const id=JSON.stringify([name,unit]),qty=dsNumber(line.qty);
+  top.set(id,(top.get(id)||0)+qty);
+ }
+ const highest=[...top].filter(([,qty])=>qty>0).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([key,qty])=>{
+  const [name,unit]=JSON.parse(key);
+  return name+' '+dsRound(qty)+' '+unit;
+ });
+ const low=products.filter(row=>dsNumber(row.minQty)>0&&dsNumber(row.qty)<=dsNumber(row.minQty)).slice(0,5).map(row=>row.name);
+ const summary=[activeLabel+' · '+fmtDate(today)];
+ if(current.length)summary.push('اليوم '+current.length+' حركة مسجّلة، منها '+current.filter(row=>row.kind==='sale').length+' مبيعات، '+buys.length+' مشتريات، '+receipts.length+' قبض، '+payments.length+' دفع.');
+ else summary.push('اليوم ماكو حركات مسجّلة بهالقسم. راجع الاتصال والمزامنة إذا سجلت من جهاز ثاني.');
+ summary.push('آخر 7 أيام '+dated.length+' حركة مسجّلة.');
+ if(highest.length)summary.push('الأصناف الأعلى بالكمية المسجّلة بسطور البيع: '+highest.join('، ')+'.');
+ if(low.length)summary.push('مقترح · راجع إعادة طلب الأصناف اللي واصلة للحد الأدنى: '+low.join('، ')+'.');
+ else if(highest.length)summary.push('مقترح · راجع أرصدة الأصناف الأسرع حركة قبل طلب الدفعة الجاية.');
+ if(!current.length&&dated.length)summary.push('مقترح · افتح سجل اليوم وتأكّد من الحركات المعلّقة قبل إقفال الصندوق.');
+ return summary.join('\n');
+}
 function workspaceAssistantOptions(){
  if(!document.querySelector('.layout.authenticated'))return {context:'',options:[]};
  const mode=workspaceNavigationMode();
@@ -11248,6 +11344,15 @@ function workspaceAssistantOptions(){
  const context=JSON.stringify([KEY,mode,scope,project?.id||'',document.body.classList.contains('ha-staff-mode')]);
  const rows=workspaceNavigationOptions(scope);
  if(!document.body.classList.contains('ha-staff-mode')){
+  if(scope!=='generator')rows.unshift(
+   {key:'record:edit',label:'تعديل بيانات سجل قديم بعد العثور عليه بالاسم أو الرقم'},
+   {key:'record:delete',label:'معاينة حذف سجل قديم بالاسم أو الرقم'},
+   {key:'analysis:activity',label:'تحليل نشاط اليوم والأسبوع والمقترحات من سجلات الحساب'},
+  );
+  if(scope==='processor'||scope==='engineering'||scope!=='workshop'&&moduleAllowsPage('inventory'))
+   rows.unshift({key:'media:product',label:'تنظيف خلفية الصورة وحفظها على المنتج الموجود بالاسم أو الباركود'});
+  rows.unshift({key:'interface:shortcuts',label:'إضافة أو حذف أو ترتيب اختصارات واجهة القسم'});
+
   const financial=document.querySelector('.top-actions [data-financial-overview]:not([hidden]):not(:disabled)');
   if(financial)rows.unshift({key:'report:financial',label:'الكشف المالي الشامل',open:()=>financial.click()});
   const search=document.querySelector('#engineeringTopSearch:not([hidden]) input, #workspaceTopSearch:not([hidden]) input');
@@ -11311,7 +11416,7 @@ function workspaceCommandSuggestions(commands){
 }
 window.HA_WORKSPACE_NAVIGATION={
  mode:workspaceNavigationMode,scope:workspaceSearchScope,options:workspaceNavigationOptions,
- showProjectPicker:showEngineeringProjectPicker, assistantOptions:workspaceAssistantOptions
+ showProjectPicker:showEngineeringProjectPicker, assistantOptions:workspaceAssistantOptions, assistantRecords:assistantRecordRows, assistantMatches:assistantRecordMatches, assistantActivity, assistantSavePhoto, assistantAccount:()=>KEY, assistantModal:openModal
 };
 function workspaceSearchAdd(scope,query){
  if(workspaceSearchScope()!==scope)return;
@@ -11456,7 +11561,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=177"></script>
+<script defer src="./ha-app-update.js?v=180"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -11782,7 +11887,7 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   const middle=options.filter(option=>option.key!==home);
   const valid=new Set(middle.map(option=>option.key));
   const key=mode+(project?':project':'');
-  const configured=saved[key];
+  const configured=saved[JSON.stringify([window.HA_WORKSPACE_NAVIGATION.assistantAccount(),key])]??saved[key];
   const defaultsValid=[...new Set([...defaults.filter(id=>valid.has(id)),...middle.map(option=>option.key)])];
   const chosen=Array.isArray(configured)?configured.map(id=>valid.has(id)?id:''):defaultsValid;
   if(project&&Array.isArray(configured)){
@@ -11831,12 +11936,26 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
    editor.querySelector('[data-workspace-nav-error]').hidden=false;
    return;
   }
-  saved[model.key]=values;
-  try{localStorage.setItem(preference,JSON.stringify(saved));}catch{}
+  try{saveNavigation(model,values);}catch{editor.querySelector('[data-workspace-nav-error]').hidden=false;return;}
   editor.close();
   drawShortcuts();
  });
 
+ function saveNavigation(model,values){
+  const key=JSON.stringify([window.HA_WORKSPACE_NAVIGATION.assistantAccount(),model.key]);
+  const revised={...saved,[key]:values};
+  localStorage.setItem(preference,JSON.stringify(revised));
+  saved=revised;
+ }
+ window.HA_ASSISTANT_SHORTCUTS={
+  read:()=>{const model=navigationModel();return {middle:model.middle.map(({key,label})=>({key,label})),slots:model.slots};},
+  save:values=>{
+   const model=navigationModel(),allowed=new Set(model.middle.map(option=>option.key));
+   if(values.length!==3||values.some(key=>key&&!allowed.has(key))||
+    new Set(values.filter(Boolean)).size!==values.filter(Boolean).length)throw Error('اختَر اختصارات مختلفة ومتاحة بهالقسم.');
+   saveNavigation(model,values);drawShortcuts();
+  },
+ };
  window.HA_DRAW_ACCOUNTING_TABS=drawTabs;
  window.HA_BOTTOM_SHORTCUTS_UPDATE=drawShortcuts;
  window.HA_APP_ON_NAV=(p,options={})=>{
@@ -12227,6 +12346,9 @@ html body #assistantReviewHost>#modal[data-assistant-embedded][open]{
  overflow:visible!important;box-shadow:none!important;border:1px solid #cbdde3;border-radius:9px;
 }
 html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height:auto!important;overflow:visible!important}
+#assistantReviewHost .assistant-photo-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#assistantReviewHost .assistant-photo-pair img{display:block;width:100%;height:160px;object-fit:contain;background:#e4ebef}
+#assistantReviewHost .assistant-record-row{display:block;width:100%;margin:4px 0;text-align:start}
 #assistantReviewHost[hidden]{display:none!important}
 #assistantAccountOptions input{width:auto}
 </style>
@@ -12240,8 +12362,14 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  const conversation=document.getElementById('assistantConversation');
  const reviewHost=document.getElementById('assistantReviewHost');
  const reviewModal=document.getElementById('modal');
- let review=null;
+ let review=null,lastImage=null;
  const fieldsByForm={
+  editDocumentForm:{person:'party',memo:'memo',date:'date'},
+  editProcessorInvoice:{person:'party',memo:'memo',date:'date'},
+  editEngInvoice:{person:'party',memo:'memo',date:'date'},
+  editTreasuryForm:{person:'party',amount:'amount',memo:'memo',date:'date'},
+  workspaceSearchTicketForm:{person:'customer',name:'customer',phone:'phone',memo:'note'},
+  engDirectoryPerson:{name:'name',phone:'phone',memo:'note',role:'specialty'},
   engPaymentOptional:{person:'person',amount:'amount',memo:'memo',date:'date',reference:'reference',role:'role',
    purpose:'purpose',stage:'stage',detail:'detail',material:'material',label:'label',channel:'paymentChannel'},
   engAdvancedCash:{person:'party',amount:'amount',memo:'memo',date:'date',stage:'stageId',detail:'stageItemId',channel:'paymentChannel'},
@@ -12377,6 +12505,8 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    status.textContent='تغيّر الحساب أو القسم. أعد تجهيز العملية.';
    return;
   }
+  try{review.recordCheck?.();}
+  catch(error){event.preventDefault();event.stopImmediatePropagation();status.textContent=error.message;return;}
   review.submitted=true;
   queueMicrotask(()=>{if(review)review.submitted=false;});
  },true);
@@ -12394,10 +12524,23 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   reviewHost.append(reviewModal);
   controls();
   try{
+   if(command.key==='record:edit')return recordPicker(command,'edit');
+   if(command.key==='record:delete')return recordPicker(command,'delete');
+   if(command.key==='media:product')return recordPicker(command,'photo');
+   if(command.key==='interface:shortcuts')return shortcutPreview(command);
    option.review();
+   if(!reviewModal.open)throw Error('تعذّر تجهيز المعاينة لهذا النموذج في المحادثة.');
+   fillReviewForm(command);
+  }catch(error){
+   restoreReview();
+   status.textContent=error.message||'تعذّر تجهيز المعاينة.';
+  }
+ }
+ function fillReviewForm(command){
    const form=reviewModal.querySelector('form');
    const mapping=fieldsByForm[form?.id];
-   if(!reviewModal.open||!form||!mapping)throw Error('تعذّر تجهيز المعاينة لهذا النموذج في المحادثة.');
+   if(!reviewModal.open||!form)return;
+   if(!mapping)return;
    const missing=new Set();
    let filled=0;
    for(const [key,name] of Object.entries(mapping)){
@@ -12415,10 +12558,243 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
     'راجع المعلومات واضغط زر الحفظ أو الترحيل بالنموذج.';
    form.before(note);
    reviewHost.scrollIntoView({block:'nearest'});
-  }catch(error){
-   restoreReview();
-   status.textContent=error.message||'تعذّر تجهيز المعاينة.';
+ }
+ function assistantScope(command){
+  try{return JSON.parse(command.context)[2]||'';}catch{return '';}
+ }
+ function localModal(title,html){
+  window.HA_WORKSPACE_NAVIGATION.assistantModal(title,html);
+  return reviewModal.querySelector('[data-assistant-panel]');
+ }
+ function chatNotice(text){
+  messages.push({role:'model',text});
+  showConversation();
+ }
+ function reviewStatus(root,text){root.querySelector('[role="status"]').textContent=text;}
+ function recordPicker(command,operation){
+  const nav=window.HA_WORKSPACE_NAVIGATION,scope=assistantScope(command);
+  const root=localModal('معاينة السجل',`<section data-assistant-panel>
+   <form id="assistantRecordQuery">
+    <label class="field">اسم السجل أو رقمه<input name="query" required maxlength="120"></label>
+    <button class="btn secondary" type="submit">بحث</button>
+   </form>
+   <p role="status"></p><div data-assistant-matches></div>
+  </section>`);
+  const field=root.querySelector('input'),results=root.querySelector('[data-assistant-matches]');
+  field.value=command.query||'';
+  const draw=()=>{
+   if(!resolveAction(command))return;
+   const rows=nav.assistantMatches(nav.assistantRecords(scope,operation),field.value);
+   results.replaceChildren();
+   reviewStatus(root,rows.length?'اختَر السجل حتى تراجع تفاصيله.':'ماكو سجل مطابق متاح لهالإجراء. جرّب الاسم أو الرقم الكامل.');
+   for(const row of rows){
+    const button=document.createElement('button');
+    button.type='button';button.className='btn secondary assistant-record-row';
+    button.textContent=[row.title,row.label,row.meta].filter(Boolean).join(' · ');
+    button.onclick=()=>{
+     if(!resolveAction(command))return;
+     const revision=JSON.stringify(row.record);
+     const current=()=>nav.assistantRecords(scope,operation).find(item=>item.key===row.key);
+     const validate=()=>{
+      if(!resolveAction(command))throw Error('تغيّر الحساب أو القسم.');
+      const item=current();
+      if(!item||JSON.stringify(item.record)!==revision)throw Error('السجل تغيّر. ابحث عنه من جديد.');
+      return item;
+     };
+     if(operation==='photo')return productPhotoPreview(command,row,revision);
+     if(operation==='edit'){
+      try{
+       validate().apply();
+       review.recordCheck=validate;
+       if(reviewModal.contains(root))throw Error('نموذج التعديل غير متاح لهذا السجل.');
+       fillReviewForm(command);
+      }catch(error){
+       if(root.isConnected){review.recordCheck=null;reviewStatus(root,error.message);}
+       else status.textContent=error.message;
+      }
+      return;
+     }
+     const card=document.createElement('section'),title=document.createElement('strong'),hint=document.createElement('p');
+     title.textContent='حذف · '+row.title;
+     const date=row.record.date,amount=row.record.amount??row.record.total;
+     hint.textContent=[row.label,row.meta,date,amount!=null?'المبلغ '+amount:''].filter(Boolean).join(' · ');
+     card.append(title,hint);
+     const confirmDelete=document.createElement('button');
+     confirmDelete.type='button';confirmDelete.className='btn danger';confirmDelete.textContent='تأكيد حذف السجل';
+     confirmDelete.onclick=()=>{
+      confirmDelete.disabled=true;
+      try{
+       review.submitted=true;
+       validate().apply();
+       if(review?.saved)restoreReview('انحذف السجل «'+row.title+'» من القسم.');
+       else if(root.isConnected)reviewStatus(root,'الحذف يحتاج إكمال تأكيد البرنامج، أو مراجعة تنبيه الارتباطات.');
+      }catch(error){if(root.isConnected)reviewStatus(root,error.message);}
+      finally{if(review)review.submitted=false;if(confirmDelete.isConnected)confirmDelete.disabled=false;}
+     };
+     const back=document.createElement('button');
+     back.type='button';back.className='btn secondary';back.textContent='رجوع للنتائج';back.onclick=draw;
+     card.append(confirmDelete,back);results.replaceChildren(card);
+    };
+    results.append(button);
+   }
+  };
+  root.querySelector('form').onsubmit=event=>{event.preventDefault();draw();};
+  draw();
+ }
+ function shortcutPreview(command){
+  const api=window.HA_ASSISTANT_SHORTCUTS;
+  const model=api.read();
+  if(!model.middle.length)throw Error('ماكو اختصارات قابلة للتعديل بهذا القسم.');
+  const root=localModal('تعديل اختصارات الواجهة',`<section data-assistant-panel>
+   <p>عدّل الاختصارات الثلاثة الوسطية. زر لوحة التحكم والرجوع بمكانهن.</p>
+   <form id="assistantShortcutForm"><div class="form-grid" data-slot-fields></div>
+    <button class="btn" type="submit">حفظ اختصارات الواجهة</button>
+   </form><p role="status"></p>
+  </section>`);
+  const controls=[];
+  const nav=window.HA_WORKSPACE_NAVIGATION;
+  const labels=['الأول','الثاني','الثالث'];
+  const normalize=text=>String(text||'').normalize('NFKC').trim().toLowerCase();
+  const term=normalize(command.query);
+  const exact=term?model.middle.filter(item=>normalize(item.label)===term):[];
+  const similar=term?model.middle.filter(item=>normalize(item.label).includes(term)):[];
+  const match=(exact.length===1?exact:similar.length===1?similar:[])[0];
+  const proposed=model.slots.slice(),id=match?.key;
+  const slot=/^[123]$/.test(command.draft?.slot||'')?Number(command.draft.slot)-1:-1;
+  if(command.draft?.role==='remove'){
+   const at=slot>=0?slot:id?proposed.indexOf(id):-1;
+   if(at>=0&&(!term||id&&proposed[at]===id))proposed[at]='';
+  }else if(id){
+   const index=slot>=0?slot:proposed.indexOf('');
+   if(index>=0){
+    const previous=proposed.indexOf(id);
+    if(previous>=0)proposed[previous]='';
+    proposed[index]=id;
+   }
   }
+  proposed.forEach((key,index)=>{
+   const label=document.createElement('label');label.className='field';label.textContent='الاختصار '+labels[index];
+   const select=document.createElement('select');
+   for(const option of [{key:'',label:'بدون اختصار'},...model.middle]){
+    const item=document.createElement('option');item.value=option.key;item.textContent=option.label;select.append(item);
+   }
+   select.value=key;controls.push(select);label.append(select);root.querySelector('[data-slot-fields]').append(label);
+  });
+  root.querySelector('form').onsubmit=event=>{
+   event.preventDefault();
+   if(!resolveAction(command)||nav.assistantOptions().context!==command.context)return;
+   try{
+    if(JSON.stringify(api.read().slots)!==JSON.stringify(model.slots))throw Error('ترتيب الاختصارات تغيّر. افتح معاينة جديدة.');
+    api.save(controls.map(select=>select.value));
+    restoreReview('انحفظ ترتيب اختصارات هذا القسم على جهازك.');
+   }catch(error){reviewStatus(root,error.message);}
+  };
+ }
+ function removePhotoBackground(canvas,source,tolerance,white){
+  const {width,height}=canvas,ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.clearRect(0,0,width,height);ctx.drawImage(source,0,0,width,height);
+  const image=ctx.getImageData(0,0,width,height),pixels=image.data,total=width*height;
+  const corners=[0,width-1,total-width,total-1].map(index=>pixels.slice(index*4,index*4+3));
+  const visited=new Uint8Array(total),queue=new Int32Array(total);
+  let first=0,last=0;
+  const tryPixel=index=>{
+   if(visited[index])return;
+   visited[index]=1;
+   const i=index*4;
+   if(pixels[i+3]>0&&!corners.some(color=>
+    Math.abs(color[0]-pixels[i])<=tolerance&&Math.abs(color[1]-pixels[i+1])<=tolerance&&Math.abs(color[2]-pixels[i+2])<=tolerance))return;
+   queue[last++]=index;
+  };
+  for(let x=0;x<width;x++){tryPixel(x);tryPixel(total-width+x);}
+  for(let y=1;y<height-1;y++){tryPixel(y*width);tryPixel(y*width+width-1);}
+  while(first<last){
+   const index=queue[first++],i=index*4,x=index%width;
+   pixels[i]=255;pixels[i+1]=255;pixels[i+2]=255;pixels[i+3]=white?255:0;
+   if(x>0)tryPixel(index-1);if(x<width-1)tryPixel(index+1);
+   if(index>=width)tryPixel(index-width);if(index<total-width)tryPixel(index+width);
+  }
+  ctx.putImageData(image,0,0);
+  return last/total;
+ }
+ function productPhotoPreview(command,row,revision){
+  const nav=window.HA_WORKSPACE_NAVIGATION;
+  const root=localModal('معاينة صورة المنتج',`<section data-assistant-panel>
+   <strong data-photo-name></strong>
+   <p>إزالة الخلفية تعمل على الصور ذات الخلفية البسيطة. عاين الحواف قبل الحفظ.</p>
+   <label class="field">الصورة<input type="file" accept="image/png,image/jpeg,image/webp"></label>
+   <div class="form-grid">
+    <label class="field">الخلفية<select><option value="transparent">شفافة</option><option value="white">بيضاء</option></select></label>
+    <label class="field">قوة الإزالة<input type="range" min="0" max="110" value="35"></label>
+   </div>
+   <div class="assistant-photo-pair"><div>قبل<img alt="الصورة الأصلية" hidden></div><div>بعد<img alt="معاينة الصورة بعد التنظيف" hidden></div></div>
+   <p role="status"></p><div class="form-actions"><button type="button" class="btn" data-save-photo disabled>اعتماد وحفظ على المنتج</button></div>
+  </section>`);
+  root.querySelector('[data-photo-name]').textContent=row.title;
+  const [original,after]=root.querySelectorAll('img'),file=root.querySelector('[type=file]');
+  const savePhoto=root.querySelector('[data-save-photo]'),threshold=root.querySelector('[type=range]'),mode=root.querySelector('select');
+  const canvas=document.createElement('canvas');
+  let source=null,output='',requestId=0;
+  function update(){
+   if(!source||!root.isConnected)return;
+   try{
+    const removed=removePhotoBackground(canvas,source,Number(threshold.value),mode.value==='white');
+    output=canvas.toDataURL('image/webp',.86);
+    const usable=output.length<=1_200_000&&removed<.97;
+    after.src=output;after.hidden=false;savePhoto.disabled=!usable;
+    reviewStatus(root,usable?'عاين الصورة قبل اعتمادها.':'الإزالة أثّرت على معظم الصورة أو حجمها كبير. قلّل قوة الإزالة.');
+   }catch{savePhoto.disabled=true;reviewStatus(root,'تعذّرت معالجة الصورة. جرّب صورة ثانية.');}
+  }
+  function load(src){
+   const ticket=++requestId;
+   const picture=new Image();
+   source=null;savePhoto.disabled=true;after.hidden=true;
+   picture.onload=()=>{
+    if(ticket!==requestId||!root.isConnected)return;
+    const ratio=Math.min(1,700/Math.max(picture.naturalWidth,picture.naturalHeight));
+    canvas.width=Math.max(1,Math.round(picture.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(picture.naturalHeight*ratio));
+    source=picture;original.src=src;original.hidden=false;update();
+   };
+   picture.onerror=()=>{if(ticket===requestId&&root.isConnected)reviewStatus(root,'تعذّر فتح ملف الصورة.');};
+   picture.src=src;
+  }
+  function loadBlob(blob){
+   const ticket=++requestId;
+   savePhoto.disabled=true;source=null;after.hidden=true;
+   if(!blob||blob.size>4*1024*1024||!/^image\/(png|jpeg|webp)$/.test(blob.type)){
+    reviewStatus(root,'اختَر صورة JPEG أو PNG أو WebP بحجم 4 ميغابايت أو أقل.');return;
+   }
+   const reader=new FileReader();
+   reader.onload=()=>{if(ticket===requestId&&root.isConnected)load(String(reader.result));};
+   reader.onerror=()=>{if(ticket===requestId&&root.isConnected)reviewStatus(root,'تعذّر قراءة الصورة.');};
+   reader.readAsDataURL(blob);
+  }
+  file.onchange=()=>{if(file.files[0])loadBlob(file.files[0]);};
+  threshold.onchange=mode.onchange=update;
+  savePhoto.onclick=()=>{
+   if(!resolveAction(command)||!output||savePhoto.disabled)return;
+   savePhoto.disabled=true;
+   try{
+    nav.assistantSavePhoto(assistantScope(command),row.key,revision,output);
+    restoreReview('انحفظت الصورة على المنتج «'+row.title+'».');
+   }catch(error){reviewStatus(root,error.message);savePhoto.disabled=false;}
+  };
+  const existing=row.record.imageUrl||row.record.imageData;
+  if(command.image)loadBlob(command.image);
+  else if(typeof existing==='string'&&/^data:image\/(?:png|jpeg|webp);base64,/i.test(existing))load(existing);
+  else reviewStatus(root,'أرفق صورة المنتج حتى تظهر المعاينة.');
+ }
+ function dailySuggestion(){
+  const {context}=assistantOptions();
+  if(!context)return;
+  try{
+   const [book,,scope,project,staff]=JSON.parse(context);
+   if(staff)return;
+   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baghdad',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+   const key='ha-assistant-activity-day:'+JSON.stringify([book,scope,project]);
+   if(localStorage.getItem(key)===day)return;
+   const text=window.HA_WORKSPACE_NAVIGATION.assistantActivity(scope);
+   if(text){localStorage.setItem(key,day);chatNotice('مقترح اليوم\n'+text);}
+  }catch{}
  }
  function showConversation(){
   conversation.hidden=false;
@@ -12436,13 +12812,22 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    if(option){
     const button=document.createElement('button');
     button.type='button';button.className='btn secondary small';
-    button.textContent=option.review?'معاينة · '+option.label:message.command.query?'بحث عن '+message.command.query:option.label;
+    const key=message.command.key;
+    const labels={'record:edit':'معاينة التعديل','record:delete':'معاينة الحذف','media:product':'معاينة الصورة',
+     'interface:shortcuts':'معاينة ترتيب الاختصارات','analysis:activity':'عرض النشاط والمقترحات'};
+    const special=Object.hasOwn(labels,key);
+    button.textContent=special?labels[key]:option.review?'معاينة · '+option.label:message.command.query?'بحث عن '+message.command.query:option.label;
     button.onclick=()=>{
      const available=resolveAction(message.command);
      if(!ready||!available)return;
-     if(available.review){showReview(available,message.command);return;}
      if(review){status.textContent='كمّل المعاينة المفتوحة أو أغلقها أولاً.';return;}
-     preview.close();available.open(message.command.query);
+     if(key==='analysis:activity'){
+      const summary=window.HA_WORKSPACE_NAVIGATION.assistantActivity(assistantScope(message.command));
+      chatNotice(summary||'تحليل النشاط غير متاح بهذا القسم.');
+      button.disabled=true;return;
+     }
+     if(available.review||special){showReview(available,message.command);return;}
+     preview.close();available.open?.(message.command.query);
     };
     bubble.append(button);
    }
@@ -12450,7 +12835,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   }
   conversation.scrollTop=conversation.scrollHeight;
  }
- newChat.onclick=()=>{messages.length=0;showConversation();question.focus();};
+ newChat.onclick=()=>{restoreReview();lastImage=null;messages.length=0;showConversation();question.focus();};
  function updateAccessOptions(){
   openToggle.disabled=!accessToggle.checked;
   if(openToggle.disabled)openToggle.checked=false;
@@ -12519,9 +12904,9 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   try{
    const result=await request({kind:'status'});
    if(current!==session||!preview.open)return;
-   if(accountKey!==result.accountKey){messages.length=0;accountKey=result.accountKey;}
+   if(accountKey!==result.accountKey){lastImage=null;messages.length=0;accountKey=result.accountKey;}
    permissions.hidden=!result.usage.admin;canOpen=!!result.usage.canOpen;
-   showConversation();showUsage(result.usage);ready=true;controls();
+   showConversation();showUsage(result.usage);ready=true;controls();dailySuggestion();
   }catch(error){if(current===session&&preview.open)status.textContent=error.message;}
  });
  document.getElementById('workspaceAssistantClose').onclick=()=>preview.close();
@@ -12619,8 +13004,13 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    if(result.accountKey!==accountKey){messages.length=0;showConversation();return;}
    canOpen=!!result.usage.canOpen;
    const match=canOpen&&commands.find(([key])=>key===result.action);
-   const command=match?{context,key:match[0],query:result.query,draft:result.draft}:undefined;
-   messages.push({role:'model',text:result.answer,command});
+   if(media?.kind==='image')lastImage=media.blob;
+   const command=match?{context,key:match[0],query:result.query,draft:result.draft,
+    image:match[0]==='media:product'?lastImage:undefined}:undefined;
+   if(command?.key==='analysis:activity'){
+    const summary=window.HA_WORKSPACE_NAVIGATION.assistantActivity(assistantScope(command));
+    messages.push({role:'model',text:summary||'تحليل النشاط غير متاح بهذا القسم.'});
+   }else messages.push({role:'model',text:result.answer,command});
    if(messages.length>80)messages.splice(0,messages.length-80);
    showConversation();
    question.value='';clearMedia();

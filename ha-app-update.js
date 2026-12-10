@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261210-gemini-assistant-review-v179';
+  const build = '20261210-gemini-assistant-workspace-v180';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
