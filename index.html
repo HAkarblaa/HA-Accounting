@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-multiple-actions-v184">
+<meta name="ha-app-build" content="20261210-gemini-assistant-payment-batch-v185">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -9805,6 +9805,34 @@ window.HA_ENGINEERING_BRIDGE={
  state.engineeringMaterials=next.materials;state.engineeringTransactions=next.transactions;state.engineeringQuotes=next.quotes;state.engineeringDeletedRecords=next.deletedRecords||state.engineeringDeletedRecords||[];state.engineeringWriteoffs=next.writeoffs;state.engineeringStocktakes=next.stocktakes||state.engineeringStocktakes;state.engineeringDashboardLayout=next.layout;recordId=command.input?.id||next.transactions.find(t=>!beforeIds.has(t.id))?.id;const v=command.input;if(command.type==='invoice'&&v?.party)ensureAccountingContact(String(v.party),v.kind==='purchase'?'supplier':'customer');archiveInvoiceDeletion(trash);});
  invoiceDetailEngineeringSaved(command,document.querySelector('#modalBody .engineering-advanced-invoice'));
  return recordId; },
+ assistantPaymentOptions:()=>{
+  if(!window.HA_ENGINEERING_BRIDGE.allowed())throw Error('صلاحية الهندسة غير متاحة.');
+  return {projectId:currentEngineeringProject()?.id||'',projects:state.engineeringProjects.map(({id,name})=>({id,name}))};
+ },
+ assistantPostPayment:(scope,input)=>{
+  const bridge=window.HA_ENGINEERING_BRIDGE;
+  if(!bridge.allowed()||scope!==bridge.scope())throw Error('تغيّر الحساب أو القسم.');
+  const key=String(input.assistantBatchKey||'');
+  if(!/^ha-batch-[a-z0-9-]{15,95}$/.test(key))throw Error('تعذّر تحديد سند الدفعة.');
+  const result=row=>({id:row.id,number:engineeringPaymentNumber(row)});
+  const posted=()=>state.engineeringTransactions.find(row=>row.assistantBatchKey===key);
+  const existing=posted();
+  if(existing)return result(existing);
+  if(!input.party?.trim())throw Error('أدخل اسم المستلم.');
+  if(!state.engineeringProjects.some(row=>row.id===input.projectId))throw Error('اختَر مشروع لهذا السند.');
+  if(!['cash','bank'].includes(input.paymentChannel))throw Error('اختَر الصندوق أو المصرف.');
+  const normalize=name=>normalizeEngineeringSearch(name);
+  const type=Object.keys(engineeringQuickTeams).find(role=>normalize(role)===normalize(input.role)||
+   normalize(engineeringQuickTeams[role][0])===normalize(input.role));
+  const people=[...state.engineeringPayees,...state.engineeringRepresentatives].filter(row=>
+   (!row.projectId||row.projectId===input.projectId)&&normalize(row.name)===normalize(input.party)&&(!type||row.type===type));
+  if(people.length>1)throw Error('أكثر من جهة بنفس الاسم والصفة. راجع اسم المستلم.');
+  try{bridge.commit({scope,type:'payment-voucher',input});}
+  catch(error){if(!posted())throw error;}
+  const row=posted();
+  if(!row)throw Error('تعذّر التأكد من ترحيل السند.');
+  return result(row);
+ },
  nativeDashboard:engineeringDashboard,funds:engineeringFundsPanel,returnsPage:sharedReturnsPage,go,modal:(title,html)=>openModal(title,html),close:()=>document.getElementById('modal').close(),refresh:render,printInvoice:(id,mode='print')=>{const d=state.engineeringTransactions.find(t=>t.id===id);if(d){if(['receipt','expense','purchase_payment'].includes(d.type))engineeringCashPrint(id,mode);else invoiceLayoutOutput(invoiceLayoutModel(d,'engineering'),mode);}},
  printQuote:id=>{const d=(state.engineeringQuotes||[]).find(t=>t.id===id);if(d){const model=invoiceLayoutModel(d,'engineering');model.title='عرض سعر هندسي';model.companyBanner=false;model.paymentMode='عرض غير مرحّل';model.remaining=null;model.paid=null;invoiceLayoutOutput(model,'print');}},
  ledger:(scope,id)=>dsShow(()=>dsEngineeringModel(scope,id)),scan:startCameraBarcodeScan,
@@ -11525,7 +11553,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=182-receipt-project"></script>
+<script defer src="./ha-engineering-upgrade.js?v=185-payment-batch"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-processor-design.js?v=6-stability"></script>
@@ -11544,7 +11572,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=184"></script>
+<script defer src="./ha-app-update.js?v=185"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12323,6 +12351,12 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 .assistant-command-list li{padding:7px 9px;border:1px solid #c9dedf;border-radius:8px;background:#fff}
 .assistant-command-list li[data-complete]{background:#e9f7ee;border-color:#a9d8bd}
 .assistant-command-list p{margin:3px 0!important}
+.assistant-batch-table{overflow:auto;margin-top:9px}
+.assistant-batch-table td{vertical-align:top}
+.assistant-batch-table :is(input,select){min-width:92px;width:100%;box-sizing:border-box}
+.assistant-batch-table input[type=checkbox]{width:auto;min-width:0}
+#workspaceAssistantPreview:has(#assistantBatchPaymentForm){width:min(1140px,calc(100% - 24px))}
+#assistantBatchPaymentForm .form-actions{position:sticky;bottom:0;background:#fff;padding:7px 0}
 .assistant-message button{display:block;margin-top:6px}
 #assistantPermissions{border:1px solid #dbe7ec;border-radius:7px;padding:7px}
 #assistantAccountOptions{display:grid;gap:5px}
@@ -12513,7 +12547,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   const canonical=new Map(Object.entries(mapping).map(([key,name])=>[name,fieldLabels[key]]));
   const rows=[];
   for(const field of target.elements){
-   if(rows.length===40)break;
+   if(rows.length===(target.id==='assistantBatchPaymentForm'?150:40))break;
    if(!editableInputTypes.has(field.type)||field.disabled||field.readOnly||field.closest('[hidden]')||field.closest('[aria-hidden="true"]'))continue;
    const label=field.labels?.[0]||field.closest('label')||field.closest('.field')?.querySelector('label');
    const labelCopy=label?.cloneNode(true);
@@ -12521,11 +12555,14 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    const cell=field.closest('td[data-label]');
    const row=cell?.closest('tr');
    const position=row?.parentElement?[...row.parentElement.children].indexOf(row)+1:0;
+   const recipient=row?.dataset.assistantPerson?.trim();
    const text=(labelCopy?.textContent||field.getAttribute('aria-label')||canonical.get(field.name)||cell?.dataset.label||'').trim().replace(/\s+/g,' ');
    if(!text)continue;
    if((field.type==='text'||field.type==='search')&&field.matches('.psearch,.pe-search,[data-product-search]'))continue;
-   const format=field.type==='number'?'رقم':field.type==='date'?'تاريخ':field.type==='checkbox'?'نعم أو لا':field.type==='select-one'?'خيار موجود':'نص';
-   rows.push({key:'f'+(rows.length+1),field,label:text,descriptor:(text+(position?' · البند '+position:'')+' · '+format).slice(0,150),
+   const batchChannel=target.id==='assistantBatchPaymentForm'&&field.type==='select-one'&&/الحساب|حساب السند/.test(text);
+   const format=field.type==='number'?'رقم':field.type==='date'?'تاريخ':field.type==='checkbox'?'نعم أو لا':
+    batchChannel?'الصندوق أو المصرف أو الحساب المشترك':field.type==='select-one'?'خيار موجود':'نص';
+   rows.push({key:'f'+(rows.length+1),field,label:text,descriptor:(text+(recipient?' · '+recipient:position?' · البند '+position:'')+' · '+format).slice(0,150),
     value:field.type==='checkbox'?field.checked:field.value});
   }
   return rows;
@@ -12587,7 +12624,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   review.submitted=true;
   queueMicrotask(()=>{if(review)review.submitted=false;});
  },true);
- function showReview(option,command){
+ function startReview(command){
   if(review){status.textContent='كمّل المعاينة المفتوحة أو أغلقها أولاً.';return;}
   if(reviewModal.open||reviewModal.hasAttribute('data-ha-work-tab')){
    status.textContent='أغلق نموذج البرنامج المفتوح قبل معاينة عملية جديدة.';
@@ -12600,6 +12637,10 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   reviewModal.setAttribute('data-assistant-embedded','');
   reviewHost.append(reviewModal);
   controls();
+  return true;
+ }
+ function showReview(option,command){
+  if(!startReview(command))return;
   try{
    if(command.key==='record:edit')return recordPicker(command,'edit');
    if(command.key==='record:delete')return recordPicker(command,'delete');
@@ -12810,13 +12851,21 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   };
   return button;
  }
- function renderBatch(bubble,commands){
+ function renderBatch(bubble,message){
+  const commands=message.commands;
   const list=document.createElement('ol');
   list.className='assistant-command-list';
   const completed=commands.filter(command=>command.completed).length;
   const progress=document.createElement('p');
   progress.textContent='الأوامر: '+commands.length+' · المحفوظ: '+completed;
-  bubble.append(progress,list);
+  bubble.append(progress);
+  if(eligiblePaymentBatch(commands).length){
+   const button=document.createElement('button');
+   button.type='button';button.className='btn secondary small';button.textContent='معاينة دفعة سندات الدفع';
+   button.onclick=()=>{if(ready)showPaymentBatch(message);};
+   bubble.append(button);
+  }
+  bubble.append(list);
   for(const command of commands){
    const option=resolveAction(command);
    if(!option)continue;
@@ -12834,6 +12883,189 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    list.append(item);
   }
  }
+ function eligiblePaymentBatch(commands){
+  const payments=commands.filter(command=>command.key==='action:payment'&&assistantScope(command)==='engineering'&&resolveAction(command));
+  return payments.length>1?payments:[];
+ }
+ function createPaymentBatch(commands){
+  const bridge=window.HA_ENGINEERING_BRIDGE;
+  const {projectId}=bridge.assistantPaymentOptions();
+  return {
+   scope:bridge.scope(),projectId,channel:'cash',message:'',
+   command:{context:commands[0].context,key:'action:payment'},
+   rows:commands.map(command=>{
+    const draft=command.draft||{};
+    return {command,key:'ha-batch-'+crypto.randomUUID(),included:!command.completed,person:draft.person||'',
+     amount:normalizeDraftNumber(draft.amount??'')??String(draft.amount??''),
+     role:draft.role||'',purpose:draft.purpose||'',projectId:'',projectName:draft.projectName||'',
+     channel:['cash','bank'].includes(draft.channel)?draft.channel:'',memo:draft.memo||'',
+     date:draft.date?normalizeDraftDate(draft.date):'',reference:draft.reference||'',
+     advanced:['stage','detail','material','label'].some(key=>draft[key]),error:'',posted:null};
+   }),
+  };
+ }
+ function batchPaymentInput(row,batch,projects){
+  const projectId=row.projectId||batch.projectId;
+  if(row.advanced)throw Error('السند بيه مرحلة أو مادة أو سبب مختصر. افتح معاينته المفردة لترحيله.');
+  if(!row.person.trim())throw Error('أدخل اسم المستلم.');
+  if(!projects.some(project=>project.id===projectId))throw Error('اختَر مشروع لهذا السند.');
+  const amount=normalizeDraftNumber(row.amount);
+  if(amount===null||!/^\d+(?:\.\d{1,2})?$/.test(amount)||Number(amount)<=0)
+   throw Error('أدخل مبلغاً موجباً بدقة منزلتين عشريتين.');
+  return {assistantBatchKey:row.key,projectId,party:row.person,amount,role:row.role,category:row.purpose,
+   paymentChannel:row.channel||batch.channel,memo:row.memo,date:row.date,reference:row.reference};
+ }
+ function renderPaymentBatch(batch){
+  const bridge=window.HA_ENGINEERING_BRIDGE;
+  const {projects}=bridge.assistantPaymentOptions();
+  const root=localModal('معاينة وترحيل دفعة السندات',`<section data-assistant-panel>
+   <form id="assistantBatchPaymentForm" novalidate>
+    <div class="form-grid" data-batch-shared></div>
+    <div class="assistant-batch-table"><table><thead><tr>
+     <th>ترحيل</th><th>المستلم</th><th>المبلغ د.ع</th><th>الصفة</th><th>الغرض</th><th>المشروع</th><th>الحساب</th><th>الحالة</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="notice" data-batch-summary></p><p role="status"></p>
+    <div class="form-actions"><button class="btn" type="submit">ترحيل السندات المحددة</button></div>
+   </form></section>`);
+  const target=root.querySelector('form'),summary=root.querySelector('[data-batch-summary]');
+  const tbody=root.querySelector('tbody'),shared=root.querySelector('[data-batch-shared]');
+  const submit=target.querySelector('[type=submit]');
+  const channels=[['cash','الصندوق'],['bank','المصرف']];
+  const money=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+  const rows=batch.rows;
+  let posting=false;
+  review.target=target;
+  const makeSelect=(values,value,label)=>{
+   const node=document.createElement('select');node.setAttribute('aria-label',label);
+   for(const [id,name] of values){
+    const option=document.createElement('option');option.value=id;option.textContent=name;node.append(option);
+   }
+   node.value=value;
+   return node;
+  };
+  const options=projects.map(({id,name})=>[id,name]);
+  const projectSelect=makeSelect([['','اختَر المشروع'],...options],batch.projectId,'مشروع الدفعة');
+  const channelSelect=makeSelect(channels,batch.channel,'الحساب المشترك للدفعة');
+  const defaultField=(node,label)=>{
+   const wrap=document.createElement('label');wrap.className='field';wrap.textContent=label;wrap.append(node);shared.append(wrap);
+  };
+  defaultField(projectSelect,'مشروع الدفعة');
+  defaultField(channelSelect,'الحساب المشترك للدفعة');
+  const pending=()=>rows.filter(row=>row.included&&!row.command.completed&&!row.posted);
+  function updateTotals(){
+   const selected=pending();
+   const total=selected.reduce((sum,row)=>sum+Math.round((Number(normalizeDraftNumber(row.amount))||0)*100),0)/100;
+   const posted=rows.filter(row=>row.command.completed||row.posted).length;
+   summary.textContent='المحدد '+selected.length+' · مجموع المحدد '+money.format(total)+' د.ع · المرحّل '+posted+' من '+rows.length;
+   submit.disabled=posting||selected.length===0;
+  }
+  function clearRow(row,tr){
+   row.error='';
+   tr.querySelector('[data-batch-row-status]').textContent='بانتظار الترحيل';
+   updateTotals();
+  }
+  const showRecord=(event,row)=>{
+   event.preventDefault();
+   if(!resolveAction(batch.command)||review?.batch!==batch||!row.posted)return;
+   bridge.viewRecord(row.posted.id);
+   const host=reviewModal.querySelector('#modalBody');
+   if(!host)return;
+   review.target=null;
+   controls();
+   const back=document.createElement('button');
+   back.type='button';back.className='btn secondary';back.textContent='رجوع إلى نتيجة الدفعة';
+   back.onclick=()=>renderPaymentBatch(batch);
+   host.prepend(back);
+  };
+  function drawRows(){
+   tbody.replaceChildren();
+   for(const row of rows){
+    const tr=document.createElement('tr');
+    tr.dataset.assistantPerson=row.person;
+    const cell=(node,label)=>{
+     const field=document.createElement('td');field.dataset.label=label;
+     if(node)field.append(node);
+     tr.append(field);return field;
+    };
+    const saved=row.command.completed||row.posted;
+    const selected=document.createElement('input');
+    selected.type='checkbox';selected.checked=!saved&&row.included;selected.disabled=!!saved;
+    selected.setAttribute('aria-label','ترحيل ضمن الدفعة');
+    selected.onchange=()=>{row.included=selected.checked;updateTotals();};
+    cell(selected,'ترحيل');
+    const field=(key,label,type='text')=>{
+     const node=document.createElement('input');node.setAttribute('aria-label',label);node.type=type;
+     node.value=row[key];node.disabled=!!saved;
+     if(type==='number'){node.step='0.01';node.min='0.01';node.inputMode='decimal';}
+     node.oninput=()=>{
+      row[key]=node.value;
+      if(key==='person')tr.dataset.assistantPerson=node.value;
+      clearRow(row,tr);
+     };
+     cell(node,label);
+    };
+    field('person','اسم المستلم');field('amount','المبلغ','number');field('role','صفة المستلم');field('purpose','الغرض');
+    const explicit=row.projectName?projects.filter(project=>project.name.trim()===row.projectName.trim()):[];
+    if(!row.projectId&&explicit.length===1)row.projectId=explicit[0].id;
+    const project=makeSelect([['','مشروع الدفعة'],...options],row.projectId,'مشروع السند');
+    project.disabled=!!saved;
+    project.onchange=()=>{row.projectId=project.value;row.projectName='';clearRow(row,tr);};
+    cell(project,'المشروع');
+    const channel=makeSelect([['','الحساب المشترك'],...channels],row.channel,'حساب السند');
+    channel.disabled=!!saved;
+    channel.onchange=()=>{row.channel=channel.value;clearRow(row,tr);};
+    cell(channel,'الحساب');
+    const state=cell(null,'الحالة');state.dataset.batchRowStatus='';
+    if(row.posted){
+     const button=document.createElement('button');
+     button.type='button';button.className='btn secondary small';button.textContent=row.posted.number;
+     button.onclick=event=>showRecord(event,row);state.append(button);
+    }else state.textContent=saved?'مرحّل من المعاينة المفردة':row.error||
+     (row.projectName&&!row.projectId?'اختَر المشروع المذكور أو حدّد المشروع هنا.':'بانتظار الترحيل');
+    tbody.append(tr);
+   }
+  }
+  projectSelect.onchange=()=>{batch.projectId=projectSelect.value;updateTotals();};
+  channelSelect.onchange=()=>{batch.channel=channelSelect.value;updateTotals();};
+  target.onsubmit=event=>{
+   event.preventDefault();
+   if(posting||review?.batch!==batch||!resolveAction(batch.command))return;
+   const selected=pending();
+   if(!selected.length)return;
+   posting=true;updateTotals();
+   let saved=0,failed=0;
+   try{
+    for(const row of selected){
+     try{
+      if(row.projectName&&!row.projectId)throw Error('اسم المشروع ما تطابق. اختَر المشروع من نفس الصف.');
+      const input=batchPaymentInput(row,batch,projects);
+      row.posted=bridge.assistantPostPayment(batch.scope,input);
+      row.command.draft={...row.command.draft,person:row.person,amount:input.amount,role:row.role,purpose:row.purpose,channel:input.paymentChannel};
+      row.command.completed=true;row.included=false;row.error='';saved++;
+     }catch(error){row.error=error.message||'تعذّر ترحيل السند.';failed++;}
+    }
+    batch.message='ترحّل '+saved+' سند'+(failed?' · يحتاج مراجعة '+failed:'')+'.';
+    if(saved)bridge.refresh();
+   }finally{
+    posting=false;
+    if(root.isConnected){drawRows();updateTotals();reviewStatus(root,batch.message);}
+    showConversation();
+   }
+  };
+  drawRows();updateTotals();reviewStatus(root,batch.message);controls();
+ }
+ function showPaymentBatch(message){
+  try{
+   const commands=eligiblePaymentBatch(message.commands);
+   if(!commands.length)return;
+   message.paymentBatch ||= createPaymentBatch(commands);
+   const batch=message.paymentBatch;
+   if(!startReview(batch.command))return;
+   review.batch=batch;
+   renderPaymentBatch(batch);
+   reviewHost.scrollIntoView({block:'nearest'});
+  }catch(error){restoreReview();status.textContent=error.message;}
+ }
  function showConversation(){
   conversation.hidden=false;
   conversation.replaceChildren();
@@ -12844,7 +13076,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    speaker.textContent=message.role==='user'?'أنت':'مساعد HA';
    content.textContent=message.text;
    bubble.append(speaker,content);
-   if(message.commands?.length>1)renderBatch(bubble,message.commands);
+   if(message.commands?.length>1)renderBatch(bubble,message);
    else {
     const command=message.commands?.[0],option=resolveAction(command);
     if(option)bubble.append(assistantCommandButton(command,option));

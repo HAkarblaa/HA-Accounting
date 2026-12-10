@@ -127,6 +127,7 @@ function saveEngineeringPayment(m,v,old,{today,uid,now,unique,audit}){
   paymentMode:purchaseInvoiceId?'purchase_payment':paymentType==='labor'&&v.laborKind==='advance'?'advance':'cash',
   paymentChannel:channel,payments:[...(cashAmount?[{date:d,amount:cashAmount,paymentChannel:'cash'}]:[]),
    ...(bankAmount?[{date:d,amount:bankAmount,paymentChannel:'bank'}]:[])],memo:paymentText(v.memo,1000),createdAt:old?.createdAt||now};
+ if(!old&&/^ha-batch-[a-z0-9-]{15,95}$/.test(String(v.assistantBatchKey||'')))record.assistantBatchKey=v.assistantBatchKey;
  if(!old&&v.companyHeaderOverride)record.companyHeaderOverride=v.companyHeaderOverride;
  if(old)paymentApplyAllocations(m,old,true);
  paymentApplyAllocations(m,record);
