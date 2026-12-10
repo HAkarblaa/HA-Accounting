@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-media-v176">
+<meta name="ha-app-build" content="20261210-gemini-assistant-chat-v177">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1239,6 +1239,23 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
      <button class="btn secondary small" id="workspaceAssistantClose" type="button">إغلاق</button>
     </div>
     <p id="workspaceAssistantStatus" role="status">جارٍ التحقق من حسابك…</p>
+    <div class="assistant-conversation-tools">
+     <button class="btn secondary small" id="assistantNewChat" type="button">محادثة جديدة</button>
+    </div>
+    <div id="assistantConversation" role="log" aria-live="polite" aria-label="المحادثة" hidden></div>
+    <details id="assistantPermissions" hidden>
+     <summary>صلاحيات المساعد للمستخدمين</summary>
+     <label class="field">اسم دخول المستخدم<input id="assistantAccount" type="text" maxlength="120" autocomplete="off"></label>
+     <div class="assistant-media-actions">
+      <button class="btn secondary small" id="assistantLookup" type="button">عرض الصلاحيات</button>
+     </div>
+     <div id="assistantAccountOptions" hidden>
+      <label><input id="assistantAccess" type="checkbox"> تفعيل المحادثة</label>
+      <label><input id="assistantCanOpen" type="checkbox"> السماح بفتح النماذج والكشوفات</label>
+      <button class="btn secondary small" id="assistantSaveAccess" type="button">حفظ الصلاحيات</button>
+     </div>
+     <p id="assistantAccessStatus" role="status"></p>
+    </details>
     <label class="field">اكتب سؤالك<textarea name="question" rows="3" maxlength="1000" placeholder="مثلاً: جهّز مسودة سند قبض لحسين بـ50 ألف"></textarea></label>
     <div class="assistant-media-actions">
      <button class="btn secondary" type="button" id="assistantRecord">🎙 تسجيل صوت</button>
@@ -11383,7 +11400,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=176"></script>
+<script defer src="./ha-app-update.js?v=177"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12139,7 +12156,15 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 .assistant-media-preview img,.assistant-media-preview video{display:block;max-width:100%;max-height:200px;margin:auto}
 .assistant-media-preview audio{width:100%}
 #workspaceAssistantForm [hidden]{display:none!important}
-#workspaceAssistantAnswer{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#eef8f7;border-radius:8px}
+#workspaceAssistantAnswer{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px;background:#fff2d9;border-radius:8px}
+#assistantConversation{display:flex;flex-direction:column;gap:8px;max-height:min(34vh,340px);overflow:auto;min-height:90px}
+.assistant-message{white-space:pre-wrap;overflow-wrap:anywhere;padding:9px 12px;border:1px solid #dbe7ec;border-radius:10px;background:#f1f7fb;max-width:92%;align-self:flex-start}
+.assistant-message[data-role="model"]{align-self:flex-end;background:#eef8f7}
+.assistant-message strong{display:block;font-size:12px;margin-bottom:3px}
+.assistant-message button{display:block;margin-top:6px}
+#assistantPermissions{border:1px solid #dbe7ec;border-radius:7px;padding:7px}
+#assistantAccountOptions{display:grid;gap:5px}
+#assistantAccountOptions input{width:auto}
 </style>
 <script>
 (()=>{
@@ -12148,6 +12173,19 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
  const form=document.getElementById('workspaceAssistantForm');
  const status=document.getElementById('workspaceAssistantStatus');
  const answer=document.getElementById('workspaceAssistantAnswer');
+ const conversation=document.getElementById('assistantConversation');
+ const permissions=document.getElementById('assistantPermissions');
+ const account=document.getElementById('assistantAccount');
+ const accountOptions=document.getElementById('assistantAccountOptions');
+ const accountStatus=document.getElementById('assistantAccessStatus');
+ const accessToggle=document.getElementById('assistantAccess');
+ const openToggle=document.getElementById('assistantCanOpen');
+ const lookup=document.getElementById('assistantLookup');
+ const saveAccess=document.getElementById('assistantSaveAccess');
+ const newChat=document.getElementById('assistantNewChat');
+ const messages=[];
+ const actionLabels={receipt:'فتح سند قبض',payment:'فتح سند دفع',financial:'فتح الكشف المالي الشامل'};
+ let accountKey='',loadedLogin='',managing=false;
  const send=form.querySelector('[type="submit"]');
  const file=form.elements.namedItem('media');
  const question=form.elements.namedItem('question');
@@ -12164,6 +12202,7 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   send.disabled=!ready||busy||starting||!!mic;
   attach.disabled=!ready||busy||starting||!!mic;
   record.disabled=!ready||busy||starting;
+  newChat.disabled=busy||starting||!!mic;
  }
  function showUsage(usage){
   status.textContent='الباقي هذا الشهر: '+usage.textRemaining+' نص · '+usage.audioRemaining+' صوت · '+usage.imageRemaining+' صورة · '+usage.videoRemaining+' فيديو';
@@ -12174,6 +12213,9 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   const {data,error:sessionError}=await client.auth.getSession();
   const token=data?.session?.access_token;
   if(sessionError||!token)throw new Error('الجلسة السحابية غير متاحة. تحقق من تسجيل الدخول بالحساب.');
+  const identity=data.session.user?.id;
+  if(!identity)throw new Error('تعذّر التحقق من هوية الحساب.');
+  const currentAccount=identity+'|'+(window.HA_ACCOUNTING_KEY||'');
   const result=await client.functions.invoke('ha-gemini-assistant',{body,headers:{Authorization:'Bearer '+token}});
   if(result.error){
    let detail;
@@ -12182,8 +12224,84 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
    error.usage=detail?.usage;
    throw error;
   }
-  return result.data;
+  return {...result.data,accountKey:currentAccount};
  }
+ function resolveAction(action){
+  if(!document.querySelector('.layout.authenticated')||document.body.classList.contains('ha-staff-mode'))return;
+  if(action==='financial'){
+   const button=document.querySelector('.top-actions [data-financial-overview]:not([hidden]):not(:disabled)');
+   if(button)return ()=>button.click();
+   return;
+  }
+  const navigation=window.HA_WORKSPACE_NAVIGATION;
+  if(!navigation||!['receipt','payment'].includes(action))return;
+  const mode=navigation.mode();
+  const scope=mode==='engineering'||mode==='generator'?mode:navigation.scope()||mode;
+  return navigation.options(scope).find(option=>option.key==='action:'+action)?.open;
+ }
+ function showConversation(){
+  conversation.hidden=false;
+  conversation.replaceChildren();
+  for(const message of messages){
+   const bubble=document.createElement('div');
+   bubble.className='assistant-message';
+   bubble.dataset.role=message.role;
+   const speaker=document.createElement('strong');
+   speaker.textContent=message.role==='user'?'أنت':'المساعد الذكي';
+   const content=document.createElement('div');
+   content.textContent=message.text;
+   bubble.append(speaker,content);
+   if(actionLabels[message.action]&&resolveAction(message.action)){
+    const button=document.createElement('button');
+    button.type='button';button.className='btn secondary small';
+    button.textContent=actionLabels[message.action];
+    button.onclick=()=>{
+     const open=resolveAction(message.action);
+     if(!ready||!open)return;
+     preview.close();open();
+    };
+    bubble.append(button);
+   }
+   conversation.append(bubble);
+  }
+  conversation.scrollTop=conversation.scrollHeight;
+ }
+ newChat.onclick=()=>{messages.length=0;showConversation();question.focus();};
+ function updateAccessOptions(){
+  openToggle.disabled=!accessToggle.checked;
+  if(openToggle.disabled)openToggle.checked=false;
+ }
+ accessToggle.onchange=updateAccessOptions;
+ account.oninput=()=>{loadedLogin='';accountOptions.hidden=true;accountStatus.textContent='';};
+ async function manageAccess(save){
+  if(!ready||permissions.hidden||managing)return;
+  const login=account.value.trim();
+  if(!login||(save&&loadedLogin!==login)){
+   accountStatus.textContent='اكتب اسم دخول المستخدم واعرض صلاحياته.';return;
+  }
+  const current=session;
+  managing=true;lookup.disabled=true;saveAccess.disabled=true;
+  accountStatus.textContent=save?'جارٍ الحفظ…':'جارٍ البحث عن المستخدم…';
+  try{
+   const body={kind:'manage',login};
+   if(save){body.enabled=accessToggle.checked;body.canOpen=openToggle.checked;}
+   const result=await request(body);
+   if(current!==session||!preview.open||account.value.trim()!==login||result.accountKey!==accountKey)return;
+   loadedLogin=login;
+   accessToggle.checked=result.access.enabled;openToggle.checked=result.access.canOpen;
+   updateAccessOptions();accountOptions.hidden=false;
+   accountStatus.textContent=save?'انحفظت الصلاحيات.':'تم عرض صلاحيات المستخدم.';
+  }catch(error){
+   if(current===session&&preview.open)accountStatus.textContent=error.message;
+  }finally{
+   if(current===session){managing=false;lookup.disabled=false;saveAccess.disabled=false;}
+  }
+ }
+ lookup.onclick=()=>manageAccess(false);
+ saveAccess.onclick=()=>manageAccess(true);
+ account.onkeydown=event=>{
+  if(event.key==='Enter'){event.preventDefault();manageAccess(false);}
+ };
  function clearMedia(){
   if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl='';}
   for(const player of Object.values(players)){player.removeAttribute('src');player.hidden=true;}
@@ -12209,19 +12327,23 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   if(preview.open)return;
   if(typeof preview.showModal!=='function'){window.alert('افتح المساعد بمتصفح محدّث.');return;}
   const current=++session;
-  ready=false;busy=false;starting=false;controls();
+  ready=false;busy=false;starting=false;managing=false;loadedLogin='';controls();lookup.disabled=false;saveAccess.disabled=false;
+  permissions.hidden=true;permissions.open=false;accountOptions.hidden=true;accountStatus.textContent='';conversation.hidden=true;
   answer.hidden=true;
   status.textContent='جارٍ التحقق من حسابك…';
   preview.showModal();
   try{
    const result=await request({kind:'status'});
    if(current!==session||!preview.open)return;
-   showUsage(result.usage);ready=true;controls();
+   if(accountKey!==result.accountKey){messages.length=0;accountKey=result.accountKey;}
+   permissions.hidden=!result.usage.admin;
+   showConversation();showUsage(result.usage);ready=true;controls();
   }catch(error){if(current===session&&preview.open)status.textContent=error.message;}
  });
  document.getElementById('workspaceAssistantClose').onclick=()=>preview.close();
  preview.addEventListener('close',()=>{
   session++;ready=false;
+  if(busy&&messages.at(-1)?.role==='user')messages.pop();
   if(mic){const active=mic;mic=null;clearTimeout(active.timer);
    if(active.recorder.state!=='inactive')active.recorder.stop();
    active.stream.getTracks().forEach(track=>track.stop());}
@@ -12295,18 +12417,27 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
   busy=true;controls();
   status.textContent='جارٍ إرسال الطلب…';
   answer.hidden=true;
+  let pending;
   try{
-   const body={kind:media?.kind||'text',text};
+   const history=messages.slice(-4).map(({role,text})=>({role,text}));
+   const typedText=text||(media?({audio:'بصمة صوتية',image:'صورة مرفقة',video:'فيديو مرفق'})[media.kind]:'');
+   pending={role:'user',text:typedText};
+   messages.push(pending);
+   showConversation();
+   const body={kind:media?.kind||'text',text,history};
    if(media)body.media={mimeType:media.mimeType,data:await readMedia(media.blob)};
    if(current!==session||!preview.open)return;
    const result=await request(body);
    if(current!==session||!preview.open)return;
    showUsage(result.usage);
-   answer.textContent=result.answer;
-   answer.hidden=false;
-   clearMedia();
+   if(result.accountKey!==accountKey){messages.length=0;showConversation();return;}
+   messages.push({role:'model',text:result.answer,action:result.usage.canOpen?result.action:undefined});
+   if(messages.length>80)messages.splice(0,messages.length-80);
+   showConversation();
+   question.value='';clearMedia();
   }catch(error){
    if(current!==session||!preview.open)return;
+   if(messages.at(-1)===pending){messages.pop();showConversation();}
    if(error.usage){showUsage(error.usage);answer.textContent=error.message;answer.hidden=false;}
    else status.textContent=error.message;
   }finally{if(current===session&&preview.open){busy=false;controls();}}
