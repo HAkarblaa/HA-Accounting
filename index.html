@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-audio-request-v186">
+<meta name="ha-app-build" content="20261210-gemini-assistant-posted-voucher-v187">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -9426,7 +9426,11 @@ window.HA_VOUCHER_HISTORY=({kind,scope='standard',party='',exclude=''}={})=>{if(
 function processorVoucherCounterAccount(kind,partyKind){
  return state.accounts.find(a=>a.code===(partyKind==='supplier'||!partyKind&&kind==='payment'?'2101':'1201'))?.id||'';
 }
-function treasuryModal(kind,forceProcessor=false){let rec=kind==='receipt',transfer=kind==='transfer',processorScoped=forceProcessor||activeModuleType==='processor'||page==='processor-vouchers';const automatic=processorScoped&&!transfer;if(processorScoped)processorEnsure();const contacts=processorScoped?processorData.contacts:state.contacts,defaultPartyKind=rec?'customer':'supplier',partyOptions=partyKind=>contacts.filter(c=>c.kind===partyKind).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');openModal(rec?'سند قبض جديد':transfer?'تحويل بين الحسابات النقدية':processorScoped?'سند دفع جديد':'سند صرف جديد',`${accountingDraftHeader('trForm')}<form id="trForm" class="${automatic?'processor-mobile-form':''}" data-ha-voucher-kind="${kind}" data-ha-voucher-scope="${processorScoped?'processor':'standard'}"><div class="form-grid"><div class="field"><label>رقم السند</label><input name="number" value="${rec?'RV':'PV'}-${String(state.entries.length+1).padStart(4,'0')}" required></div><div class="field"><label>التاريخ</label><input name="date" type="date" value="${iso()}" required></div><div class="field"><label>الحساب النقدي</label><select name="cash">${cashAccounts().map(a=>`<option value="${a.id}">${a.name}</option>`).join('')}</select></div>${automatic?'':`<div class="field"><label>الحساب المقابل</label><select name="other">${treasuryCounterOptions(cashAccounts()[0]?.id,transfer?cashAccounts()[1]?.id:state.accounts.find(a=>a.code===(rec?'1201':'2101'))?.id,transfer)}</select></div>`}<div class="field"><label>المبلغ</label><input name="amount" type="number" min="${automatic?0.01:1}" step="${automatic?0.01:1}" required></div><div class="field"><label>نوع الجهة</label><select name="partyKind" id="treasuryPartyKind"><option value="customer" ${defaultPartyKind==='customer'?'selected':''}>زبون</option><option value="supplier" ${defaultPartyKind==='supplier'?'selected':''}>مجهز</option></select></div><div class="field"><label>اسم الجهة (اختياري)</label><select name="party" id="treasuryParty"><option value="">— بدون تحديد —</option>${partyOptions(defaultPartyKind)}</select><small class="hint" id="treasuryPartyAddress">اختر زبوناً أو مجهزاً لعرض عنوانه.</small></div><div class="field full"><label>البيان</label><textarea name="memo" rows="4" required></textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إلغاء</button><button class="btn">حفظ وترحيل</button></div></form>`);const form=document.getElementById('trForm'),partyKind=document.getElementById('treasuryPartyKind'),partySelect=document.getElementById('treasuryParty'),address=document.getElementById('treasuryPartyAddress');const cashSelect=form.querySelector('[name=cash]'),otherSelect=form.querySelector('[name=other]');if(otherSelect)cashSelect.addEventListener('change',()=>{otherSelect.innerHTML=treasuryCounterOptions(cashSelect.value,otherSelect.value,transfer)});const updateParty=()=>{const previous=partySelect.value,kind=partyKind.value;partySelect.innerHTML=`<option value="">— بدون تحديد —</option>${partyOptions(kind)}`;if([...partySelect.options].some(o=>o.value===previous))partySelect.value=previous;const c=contacts.find(x=>String(x.id)===String(partySelect.value));address.textContent=c?(Array.isArray(c.addresses)?c.addresses.filter(Boolean).join('، '):c.address||c.addresses||'لا يوجد عنوان مسجل'):'اختر زبوناً أو مجهزاً لعرض عنوانه.';};partyKind.addEventListener('change',updateParty);partySelect.addEventListener('change',()=>{const c=contacts.find(x=>String(x.id)===String(partySelect.value));address.textContent=c?(Array.isArray(c.addresses)?c.addresses.filter(Boolean).join('، '):c.address||c.addresses||'لا يوجد عنوان مسجل'):'اختر زبوناً أو مجهزاً لعرض عنوانه.';});document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();form.onsubmit=e=>{e.preventDefault();let f=new FormData(form),amount=+f.get('amount'),cash=f.get('cash'),partyContact=contacts.find(c=>String(c.id)===String(f.get('party')||'')),partyName=partyContact?.name||'',other=automatic?processorVoucherCounterAccount(kind,partyContact?.kind||f.get('partyKind')):f.get('other');if(entryNumberExists(f.get('number'))){alert('رقم السند مستخدم من قبل.');return;}if(!Number.isFinite(amount)||amount<=0||!cashAccounts().some(a=>String(a.id)===String(cash))||!(transfer?cashAccounts():state.accounts).some(a=>String(a.id)===String(other))){alert(automatic?'تحقق من المبلغ والحساب النقدي وحساب الجهة في دليل الحسابات.':'حدد الحساب النقدي والحساب المقابل ومبلغاً صحيحاً.');return;}if(cash===other){alert(transfer?'اختر حسابين نقديين مختلفين للتحويل.':'اختر حساباً مقابلاً مختلفاً عن الحساب النقدي.');return;}let lines=transfer?[{accountId:other,debit:amount,credit:0},{accountId:cash,debit:0,credit:amount}]:rec?[{accountId:cash,debit:amount,credit:0},{accountId:other,debit:0,credit:amount}]:[{accountId:other,debit:amount,credit:0},{accountId:cash,debit:0,credit:amount}];const row={id:uid(),number:f.get('number'),date:f.get('date'),memo:f.get('memo')+(partyName?' · '+partyName:''),lines,total:amount,source:'treasury',kind:transfer?'transfer':rec?'receipt':'payment',cashId:cash,contactId:processorScoped?null:(partyContact?.id||null),contactName:partyName,contactKind:partyContact?.kind||String(f.get('partyKind')||''),...(processorScoped&&partyContact?{processorContactId:partyContact.id}:{}),...(processorScoped?{processorVoucher:true}:{})};saveDraftHeader(row,document.getElementById('trForm'));state.entries.push(row);save();document.getElementById('modal').close();render();};}
+function notifyAssistantTreasuryVoucher(form,id){
+ if(id&&form.closest('[data-assistant-embedded]'))
+  form.dispatchEvent(new CustomEvent('ha-assistant-voucher-result',{bubbles:true,detail:{kind:'treasury',state:'posted',id}}));
+}
+function treasuryModal(kind,forceProcessor=false){let rec=kind==='receipt',transfer=kind==='transfer',processorScoped=forceProcessor||activeModuleType==='processor'||page==='processor-vouchers';const automatic=processorScoped&&!transfer;if(processorScoped)processorEnsure();const contacts=processorScoped?processorData.contacts:state.contacts,defaultPartyKind=rec?'customer':'supplier',partyOptions=partyKind=>contacts.filter(c=>c.kind===partyKind).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');openModal(rec?'سند قبض جديد':transfer?'تحويل بين الحسابات النقدية':processorScoped?'سند دفع جديد':'سند صرف جديد',`${accountingDraftHeader('trForm')}<form id="trForm" class="${automatic?'processor-mobile-form':''}" data-ha-voucher-kind="${kind}" data-ha-voucher-scope="${processorScoped?'processor':'standard'}"><div class="form-grid"><div class="field"><label>رقم السند</label><input name="number" value="${rec?'RV':'PV'}-${String(state.entries.length+1).padStart(4,'0')}" required></div><div class="field"><label>التاريخ</label><input name="date" type="date" value="${iso()}" required></div><div class="field"><label>الحساب النقدي</label><select name="cash">${cashAccounts().map(a=>`<option value="${a.id}">${a.name}</option>`).join('')}</select></div>${automatic?'':`<div class="field"><label>الحساب المقابل</label><select name="other">${treasuryCounterOptions(cashAccounts()[0]?.id,transfer?cashAccounts()[1]?.id:state.accounts.find(a=>a.code===(rec?'1201':'2101'))?.id,transfer)}</select></div>`}<div class="field"><label>المبلغ</label><input name="amount" type="number" min="${automatic?0.01:1}" step="${automatic?0.01:1}" required></div><div class="field"><label>نوع الجهة</label><select name="partyKind" id="treasuryPartyKind"><option value="customer" ${defaultPartyKind==='customer'?'selected':''}>زبون</option><option value="supplier" ${defaultPartyKind==='supplier'?'selected':''}>مجهز</option></select></div><div class="field"><label>اسم الجهة (اختياري)</label><select name="party" id="treasuryParty"><option value="">— بدون تحديد —</option>${partyOptions(defaultPartyKind)}</select><small class="hint" id="treasuryPartyAddress">اختر زبوناً أو مجهزاً لعرض عنوانه.</small></div><div class="field full"><label>البيان</label><textarea name="memo" rows="4" required></textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إلغاء</button><button class="btn">حفظ وترحيل</button></div></form>`);const form=document.getElementById('trForm'),partyKind=document.getElementById('treasuryPartyKind'),partySelect=document.getElementById('treasuryParty'),address=document.getElementById('treasuryPartyAddress');const cashSelect=form.querySelector('[name=cash]'),otherSelect=form.querySelector('[name=other]');if(otherSelect)cashSelect.addEventListener('change',()=>{otherSelect.innerHTML=treasuryCounterOptions(cashSelect.value,otherSelect.value,transfer)});const updateParty=()=>{const previous=partySelect.value,kind=partyKind.value;partySelect.innerHTML=`<option value="">— بدون تحديد —</option>${partyOptions(kind)}`;if([...partySelect.options].some(o=>o.value===previous))partySelect.value=previous;const c=contacts.find(x=>String(x.id)===String(partySelect.value));address.textContent=c?(Array.isArray(c.addresses)?c.addresses.filter(Boolean).join('، '):c.address||c.addresses||'لا يوجد عنوان مسجل'):'اختر زبوناً أو مجهزاً لعرض عنوانه.';};partyKind.addEventListener('change',updateParty);partySelect.addEventListener('change',()=>{const c=contacts.find(x=>String(x.id)===String(partySelect.value));address.textContent=c?(Array.isArray(c.addresses)?c.addresses.filter(Boolean).join('، '):c.address||c.addresses||'لا يوجد عنوان مسجل'):'اختر زبوناً أو مجهزاً لعرض عنوانه.';});document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();form.onsubmit=e=>{e.preventDefault();let f=new FormData(form),amount=+f.get('amount'),cash=f.get('cash'),partyContact=contacts.find(c=>String(c.id)===String(f.get('party')||'')),partyName=partyContact?.name||'',other=automatic?processorVoucherCounterAccount(kind,partyContact?.kind||f.get('partyKind')):f.get('other');if(entryNumberExists(f.get('number'))){alert('رقم السند مستخدم من قبل.');return;}if(!Number.isFinite(amount)||amount<=0||!cashAccounts().some(a=>String(a.id)===String(cash))||!(transfer?cashAccounts():state.accounts).some(a=>String(a.id)===String(other))){alert(automatic?'تحقق من المبلغ والحساب النقدي وحساب الجهة في دليل الحسابات.':'حدد الحساب النقدي والحساب المقابل ومبلغاً صحيحاً.');return;}if(cash===other){alert(transfer?'اختر حسابين نقديين مختلفين للتحويل.':'اختر حساباً مقابلاً مختلفاً عن الحساب النقدي.');return;}let lines=transfer?[{accountId:other,debit:amount,credit:0},{accountId:cash,debit:0,credit:amount}]:rec?[{accountId:cash,debit:amount,credit:0},{accountId:other,debit:0,credit:amount}]:[{accountId:other,debit:amount,credit:0},{accountId:cash,debit:0,credit:amount}];const row={id:uid(),number:f.get('number'),date:f.get('date'),memo:f.get('memo')+(partyName?' · '+partyName:''),lines,total:amount,source:'treasury',kind:transfer?'transfer':rec?'receipt':'payment',cashId:cash,contactId:processorScoped?null:(partyContact?.id||null),contactName:partyName,contactKind:partyContact?.kind||String(f.get('partyKind')||''),...(processorScoped&&partyContact?{processorContactId:partyContact.id}:{}),...(processorScoped?{processorVoucher:true}:{})};saveDraftHeader(row,document.getElementById('trForm'));state.entries.push(row);save();notifyAssistantTreasuryVoucher(form,row.id);document.getElementById('modal').close();render();};}
 function accountModal(id){let a=state.accounts.find(x=>x.id===id)||{code:'',name:'',type:'asset',sub:''};openModal(id?'تعديل حساب':'إضافة حساب جديد',`<form id="accountForm"><div class="form-grid"><div class="field"><label>رمز الحساب</label><input name="code" value="${esc(a.code)}" required></div><div class="field"><label>اسم الحساب</label><input name="name" value="${esc(a.name)}" required></div><div class="field"><label>التصنيف</label><select name="type">${Object.entries(typeNames).map(([k,v])=>`<option value="${k}" ${a.type===k?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label>المجموعة</label><input name="sub" value="${esc(a.sub)}" placeholder="مثال: أصول متداولة"></div></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إلغاء</button><button class="btn">حفظ الحساب</button></div></form>`);document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();document.getElementById('accountForm').onsubmit=e=>{e.preventDefault();let f=new FormData(e.currentTarget),code=f.get('code');if(state.accounts.some(x=>x.code===code&&x.id!==id)){alert('رمز الحساب موجود مسبقاً');return;}let data={id:id||uid(),code,name:f.get('name'),type:f.get('type'),sub:f.get('sub')};if(id)state.accounts=state.accounts.map(x=>x.id===id?data:x);else state.accounts.push(data);save();document.getElementById('modal').close();render();};}
 function contactModal(id,defaultKind='customer'){let c=state.contacts.find(x=>String(x.id)===String(id))||{name:'',kind:defaultKind==='supplier'?'supplier':'customer',phone:'',email:'',address:'',note:'',balance:0},personalMode=activeModuleType==='personal',simpleMode=activeModuleType==='simple',contactPhones=Array.isArray(c.phones)&&c.phones.length?c.phones:(c.phone?[c.phone]:['']),contactAddresses=Array.isArray(c.addresses)&&c.addresses.length?c.addresses:(c.address?[c.address]:['']),kind=c.kind==='supplier'?'supplier':'customer',isSupplier=kind==='supplier';openModal(personalMode?(id?'تعديل معلومات الشخص':'إضافة شخص · '+(isSupplier?'دين عليّ':'دين إليّ')):id?`تعديل بيانات ${isSupplier?'المجهز':'الزبون'}`:`إضافة ${isSupplier?'مجهز':'زبون'}`,`<form id="contactForm"><div class="form-grid"><div class="field"><label>${personalMode?'اسم الشخص':isSupplier?'اسم المجهز':'اسم الزبون'}</label><input name="name" value="${esc(c.name)}" required></div><div class="field"><label>الصفة</label><input value="${personalMode?(isSupplier?'له دين عليّ':'عليه دين إليّ'):isSupplier?'مجهز':'زبون'}" disabled></div>${simpleMode?`<div class="field full"><label>أرقام الهاتف</label><div id="simplePhoneRows" class="simple-contact-value-list">${contactPhones.map(v=>`<div class="simple-contact-value-row"><input name="phones" value="${esc(v)}" inputmode="tel" placeholder="رقم الهاتف"><button type="button" class="btn danger small" data-remove-simple-contact-value>حذف</button></div>`).join('')}</div><button type="button" class="btn secondary small" id="simpleAddPhone">＋ إضافة رقم هاتف</button></div>`:`<div class="field"><label>الهاتف</label><input name="phone" value="${esc(c.phone||'')}"></div>`}<div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" value="${esc(c.email||'')}"></div>${simpleMode?`<div class="field full"><label>العناوين</label><div id="simpleAddressRows" class="simple-contact-value-list">${contactAddresses.map(v=>`<div class="simple-contact-value-row"><input name="addresses" value="${esc(v)}" placeholder="العنوان"><button type="button" class="btn danger small" data-remove-simple-contact-value>حذف</button></div>`).join('')}</div><button type="button" class="btn secondary small" id="simpleAddAddress">＋ إضافة عنوان</button></div>`:`<div class="field"><label>العنوان</label><input name="address" value="${esc(c.address||'')}"></div>`}<div class="field full"><label>معلومات وملاحظات خاصة</label><textarea name="note" rows="2">${esc(c.note||'')}</textarea></div><div class="field"><label>${personalMode?'الدين السابق':'الرصيد الافتتاحي'} ${id?'(مقفل بعد الحفظ)':'(اختياري)'}</label><input name="balance" type="number" min="0" step="0.01" value="${+c.balance||0}" ${id?'disabled':''}></div><div class="field"><label>تاريخ الرصيد الافتتاحي</label><input name="openingDate" type="date" value="${esc(c.openingDate||iso())}" ${id?'disabled':''}></div></div><div class="hint">${personalMode?'الدين السابق للمبالغ الموجودة قبل التسجيل، ولا يغيّر رصيد الصندوق أو المصرف. استخدم سند القبض أو الدفع عند استلام أو تسليم المال فعلياً.':`لكل جهة سجل منفصل حسب الصفة. الرصيد الافتتاحي يرحّل إلى حساب ${isSupplier?'المجهزين':'الزبائن'} مقابل حساب الأرصدة الافتتاحية.`}</div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إلغاء</button><button class="btn">حفظ</button></div></form>`);document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();const contactForm=document.getElementById('contactForm');if(simpleMode){const addRow=(container,name,placeholder)=>{const row=document.createElement('div');row.className='simple-contact-value-row';row.innerHTML=`<input name="${name}" ${name==='phones'?'inputmode="tel"':''} placeholder="${placeholder}"><button type="button" class="btn danger small" data-remove-simple-contact-value>حذف</button>`;container.append(row);};document.getElementById('simpleAddPhone').onclick=()=>addRow(document.getElementById('simplePhoneRows'),'phones','رقم الهاتف');document.getElementById('simpleAddAddress').onclick=()=>addRow(document.getElementById('simpleAddressRows'),'addresses','العنوان');contactForm.addEventListener('click',ev=>{const button=ev.target.closest('[data-remove-simple-contact-value]');if(!button)return;const group=button.closest('.simple-contact-value-list'),name=group.id==='simplePhoneRows'?'phones':'addresses',placeholder=name==='phones'?'رقم الهاتف':'العنوان';button.closest('.simple-contact-value-row').remove();if(!group.children.length)addRow(group,name,placeholder);});}contactForm.onsubmit=e=>{e.preventDefault();let f=new FormData(e.currentTarget),name=String(f.get('name')||'').trim(),phones=simpleMode?f.getAll('phones').map(v=>String(v||'').trim()).filter(Boolean):[String(f.get('phone')||'').trim()].filter(Boolean),addresses=simpleMode?f.getAll('addresses').map(v=>String(v||'').trim()).filter(Boolean):[String(f.get('address')||'').trim()].filter(Boolean),obj={...c,id:id||uid(),name,kind,phone:phones[0]||'',phones,address:addresses[0]||'',addresses,email:String(f.get('email')||'').trim(),note:String(f.get('note')||'').trim(),balance:id?(+c.balance||0):(+f.get('balance')||0),openingDate:id?(c.openingDate||iso()):(f.get('openingDate')||iso())};if(!name||(!id&&(!Number.isFinite(+f.get('balance'))||+f.get('balance')<0))){alert('اكتب الاسم وتحقق من مبلغ الدين السابق.');return;}if(state.contacts.some(x=>x.name===name&&x.kind===kind&&x.id!==id)){alert(`اسم ${isSupplier?'المجهز':'الزبون'} مسجل مسبقاً في قائمته.`);return;}if(id){state.documents.forEach(d=>{if(d.party===c.name&&d.kind===(kind==='customer'?'sale':'purchase'))d.party=name;});state.contacts=state.contacts.map(x=>x.id===id?obj:x);}else{state.contacts.push(obj);if(obj.balance){if(entryNumberExists('CO-'+String(state.entries.length+1).padStart(4,'0'))){alert('رقم قيد افتتاحي مكرر.');state.contacts=state.contacts.filter(x=>x.id!==obj.id);return;}let party=state.accounts.find(a=>a.code===(kind==='customer'?'1201':'2101')),opening=state.accounts.find(a=>a.code==='3102');if(!party||!opening){alert('حسابات الأرصدة الافتتاحية غير موجودة.');state.contacts=state.contacts.filter(x=>x.id!==obj.id);return;}let lines=kind==='customer'?[{accountId:party.id,debit:obj.balance,credit:0},{accountId:opening.id,debit:0,credit:obj.balance}]:[{accountId:opening.id,debit:obj.balance,credit:0},{accountId:party.id,debit:0,credit:obj.balance}];state.entries.push({id:uid(),number:'CO-'+String(state.entries.length+1).padStart(4,'0'),date:obj.openingDate,memo:'رصيد افتتاحي · '+name,lines,total:obj.balance,source:'contact-opening',contactId:obj.id});}}contactListKind=kind;save();document.getElementById('modal').close();render();if(personalMode)personalPeopleModal(kind);} }
 function focusBarcodeField(field){if(window.HA_BARCODE_CAMERA_ACTIVE||Date.now()<(window.HA_BARCODE_CAMERA_RESULT_UNTIL||0))return;try{field?.focus({preventScroll:true});}catch{field?.focus();}}
@@ -9607,7 +9611,7 @@ function processorCommitVoucherEdit(id,input,returnInputs=[]){const original=sta
  other=String(automatic?(existingCounter||processorVoucherCounterAccount(kind,partyKind||(sameParty&&kind===e.kind?e.contactKind:''))):
   input.other||(!transfer&&partyKind?processorVoucherCounterAccount(kind,partyKind):''));if(!number)throw Error('اكتب رقم السند.');if(!date)throw Error('حدد تاريخ السند.');if(!Number.isFinite(amount)||amount<=0)throw Error('مبلغ السند يجب أن يكون أكبر من صفر.');if(!cash.some(a=>String(a.id)===cashId))throw Error('حدد الحساب النقدي: الصندوق أو المصرف.');if(!(transfer?cash:state.accounts).some(a=>String(a.id)===other))throw Error(automatic?'حساب الجهة غير موجود في دليل الحسابات.':'الحساب المقابل فارغ؛ اختره من قائمة الحساب المقابل.');if(cashId===other)throw Error('الحساب المقابل يجب أن يختلف عن الحساب النقدي.');if(!transfer&&!['receipt','payment'].includes(kind))throw Error('اختر سند قبض أو سند دفع.');if(state.entries.some(x=>x.id!==id&&x.number===number))throw Error('رقم السند مستخدم من قبل.');const returns=scoped?processorData.returns.filter(r=>r.kind==='voucher_reversal'&&r.sourceId===id):[];if(returns.length!==returnInputs.length||returns.some(r=>!returnInputs.some(v=>v.id===r.id)))throw Error('تغيّرت الإرجاعات المرتبطة؛ أغلق النافذة وافتح السند مجدداً.');const updates=returns.map(r=>{const value=returnInputs.find(v=>v.id===r.id),rd=processorExpiryDate(value.date),ra=Number(value.amount);if(!rd)throw Error('حدد تاريخ الإرجاع '+r.number);if(rd<date)throw Error('تاريخ السند '+fmtDate(date)+' بعد تاريخ الإرجاع '+fmtDate(rd)+'؛ صحح التاريخين بنفس النافذة.');processorReturnDate(rd,date);if(!Number.isFinite(ra)||ra<=0)throw Error('مبلغ الإرجاع '+r.number+' يجب أن يكون أكبر من صفر.');if(!state.entries.some(child=>child.processorReturnId===r.id&&child.processorReversalOf===id))throw Error('حركة الإرجاع المرتبطة غير موجودة.');return{r,date:rd,amount:ra,note:String(value.note||'').trim().slice(0,1000)};});if(updates.reduce((n,u)=>n+u.amount,0)>amount+.001)throw Error('مجموع مبالغ الإرجاع أكبر من مبلغ السند؛ صحح المبالغ بنفس النافذة.');const before=processorVoucherEditSnapshot(e),party=contact?.name||(legacy?e.contactName:'');if(input.party&&!legacy&&!contact)throw Error('الطرف المختار لم يعد موجوداً؛ أعد اختياره.');Object.assign(e,{number,date,total:amount,kind,cashId,contactName:party,contactId:scoped?null:contact?.id||null,contactKind:contact?.kind||((legacy||automatic&&sameParty&&kind===e.kind)?e.contactKind:automatic?(kind==='receipt'?'customer':'supplier'):'')||'',memo:String(input.memo||'').trim().slice(0,1000)+(party?' · '+party:'')});if(scoped)e.processorContactId=contact?.id||(legacy?e.processorContactId:null)||null;e.lines=kind==='receipt'?[{accountId:cashId,debit:amount,credit:0},{accountId:other,debit:0,credit:amount}]:[{accountId:other,debit:amount,credit:0},{accountId:cashId,debit:0,credit:amount}];for(const u of updates){const r=u.r,prior={date:r.date,amount:String(r.amount)+' د.ع',note:r.note||''},next={date:u.date,amount:String(u.amount)+' د.ع',note:u.note};if(r.date!==u.date||r.amount!==u.amount||(r.note||'')!==u.note){r.edits=Array.isArray(r.edits)?r.edits:[];r.edits.push({date:r.date,amount:r.amount,note:r.note||'',editedAt:Date.now()});Object.assign(r,{date:u.date,amount:u.amount,note:u.note});processorRecordVoucherEdit(e,prior,next,'تعديل إرجاع '+r.number);}}if(scoped)processorSyncVoucherReturns(e);processorRecordVoucherEdit(e,before,processorVoucherEditSnapshot(e));return e;};if(scoped)return processorReturnAtomic(action);const previous=JSON.parse(JSON.stringify(state.entries));try{const result=action();save();return result;}catch(error){state.entries=previous;throw error;}}
 
-function editTreasuryVoucher(id){if(state.entries.find(e=>e.id===id)?.processorPartnerId){alert('راجع دفتر الشركاء لهذه الحركة.');return;}if(sharedReturnLocked('standard',id)){alert('الأصل مرتبط بمرتجع محفوظ؛ راجع المرتجع والكشف قبل تغيير الأصل.');return;}if(state.entries.some(x=>x.id===id&&(x.processorReturnId||x.processorReversalOf))){alert('السند مرتبط بعكس أو مرتجع؛ يبقى محفوظاً.');return;}var e=state.entries.find(function(x){return x.id===id&&x.source==='treasury'});if(!e)return;if(Array.isArray(e.allocations)){alert('هذا السند موزع على رصيد الجهة وفواتيرها. احذف السند من سجل القيود ثم أعد تسجيل القبض أو الدفع من كشف الجهة حتى تبقى الأرصدة متطابقة.');return;}var processorScoped=!!e.processorVoucher;if(processorScoped)processorEnsure();var voucherContacts=processorScoped?processorData.contacts:state.contacts,selectedContactId=processorScoped?e.processorContactId:e.contactId;var transfer=e.kind==='transfer',receipt=e.kind==='receipt',automatic=processorScoped&&!transfer,cash=cashAccounts(),otherId=(e.lines||[]).find(function(l){return l.accountId!==e.cashId})?.accountId||'',memo=e.memo||'',suffix=e.contactName?' · '+e.contactName:'';if(suffix&&memo.endsWith(suffix))memo=memo.slice(0,-suffix.length);var otherList=transfer?cash:state.accounts,opts=function(list,selected){return list.map(function(a){return '<option value="'+esc(a.id)+'" '+(a.id===selected?'selected':'')+'>'+esc(a.name)+'</option>'}).join('')},customerOptions=voucherContacts.filter(function(c){return c.kind==='customer'}).map(function(c){return '<option value="'+esc(c.id)+'" '+(String(c.id)===String(selectedContactId)?'selected':'')+'>'+esc(c.name)+'</option>'}).join(''),supplierOptions=voucherContacts.filter(function(c){return c.kind==='supplier'}).map(function(c){return '<option value="'+esc(c.id)+'" '+(String(c.id)===String(selectedContactId)?'selected':'')+'>'+esc(c.name)+'</option>'}).join(''),contacts='<option value="">— اختياري —</option><optgroup label="الزبائن">'+customerOptions+'</optgroup><optgroup label="المجهزون">'+supplierOptions+'</optgroup>';if(e.contactName&&!voucherContacts.some(function(c){return String(c.id)===String(selectedContactId)}))contacts+='<option value="legacy" selected>'+esc(e.contactName)+' (اسم محفوظ سابقاً)</option>';var title=receipt?'سند قبض':transfer?'تحويل نقدي':processorScoped?'سند دفع':'سند صرف';openModal('تعديل '+title,accountingCompanyHeader(e)+'<form id="editTreasuryForm" class="'+(automatic?'processor-mobile-form':'')+'" data-ha-voucher-kind="'+e.kind+'" data-ha-voucher-scope="'+(processorScoped?'processor':'standard')+'" data-ha-voucher-id="'+esc(e.id)+'"><div class="form-grid"><div class="field"><label>نوع السند</label>'+(transfer?'<input name="kind" value="transfer" type="hidden">تحويل نقدي':'<select name="kind"><option value="receipt" '+(receipt?'selected':'')+'>سند قبض</option><option value="payment" '+(!receipt?'selected':'')+'>سند دفع</option></select>')+'</div><div class="field"><label>رقم السند</label><input name="number" value="'+esc(e.number)+'" required></div><div class="field"><label>التاريخ</label><input name="date" type="date" value="'+esc(e.date)+'" required></div><div class="field"><label>الحساب النقدي</label><select name="cash">'+opts(cash,e.cashId)+'</select></div>'+(automatic?'':'<div class="field"><label>'+ (transfer?'الحساب المستلم':'الحساب المقابل')+'</label><select name="other">'+treasuryCounterOptions(e.cashId,otherId,transfer)+'</select></div>')+'<div class="field"><label>المبلغ</label><input name="amount" type="number" min="0.01" step="0.01" value="'+(+e.total||0)+'" required></div><div class="field"><label>الطرف</label><select name="party">'+contacts+'</select></div><div class="field full"><label>البيان / الملاحظات</label><textarea name="memo" rows="4">'+esc(memo)+'</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إلغاء</button><button class="btn">حفظ التعديل</button></div></form>');var f=document.getElementById('editTreasuryForm');if(processorScoped){f.querySelector('.form-actions').insertAdjacentHTML('beforebegin',processorVoucherInlineReturns(id));applyDayMonthYear(f);}var cashSelect=f.querySelector('[name=cash]'),otherSelect=f.querySelector('[name=other]');if(otherSelect)cashSelect.addEventListener('change',function(){otherSelect.innerHTML=treasuryCounterOptions(cashSelect.value,otherSelect.value,transfer)});document.getElementById('cancelModal').onclick=function(){document.getElementById('modal').close()};window.HA_WORKSPACE_FORMS?.watch(()=>state.entries.find(row=>row.id===id));const originalDateEditFingerprint=processorDateEditFingerprint(f),originalDateEditRevision=JSON.stringify(e),originalDateEditValue=String(e.date||'');f.onsubmit=function(ev){ev.preventDefault();try{if(f.querySelector('[name="date"]').value!==originalDateEditValue&&processorDateEditFingerprint(f)===originalDateEditFingerprint){processorCommitVoucherDate(id,f.querySelector('[name="date"]').value,originalDateEditRevision);document.getElementById('modal').close();render();return;}var d=new FormData(f),input=Object.fromEntries(['kind','number','date','amount','cash','other','party','memo'].map(key=>[key,d.get(key)])),returnInputs=Array.from(f.querySelectorAll('[data-voucher-return-id]')).map(row=>({id:row.dataset.voucherReturnId,date:row.querySelector('.voucher-return-date').value,amount:row.querySelector('.voucher-return-amount').value,note:row.querySelector('.voucher-return-note').value}));processorCommitVoucherEdit(id,input,returnInputs);document.getElementById('modal').close();render();}catch(error){processorFormError(f,error.message);if(error.message.includes('الحساب المقابل'))f.querySelector('[name=other]')?.focus?.({preventScroll:true});}}}
+function editTreasuryVoucher(id){if(state.entries.find(e=>e.id===id)?.processorPartnerId){alert('راجع دفتر الشركاء لهذه الحركة.');return;}if(sharedReturnLocked('standard',id)){alert('الأصل مرتبط بمرتجع محفوظ؛ راجع المرتجع والكشف قبل تغيير الأصل.');return;}if(state.entries.some(x=>x.id===id&&(x.processorReturnId||x.processorReversalOf))){alert('السند مرتبط بعكس أو مرتجع؛ يبقى محفوظاً.');return;}var e=state.entries.find(function(x){return x.id===id&&x.source==='treasury'});if(!e)return;if(Array.isArray(e.allocations)){alert('هذا السند موزع على رصيد الجهة وفواتيرها. احذف السند من سجل القيود ثم أعد تسجيل القبض أو الدفع من كشف الجهة حتى تبقى الأرصدة متطابقة.');return;}var processorScoped=!!e.processorVoucher;if(processorScoped)processorEnsure();var voucherContacts=processorScoped?processorData.contacts:state.contacts,selectedContactId=processorScoped?e.processorContactId:e.contactId;var transfer=e.kind==='transfer',receipt=e.kind==='receipt',automatic=processorScoped&&!transfer,cash=cashAccounts(),otherId=(e.lines||[]).find(function(l){return l.accountId!==e.cashId})?.accountId||'',memo=e.memo||'',suffix=e.contactName?' · '+e.contactName:'';if(suffix&&memo.endsWith(suffix))memo=memo.slice(0,-suffix.length);var otherList=transfer?cash:state.accounts,opts=function(list,selected){return list.map(function(a){return '<option value="'+esc(a.id)+'" '+(a.id===selected?'selected':'')+'>'+esc(a.name)+'</option>'}).join('')},customerOptions=voucherContacts.filter(function(c){return c.kind==='customer'}).map(function(c){return '<option value="'+esc(c.id)+'" '+(String(c.id)===String(selectedContactId)?'selected':'')+'>'+esc(c.name)+'</option>'}).join(''),supplierOptions=voucherContacts.filter(function(c){return c.kind==='supplier'}).map(function(c){return '<option value="'+esc(c.id)+'" '+(String(c.id)===String(selectedContactId)?'selected':'')+'>'+esc(c.name)+'</option>'}).join(''),contacts='<option value="">— اختياري —</option><optgroup label="الزبائن">'+customerOptions+'</optgroup><optgroup label="المجهزون">'+supplierOptions+'</optgroup>';if(e.contactName&&!voucherContacts.some(function(c){return String(c.id)===String(selectedContactId)}))contacts+='<option value="legacy" selected>'+esc(e.contactName)+' (اسم محفوظ سابقاً)</option>';var title=receipt?'سند قبض':transfer?'تحويل نقدي':processorScoped?'سند دفع':'سند صرف';openModal('تعديل '+title,accountingCompanyHeader(e)+'<form id="editTreasuryForm" class="'+(automatic?'processor-mobile-form':'')+'" data-ha-voucher-kind="'+e.kind+'" data-ha-voucher-scope="'+(processorScoped?'processor':'standard')+'" data-ha-voucher-id="'+esc(e.id)+'"><div class="form-grid"><div class="field"><label>نوع السند</label>'+(transfer?'<input name="kind" value="transfer" type="hidden">تحويل نقدي':'<select name="kind"><option value="receipt" '+(receipt?'selected':'')+'>سند قبض</option><option value="payment" '+(!receipt?'selected':'')+'>سند دفع</option></select>')+'</div><div class="field"><label>رقم السند</label><input name="number" value="'+esc(e.number)+'" required></div><div class="field"><label>التاريخ</label><input name="date" type="date" value="'+esc(e.date)+'" required></div><div class="field"><label>الحساب النقدي</label><select name="cash">'+opts(cash,e.cashId)+'</select></div>'+(automatic?'':'<div class="field"><label>'+ (transfer?'الحساب المستلم':'الحساب المقابل')+'</label><select name="other">'+treasuryCounterOptions(e.cashId,otherId,transfer)+'</select></div>')+'<div class="field"><label>المبلغ</label><input name="amount" type="number" min="0.01" step="0.01" value="'+(+e.total||0)+'" required></div><div class="field"><label>الطرف</label><select name="party">'+contacts+'</select></div><div class="field full"><label>البيان / الملاحظات</label><textarea name="memo" rows="4">'+esc(memo)+'</textarea></div></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إلغاء</button><button class="btn">حفظ التعديل</button></div></form>');var f=document.getElementById('editTreasuryForm');if(processorScoped){f.querySelector('.form-actions').insertAdjacentHTML('beforebegin',processorVoucherInlineReturns(id));applyDayMonthYear(f);}var cashSelect=f.querySelector('[name=cash]'),otherSelect=f.querySelector('[name=other]');if(otherSelect)cashSelect.addEventListener('change',function(){otherSelect.innerHTML=treasuryCounterOptions(cashSelect.value,otherSelect.value,transfer)});document.getElementById('cancelModal').onclick=function(){document.getElementById('modal').close()};window.HA_WORKSPACE_FORMS?.watch(()=>state.entries.find(row=>row.id===id));const originalDateEditFingerprint=processorDateEditFingerprint(f),originalDateEditRevision=JSON.stringify(e),originalDateEditValue=String(e.date||'');f.onsubmit=function(ev){ev.preventDefault();try{if(f.querySelector('[name="date"]').value!==originalDateEditValue&&processorDateEditFingerprint(f)===originalDateEditFingerprint){processorCommitVoucherDate(id,f.querySelector('[name="date"]').value,originalDateEditRevision);notifyAssistantTreasuryVoucher(f,id);document.getElementById('modal').close();render();return;}var d=new FormData(f),input=Object.fromEntries(['kind','number','date','amount','cash','other','party','memo'].map(key=>[key,d.get(key)])),returnInputs=Array.from(f.querySelectorAll('[data-voucher-return-id]')).map(row=>({id:row.dataset.voucherReturnId,date:row.querySelector('.voucher-return-date').value,amount:row.querySelector('.voucher-return-amount').value,note:row.querySelector('.voucher-return-note').value}));processorCommitVoucherEdit(id,input,returnInputs);notifyAssistantTreasuryVoucher(f,id);document.getElementById('modal').close();render();}catch(error){processorFormError(f,error.message);if(error.message.includes('الحساب المقابل'))f.querySelector('[name=other]')?.focus?.({preventScroll:true});}}}
 
 function treasuryVoucherTitle(entry,personal=false){
  if(entry.kind==='receipt')return 'سند قبض';
@@ -11349,6 +11353,23 @@ function assistantActivity(scope){
  if(!current.length&&dated.length)summary.push('مقترح · افتح سجل اليوم وتأكّد من الحركات المعلّقة قبل إقفال الصندوق.');
  return summary.join('\n');
 }
+function assistantVoucherRecord(kind,id){
+ if(!document.querySelector('.layout.authenticated')||document.body.classList.contains('ha-staff-mode'))return null;
+ if(kind==='engineering'){
+  if(!window.HA_ENGINEERING_BRIDGE?.allowed())return null;
+  const row=state.engineeringTransactions.find(item=>item.id===id&&engineeringVoucherRecord(item));
+  if(!row)return null;
+  return {kind,id,number:engineeringPaymentNumber(row),draft:{person:row.payee||row.party,amount:row.amount,
+   purpose:row.purpose||row.category,role:row.payeeRole,channel:row.paymentChannel},edit:()=>engineeringEditCash(id)};
+ }
+ if(kind!=='treasury')return null;
+ const scope=workspaceSearchScope(),processor=scope==='processor';
+ if(!scope||!processor&&!moduleAllowsPage('treasury'))return null;
+ const row=state.entries.find(item=>item.id===id&&item.source==='treasury'&&['receipt','payment'].includes(item.kind)
+  &&!!item.processorVoucher===processor&&!item.sharedReturnId&&!item.processorReversalOf);
+ if(!row)return null;
+ return {kind,id,number:row.number,draft:{person:row.contactName,amount:row.total},edit:()=>editTreasuryVoucher(id)};
+}
 function workspaceAssistantOptions(){
  if(!document.querySelector('.layout.authenticated'))return {context:'',options:[]};
  const mode=workspaceNavigationMode();
@@ -11427,7 +11448,7 @@ function workspaceCommandSuggestions(commands){
 }
 window.HA_WORKSPACE_NAVIGATION={
  mode:workspaceNavigationMode,scope:workspaceSearchScope,options:workspaceNavigationOptions,
- showProjectPicker:showEngineeringProjectPicker, assistantOptions:workspaceAssistantOptions, assistantRecords:assistantRecordRows, assistantMatches:assistantRecordMatches, assistantActivity, assistantAccount:()=>KEY, assistantModal:openModal
+ showProjectPicker:showEngineeringProjectPicker, assistantOptions:workspaceAssistantOptions, assistantRecords:assistantRecordRows, assistantMatches:assistantRecordMatches, assistantActivity, assistantAccount:()=>KEY, assistantModal:openModal, assistantVoucherRecord
 };
 function workspaceSearchAdd(scope,query){
  if(workspaceSearchScope()!==scope)return;
@@ -11553,7 +11574,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=185-payment-batch"></script>
+<script defer src="./ha-engineering-upgrade.js?v=187-posted-voucher"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-processor-design.js?v=6-stability"></script>
@@ -11572,7 +11593,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=186"></script>
+<script defer src="./ha-app-update.js?v=187"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12349,6 +12370,8 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 .assistant-message strong{display:block;font-size:12px;margin-bottom:3px}
 .assistant-command-list{display:grid;gap:7px;margin-top:9px;padding:0;list-style:none}
 .assistant-command-list li{padding:7px 9px;border:1px solid #c9dedf;border-radius:8px;background:#fff}
+.assistant-posted-voucher{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px;color:#176442}
+.assistant-posted-voucher button{margin-top:0}
 .assistant-command-list li[data-complete]{background:#e9f7ee;border-color:#a9d8bd}
 .assistant-command-list p{margin:3px 0!important}
 .assistant-batch-table{overflow:auto;margin-top:9px}
@@ -12596,22 +12619,47 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   previous.anchor.replaceWith(reviewModal);
   reviewHost.hidden=true;
   controls();
-  if(note){messages.push({role:'model',text:note});showConversation();}
+  if(note)messages.push({role:'model',text:note});
+  if(preview.open&&(note||previous.updated))showConversation();
  }
+ function setPostedVoucher(command,kind,id){
+  const voucher=window.HA_WORKSPACE_NAVIGATION.assistantVoucherRecord(kind,id);
+  if(!voucher)return false;
+  command.posted={kind,id,number:voucher.number};
+  command.draft={...command.draft,...voucher.draft};
+  command.completed=true;
+  delete command.draftId;
+  return true;
+ }
+ reviewModal.addEventListener('ha-assistant-voucher-result',event=>{
+  if(!review||event.target!==review.target||!resolveAction(review.command))return;
+  const {kind,state,id}=event.detail||{};
+  if(typeof id!=='string'||!['engineering','treasury'].includes(kind))return;
+  if(state==='draft'&&kind==='engineering'){
+   review.command.draftId=id;
+   review.updated=true;
+   return;
+  }
+  if(state!=='posted'||!setPostedVoucher(review.command,kind,id))return;
+  review.saved=true;
+  review.updated=true;
+ });
  reviewModal.addEventListener('close',()=>{
   if(!review||reviewModal.open)return;
-  const {saved,command}=review;
+  const {saved,command,editing}=review;
   const who=command.draft?.person;
-  restoreReview(saved?(command.batchIndex!==undefined&&who?'انحفظ سند '+who+'.':'انحفظت العملية بالبرنامج.'):'');
+  const posted=command.posted;
+  restoreReview(saved?(posted?(editing?'تم حفظ تعديل السند ':'تم ترحيل السند ')+posted.number+'.':
+   command.batchIndex!==undefined&&who?'انحفظ سند '+who+'.':'انحفظت العملية بالبرنامج.'):'');
  });
  window.addEventListener('ha-accounting-save',()=>{
-  if(!review?.submitted)return;
+  if(!review?.submitted||['engPaymentOptional','engAdvancedCash','trForm','editTreasuryForm','assistantBatchPaymentForm'].includes(review.target?.id))return;
   review.saved=true;
-  if(review.command.batchIndex!==undefined)review.command.completed=true;
+  if(review.target||review.command.batchIndex!==undefined)review.command.completed=true;
  });
  reviewModal.addEventListener('submit',event=>{
   if(!review)return;
-  if(review.command.completed){
+  if(review.command.completed&&!review.editing){
    event.preventDefault();event.stopImmediatePropagation();return;
   }
   if(!ready||!resolveAction(review.command)){
@@ -12645,7 +12693,9 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    if(command.key==='record:edit')return recordPicker(command,'edit');
    if(command.key==='record:delete')return recordPicker(command,'delete');
    if(command.key==='interface:shortcuts')return shortcutPreview(command);
-   option.review();
+   if(command.draftId&&command.key==='action:payment'&&assistantScope(command)==='engineering')
+    window.HAEngineeringUpgrade?.engineeringPaymentForm('','',{},command.draftId);
+   else option.review();
    if(!reviewModal.open)throw Error('تعذّر تجهيز المعاينة لهذا النموذج في المحادثة.');
    fillReviewForm(command);
   }catch(error){
@@ -12829,10 +12879,43 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   return labels[command.key]||(option.review?'معاينة · '+option.label:
    command.query?'بحث عن '+command.query:option.label);
  }
+ function editPostedVoucher(command){
+  if(!ready||!resolveAction(command)||!command.posted)return;
+  if(review?.batch||review?.saved)restoreReview();
+  if(review){status.textContent='أغلق المعاينة الحالية قبل تعديل السند.';return;}
+  const {kind,id}=command.posted;
+  const record=window.HA_WORKSPACE_NAVIGATION.assistantVoucherRecord(kind,id);
+  if(!record){status.textContent='السند مو متاح للتعديل حالياً.';return;}
+  if(!startReview(command))return;
+  review.editing=true;
+  try{
+   record.edit();
+   const target=reviewModal.querySelector('form');
+   if(!reviewModal.open||!target){restoreReview();status.textContent='تعذّر فتح تعديل السند.';return;}
+   review.target=target;
+   controls();reviewHost.scrollIntoView({block:'nearest'});
+  }catch(error){restoreReview();status.textContent=error.message;}
+ }
+ function postedVoucherActions(command){
+  const row=document.createElement('div');
+  row.className='assistant-posted-voucher';
+  const state=document.createElement('strong');
+  state.textContent='تم الترحيل · '+command.posted.number;
+  const question=document.createElement('span');
+  question.textContent='هل ترغب بالتعديل؟';
+  const edit=document.createElement('button');
+  edit.type='button';edit.className='btn secondary small';edit.textContent='تعديل السند';
+  edit.onclick=()=>editPostedVoucher(command);
+  row.append(state,question,edit);
+  return row;
+ }
+ function commandActions(command,option){
+  return command.posted?postedVoucherActions(command):assistantCommandButton(command,option);
+ }
  function assistantCommandButton(command,option){
   const button=document.createElement('button');
   button.type='button';button.className='btn secondary small';
-  button.textContent=command.completed?'تم الحفظ':assistantCommandLabel(command,option);
+  button.textContent=command.completed?'تم الحفظ':command.draftId?'متابعة المسودة':assistantCommandLabel(command,option);
   button.disabled=!!command.completed;
   button.onclick=()=>{
    const available=resolveAction(command);
@@ -12879,7 +12962,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    details.textContent=[formatted?formatted+' د.ع':null,draft.role,draft.purpose].filter(Boolean).join(' · ');
    item.append(title);
    if(details.textContent)item.append(details);
-   item.append(assistantCommandButton(command,option));
+   item.append(commandActions(command,option));
    list.append(item);
   }
  }
@@ -12988,6 +13071,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
      tr.append(field);return field;
     };
     const saved=row.command.completed||row.posted;
+    const voucher=row.command.posted;
     const selected=document.createElement('input');
     selected.type='checkbox';selected.checked=!saved&&row.included;selected.disabled=!!saved;
     selected.setAttribute('aria-label','ترحيل ضمن الدفعة');
@@ -13016,7 +13100,8 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
     channel.onchange=()=>{row.channel=channel.value;clearRow(row,tr);};
     cell(channel,'الحساب');
     const state=cell(null,'الحالة');state.dataset.batchRowStatus='';
-    if(row.posted){
+    if(voucher)state.append(postedVoucherActions(row.command));
+    else if(row.posted){
      const button=document.createElement('button');
      button.type='button';button.className='btn secondary small';button.textContent=row.posted.number;
      button.onclick=event=>showRecord(event,row);state.append(button);
@@ -13041,6 +13126,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
       const input=batchPaymentInput(row,batch,projects);
       row.posted=bridge.assistantPostPayment(batch.scope,input);
       row.command.draft={...row.command.draft,person:row.person,amount:input.amount,role:row.role,purpose:row.purpose,channel:input.paymentChannel};
+      row.command.posted={kind:'engineering',...row.posted};
       row.command.completed=true;row.included=false;row.error='';saved++;
      }catch(error){row.error=error.message||'تعذّر ترحيل السند.';failed++;}
     }
@@ -13079,7 +13165,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    if(message.commands?.length>1)renderBatch(bubble,message);
    else {
     const command=message.commands?.[0],option=resolveAction(command);
-    if(option)bubble.append(assistantCommandButton(command,option));
+    if(option)bubble.append(commandActions(command,option));
    }
    conversation.append(bubble);
   }

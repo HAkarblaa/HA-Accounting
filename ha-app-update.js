@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261210-gemini-assistant-audio-request-v186';
+  const build = '20261210-gemini-assistant-posted-voucher-v187';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
