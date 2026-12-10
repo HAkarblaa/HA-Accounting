@@ -89,7 +89,6 @@ function saveEngineeringPayment(m,v,old,{today,uid,now,unique,audit}){
   return {invoice,value:amount(row.amount,.01)};
  });
  if(linked.length&&rnd(linked.reduce((n,row)=>n+row.value,0))!==total)fail('مجموع توزيع الفواتير لازم يطابق مبلغ السند.');
- if(paymentType==='supplier'&&!linked.length)fail('اختَر فاتورة لتسديدها، أو احفظ السند مسودة.');
  const supplier=linked[0]&&(linked[0].invoice.party||linked[0].invoice.supplier||'');
  if(linked.length>1&&(!supplier||linked.some(row=>paymentName(row.invoice.party||row.invoice.supplier)!==paymentName(supplier))))
   fail('وزّع الدفعة على فواتير المورد نفسه.');
@@ -490,7 +489,7 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
    <label class="field">نوع الدفع<select name="paymentType"><option value="">اختياري</option>
     <option value="supplier">تسديد فاتورة مورد</option><option value="expense">مصروف مباشر</option><option value="labor">أجور أو سلفة</option></select></label>
    ${look('person','اسم المستلم',old?.payee||old?.party||draftValues.person||'')}
-   ${look('reference','رقم الفاتورة / المرجع',template.reference||'',80)}
+   ${look('reference','رقم الفاتورة / المرجع (اختياري)',template.reference||'',80)}
    <label class="field">المبلغ بالدينار<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(old?.amount??draftValues.amount??'')}"></label>
    <label class="field">جهة الدفع<select name="paymentChannel"><option value="">الصندوق تلقائياً</option><option value="cash">الصندوق</option><option value="bank">المصرف</option></select></label>
   </div>
@@ -503,7 +502,7 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
    <label class="field">أجور أو سلفة<select name="laborKind"><option value="">أجور</option><option value="advance">سلفة</option></select></label>
   </div>
   <details class="eng-pay-fold" data-pay-invoices>
-   <summary>ربط وتوزيع دفعة على الفواتير</summary>
+   <summary>ربط وتوزيع دفعة على الفواتير (اختياري)</summary>
    <div class="eng-pay-grid">
     <label class="field">ربط فاتورة شراء<select name="purchaseInvoiceId"></select><small data-pay-due></small></label>
     <button type="button" class="btn secondary small" data-pay-allocation-add>＋ توزيع مبلغ على فاتورة</button>

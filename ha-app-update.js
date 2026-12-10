@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261210-assistant-coming-soon-v173';
+  const build = '20261210-optional-engineering-purchase-link-v174';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
