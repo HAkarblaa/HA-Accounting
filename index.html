@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-optional-engineering-purchase-link-v174">
+<meta name="ha-app-build" content="20261210-gemini-assistant-pilot-v175">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1233,10 +1233,16 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
    </form>
   </dialog>
   <dialog id="workspaceAssistantPreview" dir="rtl" aria-labelledby="workspaceAssistantTitle" aria-describedby="workspaceAssistantStatus">
-   <form method="dialog">
-    <h2 id="workspaceAssistantTitle">المساعد الذكي</h2>
-    <p id="workspaceAssistantStatus">قريباً</p>
-    <button class="btn secondary" type="submit" autofocus>إغلاق</button>
+   <form id="workspaceAssistantForm">
+    <div class="form-actions">
+     <h2 id="workspaceAssistantTitle">المساعد الذكي · Gemini</h2>
+     <button class="btn secondary small" id="workspaceAssistantClose" type="button">إغلاق</button>
+    </div>
+    <p id="workspaceAssistantStatus" role="status">جارٍ التحقق من حسابك…</p>
+    <label class="field">اكتب سؤالك<textarea name="question" rows="3" maxlength="1000" placeholder="مثلاً: جهّز مسودة سند قبض لحسين بـ50 ألف"></textarea></label>
+    <label class="field">أو أرفق بصمة صوتية<input name="audio" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm,.flac,.aac"></label>
+    <button class="btn" type="submit" disabled>إرسال</button>
+    <div id="workspaceAssistantAnswer" role="status" aria-live="polite" hidden></div>
    </form>
   </dialog>
   <dialog id="workspaceNavEditor" aria-labelledby="workspaceNavTitle">
@@ -11367,7 +11373,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=174"></script>
+<script defer src="./ha-app-update.js?v=175"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12107,21 +12113,99 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 }
 #workspaceAssistantButton:focus-visible{outline:2px solid #ffd466;outline-offset:-3px}
 #workspaceAssistantPreview{
- width:min(355px,calc(100% - 24px));padding:22px;border:1px solid #cbdde3;
+ width:min(540px,calc(100% - 24px));max-height:calc(100% - 24px);padding:18px;border:1px solid #cbdde3;
  border-radius:13px;background:#fff;color:#173957;box-shadow:0 15px 50px #18334f36
 }
 #workspaceAssistantPreview::backdrop{background:#18334f66}
 #workspaceAssistantPreview h2{font-size:18px;margin:0}
-#workspaceAssistantPreview p{font-size:16px;color:#0d6c68;margin:12px 0 18px}
+#workspaceAssistantPreview p{font-size:14px;color:#0d6c68;margin:10px 0}
+#workspaceAssistantForm{display:grid;gap:10px}
+#workspaceAssistantForm .form-actions{justify-content:space-between;align-items:center}
+#workspaceAssistantForm textarea{resize:vertical;max-width:100%}
+#workspaceAssistantAnswer{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#eef8f7;border-radius:8px}
 </style>
 <script>
 (()=>{
  const launcher=document.getElementById('workspaceAssistantButton');
  const preview=document.getElementById('workspaceAssistantPreview');
- launcher.addEventListener('click',()=>{
+ const form=document.getElementById('workspaceAssistantForm');
+ const status=document.getElementById('workspaceAssistantStatus');
+ const answer=document.getElementById('workspaceAssistantAnswer');
+ const send=form.querySelector('[type="submit"]');
+ const file=form.elements.namedItem('audio');
+ const question=form.elements.namedItem('question');
+ const formats={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',flac:'audio/flac',aac:'audio/aac'};
+ let session=0,ready=false;
+ function showUsage(usage){
+  status.textContent='الباقي لهذا الشهر: '+usage.textRemaining+' طلب نصّي و'+usage.audioRemaining+' بصمات صوتية. التجربة تعرض جواباً ومسودة توضيحية.';
+ }
+ async function request(body){
+  const client=window.HA_AUTH_CLIENT;
+  if(!client)throw new Error('سجّل دخولك واتصل بالإنترنت.');
+  const result=await client.functions.invoke('ha-gemini-assistant',{body});
+  if(result.error){
+   let detail;
+   try{detail=await result.error.context?.json();}catch{}
+   const error=new Error(detail?.error||'تعذّر الاتصال بالمساعد. تحقق من الاتصال.');
+   error.usage=detail?.usage;
+   throw error;
+  }
+  return result.data;
+ }
+ launcher.addEventListener('click',async()=>{
   if(preview.open)return;
-  if(typeof preview.showModal==='function')preview.showModal();
-  else window.alert('المساعد الذكي · قريباً');
+  if(typeof preview.showModal!=='function'){window.alert('افتح المساعد بمتصفح محدّث.');return;}
+  const current=++session;
+  ready=false;
+  send.disabled=true;
+  answer.hidden=true;
+  status.textContent='جارٍ التحقق من حسابك…';
+  preview.showModal();
+  try{
+   const result=await request({kind:'status'});
+   if(current!==session||!preview.open)return;
+   showUsage(result.usage);
+   ready=true;
+   send.disabled=false;
+  }catch(error){if(current===session&&preview.open)status.textContent=error.message;}
+ });
+ document.getElementById('workspaceAssistantClose').onclick=()=>preview.close();
+ preview.addEventListener('close',()=>{session++;ready=false;form.reset();answer.textContent='';});
+ function readAudio(blob){
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onerror=()=>reject(new Error('تعذّر قراءة البصمة الصوتية.'));
+   reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');
+   reader.readAsDataURL(blob);
+  });
+ }
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!ready||send.disabled)return;
+  const current=session;
+  const recording=file.files[0];
+  const text=question.value.trim();
+  if(!recording&&!text){status.textContent='اكتب سؤال أو أرفق بصمة صوتية.';return;}
+  if(recording&&recording.size>4*1024*1024){status.textContent='اختَر بصمة صوتية أصغر من 4 ميغابايت.';return;}
+  send.disabled=true;
+  status.textContent='جارٍ إرسال الطلب…';
+  answer.hidden=true;
+  try{
+   const mimeType=recording&&(formats[recording.name.split('.').pop()?.toLowerCase()]||recording.type);
+   const body={kind:recording?'audio':'text',text};
+   if(recording)body.audio={mimeType,data:await readAudio(recording)};
+   if(current!==session||!preview.open)return;
+   const result=await request(body);
+   if(current!==session||!preview.open)return;
+   showUsage(result.usage);
+   answer.textContent=result.answer;
+   answer.hidden=false;
+   file.value='';
+  }catch(error){
+   if(current!==session||!preview.open)return;
+   if(error.usage){showUsage(error.usage);answer.textContent=error.message;answer.hidden=false;}
+   else status.textContent=error.message;
+  }finally{if(current===session&&preview.open)send.disabled=false;}
  });
 })();
 </script>
