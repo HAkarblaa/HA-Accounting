@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-field-values-v181">
+<meta name="ha-app-build" content="20261210-gemini-assistant-receipt-project-v182">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -3898,7 +3898,7 @@ function viewEngineeringAccountingRecord(id){
   [invoice?(model.sale?'الزبون':'المجهز'):doc.type==='receipt'?'الجهة':'اسم المستلم',doc.party||doc.payee||doc.supplier||doc.customer||'—'],
   ['طريقة الدفع',invoice?model.paymentMode:model.fields.find(([label])=>label==='جهة الحركة')?.[1]],...extra
  ];
- if(!invoice&&doc.category)totals.push(['الغرض',doc.category]);
+ if(!invoice&&(doc.purpose||doc.category))totals.push(['الغرض',doc.purpose||doc.category]);
  if(doc.payeeRole)totals.push(['صفة المستلم',doc.payeeRole]);
  if(doc.ownerInstallmentId&&project){
   const plan=(project.ownerInstallments||[]).find(row=>row.id===doc.ownerInstallmentId);
@@ -4268,7 +4268,7 @@ function engineeringCashModel(entry){
  if(stage)fields.push(['مرحلة البناء',stage.name]);
  if(item)fields.push(['التفصيل',item.name]);
  if(entry.time)fields.push(['الوقت',entry.time]);
- if(!receipt&&entry.category)fields.push(['الغرض',entry.category]);
+ if(receipt?entry.purpose:entry.category)fields.push(['الغرض',receipt?entry.purpose:entry.category]);
  if(!receipt&&entry.payeeRole)fields.push(['صفة المستلم',entry.payeeRole]);
  if(!receipt&&entry.materialName)fields.push(['المادة',entry.materialName]);
  if(!receipt&&entry.purchaseInvoiceId)fields.push(['فواتير الشراء',engineeringPaymentAllocations(entry).map(row=>row.number+' · '+engineeringMoney(row.amount)).join('، ')]);
@@ -6311,7 +6311,7 @@ function engineeringSearchDetails(result){
  if(kind==='project')return [['الموقع',r.location],['قيمة الاتفاق',money(r.contractAmount??r.contractValue)]];
  if(kind==='doc'){
   const stage=engineeringDocumentStageNames(r).stage?.name;
-  return [['المرحلة',stage],['التاريخ',date],['المبلغ',amount],['المتبقي',['material_sale','material_purchase','expense'].includes(r.type)?money(sharedReturnDue('engineering',r)):''],
+  return [['المرحلة',stage],['الغرض',r.purpose],['التاريخ',date],['المبلغ',amount],['المتبقي',['material_sale','material_purchase','expense'].includes(r.type)?money(sharedReturnDue('engineering',r)):''],
    ['الحساب',engineeringVoucherRecord(r)?searchCashLabel(r.paymentChannel||r.channel||r.paymentMode):'']];
  }
  if(kind==='return')return [['التاريخ',date],['المبلغ',amount],['الأصل',r.sourceNumber]];
@@ -6408,7 +6408,7 @@ function engineeringSearchRecords(){
   if(row.sharedReturnId||!labels[row.type])continue;
   const context={funds_transfer:'funds-transfer',project_material_transfer:'transfer',project_material_use:'usage'}[row.type]||'doc';
   add(labels[row.type],row.id,engineeringPaymentNumber(row)||row.materialName,row.projectId,row.party||row.payee||row.materialName,
-   [row.date,row.reference,row.purchaseInvoiceNumber,row.memo,row.category,row.payeeRole,row.destinationName,...(row.items||[]).map(i=>i.name)],context);
+   [row.date,row.reference,row.purchaseInvoiceNumber,row.memo,row.purpose,row.category,row.payeeRole,row.destinationName,...(row.items||[]).map(i=>i.name)],context);
  }
  for(const row of sharedReturnRows('engineering'))
   add('المرتجعات',row.id,row.number,engineeringReturnProject(row),row.party,[row.note,row.sourceNumber,row.date,...(row.items||[]).map(i=>i.name)],'return');
@@ -11542,7 +11542,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=174-optional-purchase-link"></script>
+<script defer src="./ha-engineering-upgrade.js?v=182-receipt-project"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-processor-design.js?v=6-stability"></script>
@@ -11561,7 +11561,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=181"></script>
+<script defer src="./ha-app-update.js?v=182"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12372,7 +12372,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   engDirectoryPerson:{name:'name',phone:'phone',memo:'note',role:'specialty'},
   engPaymentOptional:{person:'person',amount:'amount',memo:'memo',date:'date',reference:'reference',role:'role',
    purpose:'purpose',stage:'stage',detail:'detail',material:'material',label:'label',channel:'paymentChannel'},
-  engAdvancedCash:{person:'party',amount:'amount',memo:'memo',date:'date',stage:'stageId',detail:'stageItemId',channel:'paymentChannel'},
+  engAdvancedCash:{projectName:'projectId',stage:'stageId',detail:'stageItemId',person:'party',amount:'amount',purpose:'purpose',memo:'memo',date:'date',channel:'paymentChannel'},
   trForm:{person:'party',amount:'amount',memo:'memo',date:'date'},
   processorInvoiceForm:{person:'party',memo:'memo',date:'date',deliveryFee:'deliveryFee',discount:'discount',taxRate:'taxRate',paid:'paid',installmentCount:'installmentCount'},
   docForm:{person:'party',memo:'memo',date:'date',discount:'discount',taxRate:'taxRate',downPayment:'downPayment',installmentCount:'installmentCount',firstDue:'firstDue'},
@@ -12389,7 +12389,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   engineeringProfitPartner:{name:'name',rate:'rate',contribution:'contribution',memo:'note'},
   processorExpenseForm:{person:'payee',amount:'amount',purpose:'category',memo:'description',date:'date',reference:'reference'},
  };
- const fieldLabels={person:'الجهة أو المستلم',name:'الاسم',owner:'صاحب المشروع',phone:'الهاتف',email:'البريد',address:'العنوان',
+ const fieldLabels={person:'الجهة أو المستلم',projectName:'المشروع',name:'الاسم',owner:'صاحب المشروع',phone:'الهاتف',email:'البريد',address:'العنوان',
   memo:'التفاصيل',date:'التاريخ',reference:'المرجع',role:'الصفة',purpose:'الغرض',stage:'المرحلة',detail:'التفصيل',
   material:'المادة',label:'السبب',amount:'المبلغ',channel:'جهة الدفع',qty:'الكمية',cost:'الكلفة',price:'السعر',
   barcode:'الباركود',unit:'الوحدة',rate:'النسبة',contribution:'المساهمة',contractValue:'قيمة الاتفاق',plannedCost:'الكلفة المخططة',profitRate:'نسبة الربح',fixedProfit:'الربح الثابت',
@@ -12495,7 +12495,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    field.checked=choices[key];
   }else{
    if(field.tagName==='SELECT'){
-    const normalize=text=>westernDigits(text).trim().toLowerCase();
+    const normalize=text=>westernDigits(text).replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').trim().toLowerCase();
     const matches=[...field.options].filter(option=>!option.disabled&&
      (normalize(option.label)===normalize(actual)||option.value&&normalize(option.value)===normalize(actual)));
     if(matches.length!==1)return false;
