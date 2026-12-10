@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-posted-voucher-v187">
+<meta name="ha-app-build" content="20261210-gemini-assistant-microphone-startup-v188">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1231,6 +1231,15 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
     <ul id="workspaceSyncDetailsList" hidden></ul>
     <button class="btn secondary" type="submit">إغلاق</button>
    </form>
+  </dialog>
+  <dialog id="assistantMicrophoneSetup" dir="rtl" aria-labelledby="assistantMicrophoneTitle" aria-describedby="assistantMicrophoneDescription">
+   <h2 id="assistantMicrophoneTitle">تسمح لمساعد HA يستخدم المايك؟</h2>
+   <p id="assistantMicrophoneDescription">الإذن حتى تگدر تسجّل بصمة صوتية. التسجيل يبدأ من تضغط «تسجيل صوت» بالمساعد.</p>
+   <p id="assistantMicrophoneStatus" role="status" hidden></p>
+   <div class="form-actions">
+    <button type="button" id="assistantMicrophoneAllow" class="btn">السماح بالمايك</button>
+    <button type="button" id="assistantMicrophoneLater" class="btn secondary">لاحقاً</button>
+   </div>
   </dialog>
   <dialog id="workspaceAssistantPreview" dir="rtl" aria-labelledby="workspaceAssistantTitle" aria-describedby="workspaceAssistantStatus">
    <form id="workspaceAssistantForm">
@@ -11593,7 +11602,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=187"></script>
+<script defer src="./ha-app-update.js?v=188"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12350,6 +12359,16 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
  width:min(540px,calc(100% - 24px));max-height:calc(100% - 24px);padding:18px;border:1px solid #cbdde3;
  border-radius:13px;background:#fff;color:#173957;box-shadow:0 15px 50px #18334f36
 }
+#assistantMicrophoneSetup{
+ width:min(420px,calc(100% - 28px));max-width:none;box-sizing:border-box;
+ padding:18px;border:1px solid #cbdde3;border-radius:14px;background:#fff;color:#173957;
+ box-shadow:0 15px 50px #18334f36
+}
+#assistantMicrophoneSetup::backdrop{background:#18334f66}
+#assistantMicrophoneSetup h2{font-size:18px;margin:0 0 9px}
+#assistantMicrophoneSetup p{font-size:14px;line-height:1.6;margin:9px 0}
+#assistantMicrophoneSetup .form-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#assistantMicrophoneStatus{color:#91532c}
 #workspaceAssistantPreview::backdrop{background:#18334f66}
 #workspaceAssistantPreview h2{font-size:18px;margin:0}
 #workspaceAssistantPreview p{font-size:14px;color:#0d6c68;margin:10px 0}
@@ -13397,6 +13416,67 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    status.textContent=error.message;
   }finally{if(current===session&&preview.open){busy=false;controls();}}
  });
+})();
+</script>
+<script>
+(()=>{
+ const dialog=document.getElementById('assistantMicrophoneSetup');
+ const allow=document.getElementById('assistantMicrophoneAllow');
+ const later=document.getElementById('assistantMicrophoneLater');
+ const status=document.getElementById('assistantMicrophoneStatus');
+ const preference='ha-assistant-microphone-setup-v1';
+ const media=navigator.mediaDevices;
+ if(!media?.getUserMedia||typeof dialog?.showModal!=='function')return;
+ let handled=false,checking=false,request=0;
+ try{handled=!!localStorage.getItem(preference);}catch{}
+ if(handled)return;
+ function remember(choice){
+  handled=true;
+  try{localStorage.setItem(preference,choice);}catch{}
+ }
+ function clearPending(){
+  request++;
+  allow.disabled=false;
+ }
+ function finish(choice){
+  clearPending();
+  remember(choice);
+  dialog.close();
+ }
+ async function showAtOpening(){
+  if(handled||checking||dialog.open||document.visibilityState==='hidden'||document.querySelector('dialog[open]'))return;
+  checking=true;
+  try{
+   const permission=await navigator.permissions?.query({name:'microphone'});
+   if(permission?.state==='granted'){remember('granted');return;}
+  }catch{/* Safari and some app browsers omit the microphone permission query. */}
+  finally{checking=false;}
+  if(handled||dialog.open||document.visibilityState==='hidden'||document.querySelector('dialog[open]'))return;
+  dialog.showModal();
+ }
+ allow.addEventListener('click',async()=>{
+  if(allow.disabled||!dialog.open)return;
+  const attempt=++request;
+  allow.disabled=true;status.hidden=false;status.textContent='وافق على طلب إذن المايك من الجهاز.';
+  try{
+   const stream=await media.getUserMedia({audio:true});
+   stream.getTracks().forEach(track=>track.stop());
+   if(attempt===request&&dialog.open)finish('granted');
+  }catch(error){
+   if(attempt!==request||!dialog.open)return;
+   status.textContent=error.name==='NotFoundError'?'ما لقينا مايك متاح على الجهاز.':
+    'الجهاز ما أعطى إذن المايك. تگدر تكمل بـ«لاحقاً» وتجرّب من زر تسجيل صوت.';
+   allow.disabled=false;
+  }
+ });
+ const postpone=()=>finish('later');
+ later.addEventListener('click',postpone);
+ dialog.addEventListener('cancel',event=>{event.preventDefault();postpone();});
+ window.addEventListener('pageshow',showAtOpening);
+ document.addEventListener('visibilitychange',showAtOpening);
+ document.addEventListener('close',showAtOpening,true);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',showAtOpening,{once:true});
+ else showAtOpening();
 })();
 </script>
 </body></html>
