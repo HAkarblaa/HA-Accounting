@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261210-gemini-assistant-pilot-v175';
+  const build = '20261210-gemini-assistant-media-v176';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
