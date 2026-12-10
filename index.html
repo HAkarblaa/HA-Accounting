@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-receipt-project-v182">
+<meta name="ha-app-build" content="20261210-gemini-assistant-text-audio-v183">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1256,18 +1256,16 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
      </div>
      <p id="assistantAccessStatus" role="status"></p>
     </details>
-    <label class="field">اكتب سؤالك<textarea name="question" rows="3" maxlength="1000" placeholder="مثلاً: أضف علي شريك بنسبة ٢٥٪ ومساهمة ٥٠٠ ألف"></textarea></label>
+    <label class="field">اكتب سؤالك<textarea name="question" rows="3" placeholder="مثلاً: أضف علي شريك بنسبة ٢٥٪ ومساهمة ٥٠٠ ألف"></textarea></label>
     <div class="assistant-media-actions">
      <button class="btn secondary" type="button" id="assistantRecord">🎙 تسجيل صوت</button>
-     <button class="btn secondary" type="button" id="assistantAttach">إرفاق وسائط</button>
+     <button class="btn secondary" type="button" id="assistantAttach">إرفاق صوت</button>
      <button class="btn" type="submit" disabled>إرسال</button>
     </div>
-    <input name="media" type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,audio/*,.mp3,.m4a,.wav,.ogg,.webm,.flac,.aac,.mov">
+    <input name="media" type="file" hidden accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm,.flac,.aac,.opus">
     <div class="assistant-media-preview" id="assistantMediaPreview" hidden>
      <div class="form-actions"><span id="assistantMediaName"></span><button class="btn secondary small" type="button" id="assistantRemove">حذف المرفق</button></div>
-     <img id="assistantImage" alt="الصورة المرفقة" hidden>
      <audio id="assistantAudio" controls preload="metadata" hidden></audio>
-     <video id="assistantVideo" controls preload="metadata" hidden></video>
     </div>
     <div id="workspaceAssistantAnswer" role="status" aria-live="polite" hidden></div>
    </form>
@@ -11249,7 +11247,7 @@ function assistantRecordRows(scope,operation){
   return engineeringSearchRecords().flatMap(row=>{
    if(active&&row.projectId&&row.projectId!==active.id)return [];
    const ref=engineeringFullSubject(row),record=engineeringFullSource(ref);
-   if(!record||(operation==='photo'?ref.kind!=='material':!engineeringFullActions(ref).includes(operation)))return [];
+   if(!record||!engineeringFullActions(ref).includes(operation))return [];
    return [{...row,key:ref.kind+':'+ref.id+':'+ref.projectId,label:row.type,record,
     apply:()=>engineeringFullApply(operation,ref)}];
   });
@@ -11269,19 +11267,6 @@ function assistantRecordMatches(rows,query){
  if(matched.length)return matched.slice(0,20);
  return rows.filter(row=>[row.record.name,row.record.number,row.title].some(value=>value&&
   term.split(' ').every(word=>normalizeEngineeringSearch(value).includes(word)))).slice(0,20);
-}
-function assistantSavePhoto(scope,key,expected,image){
- if(!/^data:image\/(png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)||image.length>1_200_000)
-  throw Error('حجم الصورة أكبر من الحد. قلّل الدقة وجرب مرة ثانية.');
- const row=assistantRecordRows(scope,'photo').find(item=>item.key===key);
- if(!row||JSON.stringify(row.record)!==expected)throw Error('بيانات المنتج تغيّرت. افتح معاينة جديدة.');
- const update=()=>{
-  row.record.imageUrl=image;
-  if(scope==='processor')delete row.record.imageData;
- };
- if(scope==='processor')processorReturnAtomic(update);
- else sharedReturnAtomic(update);
- render();
 }
 function assistantActivity(scope){
  const today=iso(),start=new Date();
@@ -11349,8 +11334,6 @@ function workspaceAssistantOptions(){
    {key:'record:delete',label:'معاينة حذف سجل قديم بالاسم أو الرقم'},
    {key:'analysis:activity',label:'تحليل نشاط اليوم والأسبوع والمقترحات من سجلات الحساب'},
   );
-  if(scope==='processor'||scope==='engineering'||scope!=='workshop'&&moduleAllowsPage('inventory'))
-   rows.unshift({key:'media:product',label:'تنظيف خلفية الصورة وحفظها على المنتج الموجود بالاسم أو الباركود'});
   rows.unshift({key:'interface:shortcuts',label:'إضافة أو حذف أو ترتيب اختصارات واجهة القسم'});
 
   const financial=document.querySelector('.top-actions [data-financial-overview]:not([hidden]):not(:disabled)');
@@ -11416,7 +11399,7 @@ function workspaceCommandSuggestions(commands){
 }
 window.HA_WORKSPACE_NAVIGATION={
  mode:workspaceNavigationMode,scope:workspaceSearchScope,options:workspaceNavigationOptions,
- showProjectPicker:showEngineeringProjectPicker, assistantOptions:workspaceAssistantOptions, assistantRecords:assistantRecordRows, assistantMatches:assistantRecordMatches, assistantActivity, assistantSavePhoto, assistantAccount:()=>KEY, assistantModal:openModal
+ showProjectPicker:showEngineeringProjectPicker, assistantOptions:workspaceAssistantOptions, assistantRecords:assistantRecordRows, assistantMatches:assistantRecordMatches, assistantActivity, assistantAccount:()=>KEY, assistantModal:openModal
 };
 function workspaceSearchAdd(scope,query){
  if(workspaceSearchScope()!==scope)return;
@@ -11561,7 +11544,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=182"></script>
+<script defer src="./ha-app-update.js?v=183"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12346,8 +12329,6 @@ html body #assistantReviewHost>#modal[data-assistant-embedded][open]{
  overflow:visible!important;box-shadow:none!important;border:1px solid #cbdde3;border-radius:9px;
 }
 html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height:auto!important;overflow:visible!important}
-#assistantReviewHost .assistant-photo-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#assistantReviewHost .assistant-photo-pair img{display:block;width:100%;height:160px;object-fit:contain;background:#e4ebef}
 #assistantReviewHost .assistant-record-row{display:block;width:100%;margin:4px 0;text-align:start}
 #assistantReviewHost[hidden]{display:none!important}
 #assistantAccountOptions input{width:auto}
@@ -12362,7 +12343,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  const conversation=document.getElementById('assistantConversation');
  const reviewHost=document.getElementById('assistantReviewHost');
  const reviewModal=document.getElementById('modal');
- let review=null,lastImage=null;
+ let review=null;
  const fieldsByForm={
   editDocumentForm:{person:'party',memo:'memo',date:'date',discount:'discount',taxRate:'taxRate',downPayment:'downPayment',installmentCount:'installmentCount',firstDue:'firstDue'},
   editProcessorInvoice:{person:'party',memo:'memo',date:'date',deliveryFee:'deliveryFee',discount:'discount',taxRate:'taxRate',paid:'paidAmount',installmentCount:'installmentCount'},
@@ -12416,10 +12397,10 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  const attach=document.getElementById('assistantAttach');
  const attachment=document.getElementById('assistantMediaPreview');
  const name=document.getElementById('assistantMediaName');
- const players={image:document.getElementById('assistantImage'),audio:document.getElementById('assistantAudio'),video:document.getElementById('assistantVideo')};
- const formats={mp3:'audio/mpeg',m4a:'audio/m4a',wav:'audio/wav',ogg:'audio/ogg',flac:'audio/flac',aac:'audio/aac',opus:'audio/opus',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',mp4:'video/mp4',mov:'video/mov',webm:'video/webm'};
- const allowed=new Set(Object.values(formats).concat('audio/webm'));
- const limits={audio:4,image:4,video:12};
+ const player=document.getElementById('assistantAudio');
+ const formats={mp3:'audio/mpeg',m4a:'audio/m4a',wav:'audio/wav',ogg:'audio/ogg',flac:'audio/flac',aac:'audio/aac',opus:'audio/opus',webm:'audio/webm'};
+ const allowed=new Set(Object.values(formats));
+ const maxAudioBytes=10*1024*1024;
  let session=0,ready=false,busy=false,mic=null,starting=false,selected=null,mediaUrl='';
  function controls(){
   send.disabled=!ready||busy||starting||!!mic||!!review&&!liveReviewForm();
@@ -12427,9 +12408,6 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   attach.disabled=!ready||busy||starting||!!mic;
   record.disabled=!ready||busy||starting;
   newChat.disabled=busy||starting||!!mic;
- }
- function showUsage(usage){
-  status.textContent='الباقي هذا الشهر: '+usage.textRemaining+' نص · '+usage.audioRemaining+' صوت · '+usage.imageRemaining+' صورة · '+usage.videoRemaining+' فيديو';
  }
  async function request(body){
   const client=window.HA_AUTH_CLIENT;
@@ -12611,7 +12589,6 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   try{
    if(command.key==='record:edit')return recordPicker(command,'edit');
    if(command.key==='record:delete')return recordPicker(command,'delete');
-   if(command.key==='media:product')return recordPicker(command,'photo');
    if(command.key==='interface:shortcuts')return shortcutPreview(command);
    option.review();
    if(!reviewModal.open)throw Error('تعذّر تجهيز المعاينة لهذا النموذج في المحادثة.');
@@ -12689,7 +12666,6 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
       if(!item||JSON.stringify(item.record)!==revision)throw Error('السجل تغيّر. ابحث عنه من جديد.');
       return item;
      };
-     if(operation==='photo')return productPhotoPreview(command,row,revision);
      if(operation==='edit'){
       try{
        validate().apply();
@@ -12778,99 +12754,6 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    }catch(error){reviewStatus(root,error.message);}
   };
  }
- function removePhotoBackground(canvas,source,tolerance,white){
-  const {width,height}=canvas,ctx=canvas.getContext('2d',{willReadFrequently:true});
-  ctx.clearRect(0,0,width,height);ctx.drawImage(source,0,0,width,height);
-  const image=ctx.getImageData(0,0,width,height),pixels=image.data,total=width*height;
-  const corners=[0,width-1,total-width,total-1].map(index=>pixels.slice(index*4,index*4+3));
-  const visited=new Uint8Array(total),queue=new Int32Array(total);
-  let first=0,last=0;
-  const tryPixel=index=>{
-   if(visited[index])return;
-   visited[index]=1;
-   const i=index*4;
-   if(pixels[i+3]>0&&!corners.some(color=>
-    Math.abs(color[0]-pixels[i])<=tolerance&&Math.abs(color[1]-pixels[i+1])<=tolerance&&Math.abs(color[2]-pixels[i+2])<=tolerance))return;
-   queue[last++]=index;
-  };
-  for(let x=0;x<width;x++){tryPixel(x);tryPixel(total-width+x);}
-  for(let y=1;y<height-1;y++){tryPixel(y*width);tryPixel(y*width+width-1);}
-  while(first<last){
-   const index=queue[first++],i=index*4,x=index%width;
-   pixels[i]=255;pixels[i+1]=255;pixels[i+2]=255;pixels[i+3]=white?255:0;
-   if(x>0)tryPixel(index-1);if(x<width-1)tryPixel(index+1);
-   if(index>=width)tryPixel(index-width);if(index<total-width)tryPixel(index+width);
-  }
-  ctx.putImageData(image,0,0);
-  return last/total;
- }
- function productPhotoPreview(command,row,revision){
-  const nav=window.HA_WORKSPACE_NAVIGATION;
-  const root=localModal('معاينة صورة المنتج',`<section data-assistant-panel>
-   <strong data-photo-name></strong>
-   <p>إزالة الخلفية تعمل على الصور ذات الخلفية البسيطة. عاين الحواف قبل الحفظ.</p>
-   <label class="field">الصورة<input type="file" accept="image/png,image/jpeg,image/webp"></label>
-   <div class="form-grid">
-    <label class="field">الخلفية<select><option value="transparent">شفافة</option><option value="white">بيضاء</option></select></label>
-    <label class="field">قوة الإزالة<input type="range" min="0" max="110" value="35"></label>
-   </div>
-   <div class="assistant-photo-pair"><div>قبل<img alt="الصورة الأصلية" hidden></div><div>بعد<img alt="معاينة الصورة بعد التنظيف" hidden></div></div>
-   <p role="status"></p><div class="form-actions"><button type="button" class="btn" data-save-photo disabled>اعتماد وحفظ على المنتج</button></div>
-  </section>`);
-  root.querySelector('[data-photo-name]').textContent=row.title;
-  const [original,after]=root.querySelectorAll('img'),file=root.querySelector('[type=file]');
-  const savePhoto=root.querySelector('[data-save-photo]'),threshold=root.querySelector('[type=range]'),mode=root.querySelector('select');
-  const canvas=document.createElement('canvas');
-  let source=null,output='',requestId=0;
-  function update(){
-   if(!source||!root.isConnected)return;
-   try{
-    const removed=removePhotoBackground(canvas,source,Number(threshold.value),mode.value==='white');
-    output=canvas.toDataURL('image/webp',.86);
-    const usable=output.length<=1_200_000&&removed<.97;
-    after.src=output;after.hidden=false;savePhoto.disabled=!usable;
-    reviewStatus(root,usable?'عاين الصورة قبل اعتمادها.':'الإزالة أثّرت على معظم الصورة أو حجمها كبير. قلّل قوة الإزالة.');
-   }catch{savePhoto.disabled=true;reviewStatus(root,'تعذّرت معالجة الصورة. جرّب صورة ثانية.');}
-  }
-  function load(src){
-   const ticket=++requestId;
-   const picture=new Image();
-   source=null;savePhoto.disabled=true;after.hidden=true;
-   picture.onload=()=>{
-    if(ticket!==requestId||!root.isConnected)return;
-    const ratio=Math.min(1,700/Math.max(picture.naturalWidth,picture.naturalHeight));
-    canvas.width=Math.max(1,Math.round(picture.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(picture.naturalHeight*ratio));
-    source=picture;original.src=src;original.hidden=false;update();
-   };
-   picture.onerror=()=>{if(ticket===requestId&&root.isConnected)reviewStatus(root,'تعذّر فتح ملف الصورة.');};
-   picture.src=src;
-  }
-  function loadBlob(blob){
-   const ticket=++requestId;
-   savePhoto.disabled=true;source=null;after.hidden=true;
-   if(!blob||blob.size>4*1024*1024||!/^image\/(png|jpeg|webp)$/.test(blob.type)){
-    reviewStatus(root,'اختَر صورة JPEG أو PNG أو WebP بحجم 4 ميغابايت أو أقل.');return;
-   }
-   const reader=new FileReader();
-   reader.onload=()=>{if(ticket===requestId&&root.isConnected)load(String(reader.result));};
-   reader.onerror=()=>{if(ticket===requestId&&root.isConnected)reviewStatus(root,'تعذّر قراءة الصورة.');};
-   reader.readAsDataURL(blob);
-  }
-  file.onchange=()=>{if(file.files[0])loadBlob(file.files[0]);};
-  threshold.onchange=mode.onchange=update;
-  savePhoto.onclick=()=>{
-   if(!resolveAction(command)||!output||savePhoto.disabled)return;
-   savePhoto.disabled=true;
-   try{
-    nav.assistantSavePhoto(assistantScope(command),row.key,revision,output);
-    restoreReview('انحفظت الصورة على المنتج «'+row.title+'».');
-   }catch(error){reviewStatus(root,error.message);savePhoto.disabled=false;}
-  };
-  const existing=row.record.imageUrl||row.record.imageData;
-  if(command.image)loadBlob(command.image);
-  else if(typeof existing==='string'&&/^data:image\/(?:png|jpeg|webp);base64,/i.test(existing))load(existing);
-  else reviewStatus(root,'أرفق صورة المنتج حتى تظهر المعاينة.');
- }
  function dailySuggestion(){
   const {context}=assistantOptions();
   if(!context)return;
@@ -12901,7 +12784,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
     const button=document.createElement('button');
     button.type='button';button.className='btn secondary small';
     const key=message.command.key;
-    const labels={'record:edit':'معاينة التعديل','record:delete':'معاينة الحذف','media:product':'معاينة الصورة',
+    const labels={'record:edit':'معاينة التعديل','record:delete':'معاينة الحذف',
      'interface:shortcuts':'معاينة ترتيب الاختصارات','analysis:activity':'عرض النشاط والمقترحات'};
     const special=Object.hasOwn(labels,key);
     button.textContent=special?labels[key]:option.review?'معاينة · '+option.label:message.command.query?'بحث عن '+message.command.query:option.label;
@@ -12923,7 +12806,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   }
   conversation.scrollTop=conversation.scrollHeight;
  }
- newChat.onclick=()=>{restoreReview();lastImage=null;messages.length=0;showConversation();question.focus();};
+ newChat.onclick=()=>{restoreReview();messages.length=0;showConversation();question.focus();};
  function updateAccessOptions(){
   openToggle.disabled=!accessToggle.checked;
   if(openToggle.disabled)openToggle.checked=false;
@@ -12961,24 +12844,23 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  };
  function clearMedia(){
   if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl='';}
-  for(const player of Object.values(players)){player.removeAttribute('src');player.hidden=true;}
+  player.removeAttribute('src');player.hidden=true;
   selected=null;file.value='';name.textContent='';attachment.hidden=true;
  }
  function setMedia(blob,mimeType){
-  const kind=mimeType.split('/')[0];
-  if(!allowed.has(mimeType)||!blob.size||blob.size>limits[kind]*1024*1024){
-   status.textContent='اختَر صورة أو صوتاً حتى 4 ميغابايت، أو فيديو قصير حتى 12 ميغابايت.';
+  if(!allowed.has(mimeType)||!blob.size||blob.size>maxAudioBytes){
+   status.textContent='اختَر تسجيل أو ملف صوتي مدعوم حتى 10 ميغابايت.';
    file.value='';
    return;
   }
   clearMedia();
-  selected={blob,mimeType,kind};
+  selected={blob,mimeType};
   mediaUrl=URL.createObjectURL(blob);
   name.textContent=blob.name||'بصمة صوتية';
-  players[kind].src=mediaUrl;
-  players[kind].hidden=false;
+  player.src=mediaUrl;
+  player.hidden=false;
   attachment.hidden=false;
-  status.textContent='المرفق جاهز للمعاينة والإرسال.';
+  status.textContent='البصمة جاهزة للمعاينة والإرسال.';
  }
  launcher.addEventListener('click',async()=>{
   if(preview.open)return;
@@ -12992,16 +12874,16 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   try{
    const result=await request({kind:'status'});
    if(current!==session||!preview.open)return;
-   if(accountKey!==result.accountKey){lastImage=null;messages.length=0;accountKey=result.accountKey;}
+   if(accountKey!==result.accountKey){messages.length=0;accountKey=result.accountKey;}
    permissions.hidden=!result.usage.admin;canOpen=!!result.usage.canOpen;
-   showConversation();showUsage(result.usage);ready=true;controls();dailySuggestion();
+   showConversation();status.textContent='المساعد جاهز للكتابة أو البصمة الصوتية.';ready=true;controls();dailySuggestion();
   }catch(error){if(current===session&&preview.open)status.textContent=error.message;}
  });
  document.getElementById('workspaceAssistantClose').onclick=()=>preview.close();
  preview.addEventListener('close',()=>{
   session++;ready=false;restoreReview();
   if(busy&&messages.at(-1)?.role==='user')messages.pop();
-  if(mic){const active=mic;mic=null;clearTimeout(active.timer);
+  if(mic){const active=mic;mic=null;
    if(active.recorder.state!=='inactive')active.recorder.stop();
    active.stream.getTracks().forEach(track=>track.stop());}
   record.textContent='🎙 تسجيل صوت';
@@ -13012,7 +12894,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  file.onchange=()=>{
   const blob=file.files[0];if(!blob)return;
   const nameMime=formats[blob.name.split('.').pop()?.toLowerCase()];
-  const mimeType=blob.type==='audio/mp4'?'audio/m4a':blob.type==='video/quicktime'?'video/mov':allowed.has(blob.type)?blob.type:nameMime||'';
+  const mimeType=blob.type==='audio/mp4'?'audio/m4a':allowed.has(blob.type)?blob.type:nameMime||'';
   setMedia(blob,mimeType);
  };
  record.onclick=async()=>{
@@ -13029,18 +12911,18 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    const mimeType=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
    const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
    const parts=[];
-   const active={stream,recorder,timer:0,failed:false};
+   const active={stream,recorder,failed:false};
    recorder.ondataavailable=event=>{if(event.data.size)parts.push(event.data);};
    recorder.onerror=()=>{
     active.failed=true;
-    clearTimeout(active.timer);stream.getTracks().forEach(track=>track.stop());
+    stream.getTracks().forEach(track=>track.stop());
     if(current===session&&mic===active){
      mic=null;record.textContent='🎙 تسجيل صوت';controls();
      status.textContent='تعذّر التسجيل. تگدر ترفق ملف صوتي.';
     }
    };
    recorder.onstop=()=>{
-    clearTimeout(active.timer);stream.getTracks().forEach(track=>track.stop());
+    stream.getTracks().forEach(track=>track.stop());
     if(current!==session||mic!==active)return;
     mic=null;record.textContent='🎙 تسجيل صوت';controls();
     if(active.failed)return;
@@ -13050,7 +12932,6 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    };
    recorder.start();
    mic=active;
-   active.timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},60000);
    record.textContent='⏹ إيقاف التسجيل';
    status.textContent='جاري التسجيل… اضغط إيقاف لمن تخلص.';
   }catch(error){
@@ -13070,14 +12951,14 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   event.preventDefault();
   if(!ready||send.disabled)return;
   const current=session,media=selected,text=question.value.trim();
-  if(!media&&!text){status.textContent='اكتب سؤال أو أرفق وسائط.';return;}
+  if(!media&&!text){status.textContent='اكتب سؤال أو سجّل بصمة صوتية.';return;}
   busy=true;controls();
   status.textContent='جارٍ إرسال الطلب…';
   answer.hidden=true;
   let pending;
   try{
    const history=messages.slice(-4).map(({role,text})=>({role,text}));
-   const typedText=text||(media?({audio:'بصمة صوتية',image:'صورة مرفقة',video:'فيديو مرفق'})[media.kind]:'');
+   const typedText=text||(media?'بصمة صوتية':'');
    pending={role:'user',text:typedText};
    messages.push(pending);
    showConversation();
@@ -13085,19 +12966,17 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    const active=liveReviewForm(), rows=active?reviewFields(active):[];
    const commands=canOpen?(active?[['draft:fields','تعبئة الحقول القابلة للتعديل في المعاينة الحالية']]:
     options.map(({key,label})=>[key,label])):[];
-   const body={kind:media?.kind||'text',text,history,commands,
+   const body={kind:media?'audio':'text',text,history,commands,
     ...(rows.length?{reviewFields:rows.map(row=>[row.key,row.descriptor])}:{})};
    if(media)body.media={mimeType:media.mimeType,data:await readMedia(media.blob)};
    if(current!==session||!preview.open)return;
    const result=await request(body);
    if(current!==session||!preview.open)return;
-   showUsage(result.usage);
+   status.textContent='';
    if(result.accountKey!==accountKey){messages.length=0;showConversation();return;}
    canOpen=!!result.usage.canOpen;
    const match=canOpen&&commands.find(([key])=>key===result.action);
-   if(media?.kind==='image')lastImage=media.blob;
-   const command=match?{context,key:match[0],query:result.query,draft:result.draft,
-    image:match[0]==='media:product'?lastImage:undefined}:undefined;
+   const command=match?{context,key:match[0],query:result.query,draft:result.draft}:undefined;
    if(command?.key==='draft:fields'&&active){
     messages.push({role:'model',text:applyFollowup(active,rows,result)});
    }else if(command?.key==='analysis:activity'){
@@ -13110,8 +12989,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   }catch(error){
    if(current!==session||!preview.open)return;
    if(messages.at(-1)===pending){messages.pop();showConversation();}
-   if(error.usage){showUsage(error.usage);answer.textContent=error.message;answer.hidden=false;}
-   else status.textContent=error.message;
+   status.textContent=error.message;
   }finally{if(current===session&&preview.open){busy=false;controls();}}
  });
 })();
