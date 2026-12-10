@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-workspace-v180">
+<meta name="ha-app-build" content="20261210-gemini-assistant-field-values-v181">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1256,7 +1256,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
      </div>
      <p id="assistantAccessStatus" role="status"></p>
     </details>
-    <label class="field">اكتب سؤالك<textarea name="question" rows="3" maxlength="1000" placeholder="مثلاً: افتح المشتريات أو ابحث عن فاتورة برقمها"></textarea></label>
+    <label class="field">اكتب سؤالك<textarea name="question" rows="3" maxlength="1000" placeholder="مثلاً: أضف علي شريك بنسبة ٢٥٪ ومساهمة ٥٠٠ ألف"></textarea></label>
     <div class="assistant-media-actions">
      <button class="btn secondary" type="button" id="assistantRecord">🎙 تسجيل صوت</button>
      <button class="btn secondary" type="button" id="assistantAttach">إرفاق وسائط</button>
@@ -3425,7 +3425,7 @@ function processorRebuildProductLots(productIds){processorEnsure();const ids=new
  for(const [id,p] of products){p.lastPurchaseCost=latestPurchases.has(id)?latestPurchases.get(id):(+p.batchBaseCost||+p.lastPurchaseCost||0);processorSyncProduct(p);}}
 function processorDefaultPurchaseCost(p){return Number.isFinite(+p?.lastPurchaseCost)?+p.lastPurchaseCost:(+p?.cost||0);}
 // Keep native number validation and the existing input handlers for Arabic keyboards.
-const processorNumericForms='#processorInvoiceForm,#editProcessorInvoice,#processorSettleForm,#processorReturnForm,#processorReturnRefundForm,#returnEditForm,#engAdvancedCash,#engSettleForm,#trForm[data-ha-voucher-scope="processor"],#editTreasuryForm[data-ha-voucher-scope="processor"]';
+const processorNumericForms='#assistantReviewHost,#processorInvoiceForm,#editProcessorInvoice,#processorSettleForm,#processorReturnForm,#processorReturnRefundForm,#returnEditForm,#engAdvancedCash,#engSettleForm,#trForm[data-ha-voucher-scope="processor"],#editTreasuryForm[data-ha-voucher-scope="processor"]';
 function insertProcessorNumber(event,raw){
  const input=event.target;
  if(!event.cancelable||event.defaultPrevented||!raw||!input.matches?.('input[type="number"]:enabled')||input.readOnly||!input.closest(processorNumericForms))return;
@@ -11561,7 +11561,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=180"></script>
+<script defer src="./ha-app-update.js?v=181"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12364,9 +12364,9 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  const reviewModal=document.getElementById('modal');
  let review=null,lastImage=null;
  const fieldsByForm={
-  editDocumentForm:{person:'party',memo:'memo',date:'date'},
-  editProcessorInvoice:{person:'party',memo:'memo',date:'date'},
-  editEngInvoice:{person:'party',memo:'memo',date:'date'},
+  editDocumentForm:{person:'party',memo:'memo',date:'date',discount:'discount',taxRate:'taxRate',downPayment:'downPayment',installmentCount:'installmentCount',firstDue:'firstDue'},
+  editProcessorInvoice:{person:'party',memo:'memo',date:'date',deliveryFee:'deliveryFee',discount:'discount',taxRate:'taxRate',paid:'paidAmount',installmentCount:'installmentCount'},
+  editEngInvoice:{person:'party',memo:'memo',date:'date',deliveryFee:'deliveryFee',paid:'paidAmount'},
   editTreasuryForm:{person:'party',amount:'amount',memo:'memo',date:'date'},
   workspaceSearchTicketForm:{person:'customer',name:'customer',phone:'phone',memo:'note'},
   engDirectoryPerson:{name:'name',phone:'phone',memo:'note',role:'specialty'},
@@ -12374,25 +12374,29 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    purpose:'purpose',stage:'stage',detail:'detail',material:'material',label:'label',channel:'paymentChannel'},
   engAdvancedCash:{person:'party',amount:'amount',memo:'memo',date:'date',stage:'stageId',detail:'stageItemId',channel:'paymentChannel'},
   trForm:{person:'party',amount:'amount',memo:'memo',date:'date'},
-  processorInvoiceForm:{person:'party',memo:'memo',date:'date'},
-  docForm:{person:'party',memo:'memo',date:'date'},
-  productForm:{name:'name',barcode:'barcode',unit:'unit',qty:'qty',cost:'cost',price:'salePrice'},
-  processorProductForm:{name:'name',barcode:'barcode',unit:'unit',qty:'qty',cost:'cost',price:'price'},
-  engProductForm:{name:'name',barcode:'barcode',unit:'unit',qty:'qty',cost:'cost'},
+  processorInvoiceForm:{person:'party',memo:'memo',date:'date',deliveryFee:'deliveryFee',discount:'discount',taxRate:'taxRate',paid:'paid',installmentCount:'installmentCount'},
+  docForm:{person:'party',memo:'memo',date:'date',discount:'discount',taxRate:'taxRate',downPayment:'downPayment',installmentCount:'installmentCount',firstDue:'firstDue'},
+  productForm:{name:'name',barcode:'barcode',unit:'unit',qty:'qty',cost:'cost',price:'salePrice',minQty:'minQty',expiryDate:'expiryDate',cartonUnits:'cartonUnits',cartonPurchasePrice:'cartonPurchasePrice',cartonSalePrice:'cartonSalePrice'},
+  processorProductForm:{name:'name',barcode:'barcode',unit:'unit',qty:'qty',cost:'cost',price:'price',expiryDate:'expiryDate'},
+  engProductForm:{name:'name',barcode:'barcode',unit:'unit',qty:'qty',cost:'cost',price:'salePrice',expiryDate:'expiryDate'},
   contactForm:{name:'name',phone:'phone',email:'email',address:'address',memo:'note'},
   processorContactForm:{name:'name',phone:'phones',address:'addresses',memo:'note'},
   engProjectContactForm:{name:'name',phone:'phone',memo:'note'},
   engineeringStaffAdd:{name:'name',role:'role'},
-  employeeForm:{name:'name',phone:'phone',role:'job'},
+  employeeForm:{name:'name',phone:'phone',role:'job',job:'job',salary:'salary'},
   processorRepresentativeForm:{name:'name',phone:'phone',email:'email',address:'address',memo:'note'},
-  engProjectForm:{name:'name',owner:'owner',phone:'phone',address:'address',memo:'notes',contractValue:'contractValue',plannedCost:'plannedCost'},
+  engProjectForm:{name:'name',owner:'owner',phone:'phone',address:'address',memo:'notes',contractValue:'contractValue',plannedCost:'plannedCost',profitRate:'profitRate',fixedProfit:'fixedProfit'},
   engineeringProfitPartner:{name:'name',rate:'rate',contribution:'contribution',memo:'note'},
   processorExpenseForm:{person:'payee',amount:'amount',purpose:'category',memo:'description',date:'date',reference:'reference'},
  };
  const fieldLabels={person:'الجهة أو المستلم',name:'الاسم',owner:'صاحب المشروع',phone:'الهاتف',email:'البريد',address:'العنوان',
   memo:'التفاصيل',date:'التاريخ',reference:'المرجع',role:'الصفة',purpose:'الغرض',stage:'المرحلة',detail:'التفصيل',
   material:'المادة',label:'السبب',amount:'المبلغ',channel:'جهة الدفع',qty:'الكمية',cost:'الكلفة',price:'السعر',
-  barcode:'الباركود',unit:'الوحدة',rate:'النسبة',contribution:'المساهمة',contractValue:'قيمة الاتفاق',plannedCost:'الكلفة المخططة'};
+  barcode:'الباركود',unit:'الوحدة',rate:'النسبة',contribution:'المساهمة',contractValue:'قيمة الاتفاق',plannedCost:'الكلفة المخططة',profitRate:'نسبة الربح',fixedProfit:'الربح الثابت',
+  salary:'الراتب',discount:'الخصم',taxRate:'نسبة الضريبة',deliveryFee:'أجرة التوصيل',paid:'المدفوع',downPayment:'الدفعة الأولى',
+  minQty:'الحد الأدنى',cartonUnits:'وحدات الكارتون',cartonPurchasePrice:'سعر شراء الكارتون',cartonSalePrice:'سعر بيع الكارتون',
+  expiryDate:'تاريخ الانتهاء',firstDue:'أول استحقاق',installmentCount:'عدد الأقساط',job:'الوظيفة'};
+ const editableInputTypes=new Set(['text','tel','email','search','url','number','date','textarea','select-one','checkbox']);
 
  const permissions=document.getElementById('assistantPermissions');
  const account=document.getElementById('assistantAccount');
@@ -12418,7 +12422,8 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  const limits={audio:4,image:4,video:12};
  let session=0,ready=false,busy=false,mic=null,starting=false,selected=null,mediaUrl='';
  function controls(){
-  send.disabled=!ready||busy||starting||!!mic||!!review;
+  send.disabled=!ready||busy||starting||!!mic||!!review&&!liveReviewForm();
+  question.placeholder=liveReviewForm()?'تگدر تكتب هنا «خلّي المبلغ ٧٥ ألف» والمعاينة تتحدّث':'مثلاً: أضف علي شريك بنسبة ٢٥٪ ومساهمة ٥٠٠ ألف';
   attach.disabled=!ready||busy||starting||!!mic;
   record.disabled=!ready||busy||starting;
   newChat.disabled=busy||starting||!!mic;
@@ -12454,34 +12459,114 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   if(context!==command.context)return;
   return options.find(option=>option.key===command.key);
  }
- function prepareField(field,value){
-  if(!field||field.disabled||field.readOnly||typeof value!=='string')return false;
-  let actual=value.trim();
+ function westernDigits(value){
+  return String(value).normalize('NFKC').replace(/[٠-٩۰-۹]/g, digit=>'٠١٢٣٤٥٦٧٨٩'.includes(digit)?
+   String(digit.charCodeAt(0)-0x660):String(digit.charCodeAt(0)-0x6f0));
+ }
+ function normalizeDraftNumber(input,percent=false){
+  let value=westernDigits(input).toLowerCase().replace(/[\u061c\u200e\u200f]/g,'').trim();
+  if(percent)value=value.replace(/\s*(?:[%٪]|بالمئة|بالمائة|في المئة|في المائة)\s*$/,'');
+  value=value.replace(/\s*(?:دينار(?:اً| عراقي)?|د\s*\.?\s*ع\.?|iqd)\s*$/i,'').trim();
+  const unit=value.match(/\s*(مليون|ملايين|ألف|الف|آلاف|الاف|ألاف)\s*$/);
+  const scale=unit?(/مليون|ملايين/.test(unit[1])?1e6:1e3):1;
+  if(unit)value=value.slice(0,unit.index).trim();
+  value=value.replace(/٫/g,'.').replace(/−/g,'-');
+  if(/^[+-]?\d{1,3}(?:[,،٬\s]\d{3})+(?:\.\d+)?$/.test(value))value=value.replace(/[,،٬\s]/g,'');
+  else if(/^[+-]?\d+[,،]\d{1,2}$/.test(value))value=value.replace(/[,،]/,'.');
+  if(!/^[+-]?(?:\d{1,15}(?:\.\d{1,6})?|\.\d{1,6})$/.test(value))return null;
+  const numeric=Number(value)*scale;
+  if(!Number.isFinite(numeric)||Math.abs(numeric)>=1e15)return null;
+  return numeric.toFixed(6).replace(/\.?0+$/,'');
+ }
+ function normalizeDraftDate(input){
+  const value=westernDigits(input).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+  const date=value.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  return date?date[3]+'-'+date[2].padStart(2,'0')+'-'+date[1].padStart(2,'0'):'';
+ }
+ function prepareField(field,value,label=''){
+  if(!field||field.disabled||field.readOnly||!['string','number','boolean'].includes(typeof value))return false;
+  let actual=String(value).trim();
   if(!actual)return false;
-  if(field.tagName==='SELECT'){
-   const normalize=text=>String(text).normalize('NFKC').trim().toLowerCase();
-   const matches=[...field.options].filter(option=>option.value&&!option.disabled&&
-    (normalize(option.label)===normalize(actual)||normalize(option.value)===normalize(actual)));
-   if(matches.length!==1)return false;
-   actual=matches[0].value;
-  }else if(field.type==='number'){
-   if(!/^\d{1,12}(?:\.\d{1,3})?$/.test(actual))return false;
-  }else if(field.type==='date'){
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(actual))return false;
-  }else if(field.tagName!=='TEXTAREA'&&!['text','tel','email','search'].includes(field.type)){
-   return false;
-  }
-  if(field.maxLength>=0&&actual.length>field.maxLength)return false;
-  const before=field.value;
-  field.value=actual;
-  if(!field.value||(field.validity&&!field.validity.valid)){
-   field.value=before;return false;
+  if(field.type==='checkbox'){
+   const choices={true:true,yes:true,'نعم':true,'تشغيل':true,false:false,no:false,'لا':false,'إيقاف':false};
+   const key=actual.toLowerCase();
+   if(!Object.hasOwn(choices,key))return false;
+   field.checked=choices[key];
+  }else{
+   if(field.tagName==='SELECT'){
+    const normalize=text=>westernDigits(text).trim().toLowerCase();
+    const matches=[...field.options].filter(option=>!option.disabled&&
+     (normalize(option.label)===normalize(actual)||option.value&&normalize(option.value)===normalize(actual)));
+    if(matches.length!==1)return false;
+    actual=matches[0].value;
+   }else if(field.type==='number'||field.inputMode==='decimal'){
+    actual=normalizeDraftNumber(actual,/[%٪]|نسبة|ضريبة|taxRate|profitRate|(?:^|\s)rate$/i.test(label+' '+field.name));
+    if(actual===null)return false;
+   }else if(field.type==='date'){
+    actual=normalizeDraftDate(actual);
+    if(!actual)return false;
+   }else if(field.tagName!=='TEXTAREA'&&!['text','tel','email','search','url'].includes(field.type)){
+    return false;
+   }
+   if(field.maxLength>=0&&actual.length>field.maxLength)return false;
+   const before=field.value;
+   field.value=actual;
+   if(field.value!==actual||field.validity&&!field.validity.valid){
+    field.value=before;return false;
+   }
   }
   field.dispatchEvent(new Event('input',{bubbles:true}));
   field.dispatchEvent(new Event('change',{bubbles:true}));
   const details=field.closest('details');
   if(details)details.open=true;
   return true;
+ }
+ function liveReviewForm(){
+  const target=review?.target;
+  return target&&reviewModal.open&&reviewModal.contains(target)&&resolveAction(review.command)?target:null;
+ }
+ function reviewFields(target){
+  const mapping=fieldsByForm[target.id]||{};
+  const canonical=new Map(Object.entries(mapping).map(([key,name])=>[name,fieldLabels[key]]));
+  const rows=[];
+  for(const field of target.elements){
+   if(rows.length===40)break;
+   if(!editableInputTypes.has(field.type)||field.disabled||field.readOnly||field.closest('[hidden]')||field.closest('[aria-hidden="true"]'))continue;
+   const label=field.labels?.[0]||field.closest('label')||field.closest('.field')?.querySelector('label');
+   const labelCopy=label?.cloneNode(true);
+   labelCopy?.querySelectorAll('input,select,textarea,button,datalist,small').forEach(child=>child.remove());
+   const cell=field.closest('td[data-label]');
+   const row=cell?.closest('tr');
+   const position=row?.parentElement?[...row.parentElement.children].indexOf(row)+1:0;
+   const text=(labelCopy?.textContent||field.getAttribute('aria-label')||canonical.get(field.name)||cell?.dataset.label||'').trim().replace(/\s+/g,' ');
+   if(!text)continue;
+   if((field.type==='text'||field.type==='search')&&field.matches('.psearch,.pe-search,[data-product-search]'))continue;
+   const format=field.type==='number'?'رقم':field.type==='date'?'تاريخ':field.type==='checkbox'?'نعم أو لا':field.type==='select-one'?'خيار موجود':'نص';
+   rows.push({key:'f'+(rows.length+1),field,label:text,descriptor:(text+(position?' · البند '+position:'')+' · '+format).slice(0,150),
+    value:field.type==='checkbox'?field.checked:field.value});
+  }
+  return rows;
+ }
+ function applyFollowup(target,rows,result){
+  if(liveReviewForm()!==target)return 'المعاينة تغيّرت. اكتب طلب التعبئة من جديد.';
+  const updated=[],skipped=[];
+  const values=result.formValues||{};
+  const requested=rows.filter(row=>Object.hasOwn(values,row.key)).filter(row=>{
+   const field=row.field,current=field.type==='checkbox'?field.checked:field.value;
+   if(field.isConnected&&field.form===target&&current===row.value)return true;
+   skipped.push(row.label);return false;
+  });
+  for(const row of requested){
+   const field=row.field;
+   if(field.isConnected&&field.form===target&&prepareField(field,values[row.key],row.label))updated.push(row.label);
+   else skipped.push(row.label);
+  }
+  if(updated.length){
+   const report='تحدّثت بالمعاينة: '+updated.join('، ')+'.';
+   return skipped.length?report+' راجع الحقول اللي ما انقبلت: '+skipped.join('، ')+'.':report;
+  }
+  return skipped.length?'ما انقبلت القيم بالحقول التالية: '+skipped.join('، ')+'.':result.answer;
  }
  function restoreReview(note=''){
   if(!review)return;
@@ -12538,24 +12623,27 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  }
  function fillReviewForm(command){
    const form=reviewModal.querySelector('form');
-   const mapping=fieldsByForm[form?.id];
    if(!reviewModal.open||!form)return;
-   if(!mapping)return;
+   review.target=form;
+   controls();
+   const mapping=fieldsByForm[form.id]||{};
+   const draft={...command.draft};
+   if(form.id==='engineeringProfitPartner'){
+    if(!Object.hasOwn(draft,'contribution')&&Object.hasOwn(draft,'amount'))draft.contribution=draft.amount;
+    if(!Object.hasOwn(draft,'rate')&&Object.hasOwn(draft,'profitRate'))draft.rate=draft.profitRate;
+   }
    const missing=new Set();
    let filled=0;
    for(const [key,name] of Object.entries(mapping)){
-    if(!command.draft?.[key])continue;
-    if(prepareField(form.elements.namedItem(name),command.draft[key]))filled++;
-    else missing.add(fieldLabels[key]);
-   }
-   for(const key of Object.keys(command.draft||{})){
-    if(fieldLabels[key]&&!Object.hasOwn(mapping,key))missing.add(fieldLabels[key]);
+    if(!Object.hasOwn(draft,key)||String(draft[key]).trim()==='')continue;
+    if(prepareField(form.elements.namedItem(name),draft[key],fieldLabels[key]))filled++;
+    else missing.add(fieldLabels[key]||name);
    }
    const note=document.createElement('p');
    note.className='notice';
    note.textContent=(filled?'تعبّت الحقول المطابقة. ':'راجع النموذج وكمّل بياناته. ')+
     (missing.size?'تحتاج مراجعة أو تعبئة يدوية: '+[...missing].join('، ')+'. ':'')+
-    'راجع المعلومات واضغط زر الحفظ أو الترحيل بالنموذج.';
+    'تگدر تطلب تعبئة الحقول من المحادثة أو تعدّلها مباشرةً. راجع المعلومات قبل الحفظ.';
    form.before(note);
    reviewHost.scrollIntoView({block:'nearest'});
  }
@@ -12994,8 +13082,11 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    messages.push(pending);
    showConversation();
    const {context,options}=assistantOptions();
-   const commands=canOpen?options.map(({key,label})=>[key,label]):[];
-   const body={kind:media?.kind||'text',text,history,commands};
+   const active=liveReviewForm(), rows=active?reviewFields(active):[];
+   const commands=canOpen?(active?[['draft:fields','تعبئة الحقول القابلة للتعديل في المعاينة الحالية']]:
+    options.map(({key,label})=>[key,label])):[];
+   const body={kind:media?.kind||'text',text,history,commands,
+    ...(rows.length?{reviewFields:rows.map(row=>[row.key,row.descriptor])}:{})};
    if(media)body.media={mimeType:media.mimeType,data:await readMedia(media.blob)};
    if(current!==session||!preview.open)return;
    const result=await request(body);
@@ -13007,7 +13098,9 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    if(media?.kind==='image')lastImage=media.blob;
    const command=match?{context,key:match[0],query:result.query,draft:result.draft,
     image:match[0]==='media:product'?lastImage:undefined}:undefined;
-   if(command?.key==='analysis:activity'){
+   if(command?.key==='draft:fields'&&active){
+    messages.push({role:'model',text:applyFollowup(active,rows,result)});
+   }else if(command?.key==='analysis:activity'){
     const summary=window.HA_WORKSPACE_NAVIGATION.assistantActivity(assistantScope(command));
     messages.push({role:'model',text:summary||'تحليل النشاط غير متاح بهذا القسم.'});
    }else messages.push({role:'model',text:result.answer,command});
