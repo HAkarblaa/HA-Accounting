@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-text-audio-v183">
+<meta name="ha-app-build" content="20261210-gemini-assistant-multiple-actions-v184">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1208,7 +1208,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   <div class="side-foot">مساحة محاسبية لكل حساب<br>مزامنة عند الاتصال بالإنترنت</div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceAssistantButton" class="btn small" type="button" aria-haspopup="dialog" aria-controls="workspaceAssistantPreview">المساعد الذكي</button><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
+  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceAssistantButton" class="btn small" type="button" aria-haspopup="dialog" aria-controls="workspaceAssistantPreview">مساعد HA</button><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
   <div id="appStickyNavigation">
   <div id="invoiceReviewBanner" class="notice" role="status" aria-live="polite" hidden style="margin:0;border-radius:0;background:#fff1c8;color:#623d08">
  <span data-invoice-review-count></span> <button type="button" class="btn secondary small" data-invoice-review-open>فتح قائمة المراجعة</button>
@@ -1235,7 +1235,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   <dialog id="workspaceAssistantPreview" dir="rtl" aria-labelledby="workspaceAssistantTitle" aria-describedby="workspaceAssistantStatus">
    <form id="workspaceAssistantForm">
     <div class="form-actions">
-     <h2 id="workspaceAssistantTitle">المساعد الذكي · Gemini</h2>
+     <h2 id="workspaceAssistantTitle">مساعد HA</h2>
      <button class="btn secondary small" id="workspaceAssistantClose" type="button">إغلاق</button>
     </div>
     <p id="workspaceAssistantStatus" role="status">جارٍ التحقق من حسابك…</p>
@@ -11544,7 +11544,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=183"></script>
+<script defer src="./ha-app-update.js?v=184"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12319,6 +12319,10 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 .assistant-message{white-space:pre-wrap;overflow-wrap:anywhere;padding:9px 12px;border:1px solid #dbe7ec;border-radius:10px;background:#f1f7fb;max-width:92%;align-self:flex-start}
 .assistant-message[data-role="model"]{align-self:flex-end;background:#eef8f7}
 .assistant-message strong{display:block;font-size:12px;margin-bottom:3px}
+.assistant-command-list{display:grid;gap:7px;margin-top:9px;padding:0;list-style:none}
+.assistant-command-list li{padding:7px 9px;border:1px solid #c9dedf;border-radius:8px;background:#fff}
+.assistant-command-list li[data-complete]{background:#e9f7ee;border-color:#a9d8bd}
+.assistant-command-list p{margin:3px 0!important}
 .assistant-message button{display:block;margin-top:6px}
 #assistantPermissions{border:1px solid #dbe7ec;border-radius:7px;padding:7px}
 #assistantAccountOptions{display:grid;gap:5px}
@@ -12351,7 +12355,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   editTreasuryForm:{person:'party',amount:'amount',memo:'memo',date:'date'},
   workspaceSearchTicketForm:{person:'customer',name:'customer',phone:'phone',memo:'note'},
   engDirectoryPerson:{name:'name',phone:'phone',memo:'note',role:'specialty'},
-  engPaymentOptional:{person:'person',amount:'amount',memo:'memo',date:'date',reference:'reference',role:'role',
+  engPaymentOptional:{projectName:'project',person:'person',amount:'amount',memo:'memo',date:'date',reference:'reference',role:'role',
    purpose:'purpose',stage:'stage',detail:'detail',material:'material',label:'label',channel:'paymentChannel'},
   engAdvancedCash:{projectName:'projectId',stage:'stageId',detail:'stageItemId',person:'party',amount:'amount',purpose:'purpose',memo:'memo',date:'date',channel:'paymentChannel'},
   trForm:{person:'party',amount:'amount',memo:'memo',date:'date'},
@@ -12558,11 +12562,21 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   if(note){messages.push({role:'model',text:note});showConversation();}
  }
  reviewModal.addEventListener('close',()=>{
-  if(review&&!reviewModal.open)restoreReview(review.saved?'انحفظت العملية بالبرنامج.':'');
+  if(!review||reviewModal.open)return;
+  const {saved,command}=review;
+  const who=command.draft?.person;
+  restoreReview(saved?(command.batchIndex!==undefined&&who?'انحفظ سند '+who+'.':'انحفظت العملية بالبرنامج.'):'');
  });
- window.addEventListener('ha-accounting-save',()=>{if(review?.submitted)review.saved=true;});
+ window.addEventListener('ha-accounting-save',()=>{
+  if(!review?.submitted)return;
+  review.saved=true;
+  if(review.command.batchIndex!==undefined)review.command.completed=true;
+ });
  reviewModal.addEventListener('submit',event=>{
   if(!review)return;
+  if(review.command.completed){
+   event.preventDefault();event.stopImmediatePropagation();return;
+  }
   if(!ready||!resolveAction(review.command)){
    event.preventDefault();event.stopImmediatePropagation();
    status.textContent='تغيّر الحساب أو القسم. أعد تجهيز العملية.';
@@ -12605,6 +12619,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    controls();
    const mapping=fieldsByForm[form.id]||{};
    const draft={...command.draft};
+   if(form.id==='trForm'&&!draft.memo&&draft.purpose)draft.memo=draft.purpose;
    if(form.id==='engineeringProfitPartner'){
     if(!Object.hasOwn(draft,'contribution')&&Object.hasOwn(draft,'amount'))draft.contribution=draft.amount;
     if(!Object.hasOwn(draft,'rate')&&Object.hasOwn(draft,'profitRate'))draft.rate=draft.profitRate;
@@ -12767,40 +12782,72 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    if(text){localStorage.setItem(key,day);chatNotice('مقترح اليوم\n'+text);}
   }catch{}
  }
+ function assistantCommandLabel(command,option){
+  const labels={'record:edit':'معاينة التعديل','record:delete':'معاينة الحذف',
+   'interface:shortcuts':'معاينة ترتيب الاختصارات','analysis:activity':'عرض النشاط والمقترحات'};
+  return labels[command.key]||(option.review?'معاينة · '+option.label:
+   command.query?'بحث عن '+command.query:option.label);
+ }
+ function assistantCommandButton(command,option){
+  const button=document.createElement('button');
+  button.type='button';button.className='btn secondary small';
+  button.textContent=command.completed?'تم الحفظ':assistantCommandLabel(command,option);
+  button.disabled=!!command.completed;
+  button.onclick=()=>{
+   const available=resolveAction(command);
+   if(!ready||!available||command.completed)return;
+   if(review?.saved)restoreReview();
+   if(review){status.textContent='كمّل المعاينة المفتوحة أو أغلقها أولاً.';return;}
+   if(command.key==='analysis:activity'){
+    const summary=window.HA_WORKSPACE_NAVIGATION.assistantActivity(assistantScope(command));
+    chatNotice(summary||'تحليل النشاط غير متاح بهذا القسم.');
+    return;
+   }
+   if(available.review||['record:edit','record:delete','interface:shortcuts'].includes(command.key)){
+    showReview(available,command);return;
+   }
+   preview.close();available.open?.(command.query);
+  };
+  return button;
+ }
+ function renderBatch(bubble,commands){
+  const list=document.createElement('ol');
+  list.className='assistant-command-list';
+  const completed=commands.filter(command=>command.completed).length;
+  const progress=document.createElement('p');
+  progress.textContent='الأوامر: '+commands.length+' · المحفوظ: '+completed;
+  bubble.append(progress,list);
+  for(const command of commands){
+   const option=resolveAction(command);
+   if(!option)continue;
+   const item=document.createElement('li');
+   if(command.completed)item.dataset.complete='';
+   const title=document.createElement('strong'), details=document.createElement('p');
+   const {draft={}}=command;
+   title.textContent=[(command.batchIndex+1)+'. '+option.label,draft.person||draft.name||command.query].filter(Boolean).join(' · ');
+   const amount=draft.amount==null?null:normalizeDraftNumber(draft.amount);
+   const formatted=amount===null?draft.amount:new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).format(Number(amount));
+   details.textContent=[formatted?formatted+' د.ع':null,draft.role,draft.purpose].filter(Boolean).join(' · ');
+   item.append(title);
+   if(details.textContent)item.append(details);
+   item.append(assistantCommandButton(command,option));
+   list.append(item);
+  }
+ }
  function showConversation(){
   conversation.hidden=false;
   conversation.replaceChildren();
   for(const message of messages){
    const bubble=document.createElement('div');
-   bubble.className='assistant-message';
-   bubble.dataset.role=message.role;
-   const speaker=document.createElement('strong');
-   speaker.textContent=message.role==='user'?'أنت':'المساعد الذكي';
-   const content=document.createElement('div');
+   bubble.className='assistant-message';bubble.dataset.role=message.role;
+   const speaker=document.createElement('strong'),content=document.createElement('div');
+   speaker.textContent=message.role==='user'?'أنت':'مساعد HA';
    content.textContent=message.text;
    bubble.append(speaker,content);
-   const option=resolveAction(message.command);
-   if(option){
-    const button=document.createElement('button');
-    button.type='button';button.className='btn secondary small';
-    const key=message.command.key;
-    const labels={'record:edit':'معاينة التعديل','record:delete':'معاينة الحذف',
-     'interface:shortcuts':'معاينة ترتيب الاختصارات','analysis:activity':'عرض النشاط والمقترحات'};
-    const special=Object.hasOwn(labels,key);
-    button.textContent=special?labels[key]:option.review?'معاينة · '+option.label:message.command.query?'بحث عن '+message.command.query:option.label;
-    button.onclick=()=>{
-     const available=resolveAction(message.command);
-     if(!ready||!available)return;
-     if(review){status.textContent='كمّل المعاينة المفتوحة أو أغلقها أولاً.';return;}
-     if(key==='analysis:activity'){
-      const summary=window.HA_WORKSPACE_NAVIGATION.assistantActivity(assistantScope(message.command));
-      chatNotice(summary||'تحليل النشاط غير متاح بهذا القسم.');
-      button.disabled=true;return;
-     }
-     if(available.review||special){showReview(available,message.command);return;}
-     preview.close();available.open?.(message.command.query);
-    };
-    bubble.append(button);
+   if(message.commands?.length>1)renderBatch(bubble,message.commands);
+   else {
+    const command=message.commands?.[0],option=resolveAction(command);
+    if(option)bubble.append(assistantCommandButton(command,option));
    }
    conversation.append(bubble);
   }
@@ -12966,7 +13013,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    const active=liveReviewForm(), rows=active?reviewFields(active):[];
    const commands=canOpen?(active?[['draft:fields','تعبئة الحقول القابلة للتعديل في المعاينة الحالية']]:
     options.map(({key,label})=>[key,label])):[];
-   const body={kind:media?'audio':'text',text,history,commands,
+   const body={kind:media?'audio':'text',text,history,commands,multiAction:true,
     ...(rows.length?{reviewFields:rows.map(row=>[row.key,row.descriptor])}:{})};
    if(media)body.media={mimeType:media.mimeType,data:await readMedia(media.blob)};
    if(current!==session||!preview.open)return;
@@ -12975,14 +13022,18 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    status.textContent='';
    if(result.accountKey!==accountKey){messages.length=0;showConversation();return;}
    canOpen=!!result.usage.canOpen;
-   const match=canOpen&&commands.find(([key])=>key===result.action);
-   const command=match?{context,key:match[0],query:result.query,draft:result.draft}:undefined;
-   if(command?.key==='draft:fields'&&active){
-    messages.push({role:'model',text:applyFollowup(active,rows,result)});
-   }else if(command?.key==='analysis:activity'){
-    const summary=window.HA_WORKSPACE_NAVIGATION.assistantActivity(assistantScope(command));
+   const plan=Array.isArray(result.steps)?result.steps:[result];
+   const availableKeys=new Set(commands.map(([key])=>key));
+   const prepared=canOpen?plan.slice(0,20).filter(step=>step&&availableKeys.has(step.action)):[];
+   const queued=prepared.map((step,index)=>({context,key:step.action,query:step.query,draft:step.draft,
+    ...(prepared.length>1?{batchIndex:index}:{})}));
+   const first=queued[0];
+   if(first?.key==='draft:fields'&&active){
+    messages.push({role:'model',text:applyFollowup(active,rows,{...result,formValues:prepared[0].formValues})});
+   }else if(queued.length===1&&first.key==='analysis:activity'){
+    const summary=window.HA_WORKSPACE_NAVIGATION.assistantActivity(assistantScope(first));
     messages.push({role:'model',text:summary||'تحليل النشاط غير متاح بهذا القسم.'});
-   }else messages.push({role:'model',text:result.answer,command});
+   }else messages.push({role:'model',text:result.answer,commands:queued});
    if(messages.length>80)messages.splice(0,messages.length-80);
    showConversation();
    question.value='';clearMedia();

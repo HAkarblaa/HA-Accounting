@@ -679,9 +679,10 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
      draftId:draft?.id,draftRevision:draft?JSON.stringify(draft):undefined,party:v.person,category:v.purpose,
      materialId:material?.id||'',materialName:v.material,companyHeaderOverride:window.HAInvoiceLayout?.readDocumentHeader?.(f)}});
    }
+   const inAssistant=!!f.closest('[data-assistant-embedded]');
    B().close();B().refresh();
    if(shouldDraft)engineeringPaymentDrafts(project()?.id||'');
-   else if(postedId)B().viewRecord(postedId);
+   else if(postedId&&!inAssistant)B().viewRecord(postedId);
   }catch(err){show(err.message);saving=false;}
  }
  f.querySelector('[data-save-pay-draft]')?.addEventListener('click',()=>finish(true));
