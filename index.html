@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261211-payment-date-details-v194">
+<meta name="ha-app-build" content="20261211-sync-bulk-review-v195">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -11646,9 +11646,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=193-settings"></script>
+<script defer src="./auth-client.js?v=195-bulk-review"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=194"></script>
+<script defer src="./ha-app-update.js?v=195"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12228,6 +12228,8 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 #engSyncReview{max-height:44vh;overflow:auto;padding:3px}
 #workspaceSyncDetails:has(#engSyncReview:not([hidden])) #workspaceSyncDetailsList{max-height:19vh}
 .eng-sync-card{border:1px solid #cbdfea;border-radius:9px;background:#f5faff;padding:10px;margin-bottom:8px;overflow-wrap:anywhere}
+.eng-sync-actions{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#fff;border-bottom:1px solid #cbdfea}
+.eng-sync-actions p{flex-basis:100%;margin:0}
 .eng-sync-card select{width:100%;margin-block:6px;min-height:38px}
 .eng-sync-card summary{cursor:pointer;color:#1455a4}
 #workspaceSyncDetailsList li{white-space:pre-line;overflow-wrap:anywhere;line-height:1.7;text-align:start}

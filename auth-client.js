@@ -232,24 +232,53 @@ function renderEngineeringChoices(){
   }
   choices.set(p.code,select);
  }
- if(!session.problems.length||session.blocked){put(host,'p','الدمج متوقف لحين مراجعة الحركات المرتبطة. ما انحذفت أي نسخة.');return;}
- const status=put(host,'p','تنحفظ نسخة احتياطية على هذا الجهاز قبل تطبيق الاختيارات.');
- const btn=put(host,'button','تأكيد الاختيارات والمزامنة');btn.type='button';btn.className='btn';
- btn.onclick=async()=>{
+ if(!session.problems.length)return;
+ const actions=document.createElement('div');
+ actions.className='eng-sync-actions';
+ host.prepend(actions);
+ const selectAll=put(actions,'button','تحديد الكل · نسخة هذا الجهاز');
+ const syncAll=put(actions,'button','مزامنة الكل');
+ selectAll.type=syncAll.type='button';
+ selectAll.className='btn secondary';
+ syncAll.className='btn';
+ const status=put(actions,'p','تحديد الكل يعتمد نسخة هذا الجهاز للاختلافات المعروضة. تتم المزامنة بعد فحص الأرصدة والقيود.');
+ status.setAttribute('role','status');
+ if(session.blocked){
+  selectAll.disabled=!choices.size;
+  syncAll.disabled=true;
+  put(actions,'p','المزامنة متوقفة لأن بعض الاختلافات تخص حركات مترابطة أو مخزوناً يحتاج مراجعة.');
+ }
+ const individual=put(host,'button','تأكيد الاختيارات والمزامنة');
+ individual.disabled=session.blocked;
+ individual.type='button';individual.className='btn';
+ const fillLocal=()=>{
+  for(const select of choices.values())select.value='local';
+  status.textContent='تم اختيار نسخة هذا الجهاز لكل اختلاف قابل للاعتماد.';
+ };
+ selectAll.onclick=fillLocal;
+ let submitting=false;
+ async function submitReview(bulk){
   const user=currentUser;
-  if(!user||user.id!==workspaceConflict?.userId||session!==workspaceConflict.review||staffContext||window.HA_ADMIN_DEMO||logoutRequested)return;
+  if(submitting||session.blocked||!user||user.id!==workspaceConflict?.userId||session!==workspaceConflict.review||staffContext||window.HA_ADMIN_DEMO||logoutRequested)return;
   if(!navigator.onLine||window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open){status.textContent='تأكد من الإنترنت وأغلق النماذج المفتوحة أولاً.';return;}
   const answers=new Map();
-  for(const [code,select] of choices){if(!select.value){status.textContent='اختَر نسخة لكل اختلاف أولاً.';select.focus();return;}answers.set(code,select.value);}
-  if(!confirm('تطبيق الاختيارات على الجهاز والسحابة؟ النسخة غير المختارة لن تبقى بالسجل النشط.'))return;
-  btn.disabled=true;
+  if(bulk)fillLocal();
+  for(const [code,select] of choices){
+   if(!select.value){status.textContent='اختَر نسخة لكل اختلاف أولاً.';select.focus();return;}
+   answers.set(code,select.value);
+  }
+  if(!confirm(bulk?'مزامنة كل الاختلافات القابلة للاعتماد باستخدام بيانات هذا الجهاز؟ تُحفظ نسخة احتياطية قبل الرفع.':'تطبيق الاختيارات على الجهاز والسحابة؟ النسخة غير المختارة لن تبقى بالسجل النشط.'))return;
+  submitting=true;
+  selectAll.disabled=syncAll.disabled=individual.disabled=true;
   try{
    clearTimeout(syncTimer);
-   await withSyncDeadline(signal=>pushLocalWorkspace(user,null,{signal,decision:{...session,answers}}));
+   await withSyncDeadline(signal=>pushLocalWorkspace(user,null,{signal,decision:{...session,answers,preserveLedger:bulk}}));
    applySyncedWorkspace(user,session.local);
   }catch(e){status.textContent=e.message;showSyncToast(e.message);}
-  finally{btn.disabled=false;}
- };
+  finally{submitting=false;selectAll.disabled=syncAll.disabled=individual.disabled=false;}
+ }
+ syncAll.onclick=()=>submitReview(true);
+ individual.onclick=()=>submitReview(false);
 }
 
 const engineeringReviewLabels={
@@ -1131,6 +1160,24 @@ function marketSalesExtendCloud(local,remote){
  }
  return true;
 }
+// A bulk approval may publish local records, but must keep the local ledger,
+// inventory and supporting records identical to what the user sees now.
+function bulkLedgerSignature(workspace){
+ const presentationKeys=new Set(['reportRange','processorDashboardLayout','engineeringDashboardLayout','haAccountingPage','accountingAudit']);
+ const checked={};
+ for(const [key,value] of Object.entries(workspace)){
+  if(presentationKeys.has(key)||value==null||Array.isArray(value)&&value.length===0)continue;
+  const stripSyncStatus=row=>{
+   if(key!=='documents'||!row||typeof row!=='object')return row;
+   const {syncStatus,...document}=row;
+   return document;
+  };
+  checked[key]=Array.isArray(value)&&value.every(row=>row?.id)
+   ?value.map(stripSyncStatus).sort((a,b)=>String(a.id).localeCompare(String(b.id)))
+   :value;
+ }
+ return stableJson(checked);
+}
 async function pushLocalWorkspace(user,fallback,{signal,decision}={}){
  const previous=workspaceWrites.get(user.id)||Promise.resolve();
  const next=previous.catch(()=>{}).then(()=>{
@@ -1175,6 +1222,9 @@ async function writeWorkspace(user,data,{signal,attempt=0,decision}={}){
     const warning='صار تعارض بالكمية أو التعديل بين الأجهزة. التعديلات محفوظة على هذا الجهاز؛ راجع السجلات قبل إعادة المزامنة.';
     showWorkspaceConflict(user,warning,result.conflicts,data,remoteRow.data,base);
     throw new Error(warning);
+   }
+   if(decision?.preserveLedger&&bulkLedgerSignature(data)!==bulkLedgerSignature(result.data)){
+    throw Error('توقفت مزامنة الكل لأن الدمج يغيّر بيانات الدفتر أو المخزون على هذا الجهاز. راجع الاختلافات قبل الاعتماد.');
    }
    if(['market','processor','full'].includes(moduleType)||Object.keys(engineeringReviewLabels).some(k=>stableJson(data[k])!==stableJson(remoteRow.data[k]))){
     try{await engineeringSnapshot(user.id,{savedAt:new Date().toISOString(),base,local:data,remote:remoteRow.data,revision:remoteRow.updated_at});}
