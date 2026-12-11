@@ -15,10 +15,11 @@ const paymentName=value=>paymentText(value).normalize('NFKC').toLocaleLowerCase(
 const paymentRoleKey=value=>paymentText(value,1000).normalize('NFKC').toLocaleLowerCase('ar').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه');
 const paymentRole=value=>paymentRoles.find(([label,key])=>key===value||paymentRoleKey(label)===paymentRoleKey(value));
 
+const paymentRows=value=>Array.isArray(value)?value.filter(row=>row&&typeof row==='object'):[];
 function paymentPersonRows(m,projectId){
  const belongs=row=>!row.projectId||row.projectId===projectId;
- return [...(m.payees||[]).filter(belongs),...(m.representatives||[]).filter(belongs).map(row=>({...row,type:'representative'})),
-  ...(m.contacts||[]).filter(belongs).filter(row=>row.kind==='supplier')]
+ return [...paymentRows(m.payees).filter(belongs),...paymentRows(m.representatives).filter(belongs).map(row=>({...row,type:'representative'})),
+  ...paymentRows(m.contacts).filter(belongs).filter(row=>row.kind==='supplier')]
   .sort((a,b)=>Number(!!b.projectId)-Number(!!a.projectId));
 }
 function paymentChangeInvoice(m,voucher,remove=false){
@@ -157,9 +158,11 @@ function engineeringPaymentAddOption(m,input,uid){
   if(!project)fail('اختَر أو أضف المشروع أولاً.');
   project.owner=name;
  }else if(input.option==='material')add(m.materials,{unit:'وحدة',qty:0,cost:0,salePrice:0,batches:[]});
- else if(Object.hasOwn(paymentSavedFields,input.option)){
+ else if(Object.prototype.hasOwnProperty.call(paymentSavedFields,input.option)){
   if(input.option==='label'&&/[^\p{L}\p{M}]/u.test(name))fail('السبب المختصر كلمة واحدة.');
-  const list=m.paymentOptions[paymentSavedFields[input.option]] ||= [];
+  const key=paymentSavedFields[input.option];
+  const saved=m.paymentOptions[key];
+  const list=m.paymentOptions[key]=Array.isArray(saved)?saved:typeof saved==='string'&&saved?[saved]:[];
   const equal=(left,right)=>paymentRoleKey(left)===paymentRoleKey(right);
   if(!list.some(value=>equal(value,name)))list.push(name);
  }else if(input.option==='person'){
@@ -423,33 +426,55 @@ function engineeringPaymentImage(file){
   image.src=url;
  });
 }
+const paymentSearchKey=value=>paymentRoleKey(value).replace(/[\u064b-\u065f\u0670\u0640\u200e\u200f]/g,'').replace(/[ىی]/g,'ي').replace(/ک/g,'ك').replace(/\s+/g,' ');
 function bindPaymentSuggestions(control,list,available){
+ if(!control||!list)return;
  const matching=()=>{
-  const query=paymentRoleKey(control.value);
-  return available().filter(value=>!query||paymentRoleKey(value).startsWith(query)).slice(0,8);
+  const query=paymentSearchKey(control.value);
+  const matches=[],partial=[];
+  for(const [key,value] of available()){
+   if(!query||key.startsWith(query))matches.push(value);
+   else if(control.name==='person'&&partial.length<30&&key.includes(query))partial.push(value);
+   if(matches.length===30)break;
+  }
+  return matches.concat(partial).slice(0,30);
  };
  let hover=-1,current=[];
  const close=()=>{list.hidden=true;control.setAttribute('aria-expanded','false');control.removeAttribute('aria-activedescendant');hover=-1;};
  const choose=value=>{
   control.value=value;
+  control.dispatchEvent(new Event('input',{bubbles:true}));
   control.dispatchEvent(new Event('change',{bubbles:true}));
   close();
  };
  const draw=()=>{
+  if(!control.isConnected)return;
+  try{
   current=matching();hover=-1;
-  list.replaceChildren(...current.map((value,index)=>{
+  list.textContent='';
+  current.forEach((value,index)=>{
    const option=document.createElement('button');option.type='button';option.className='eng-pay-suggestion';
    option.textContent=value;option.id=list.id+'-'+index;option.setAttribute('role','option');option.tabIndex=-1;
    option.addEventListener('mousedown',event=>event.preventDefault());option.onclick=()=>{choose(value);control.focus();close();};
-   return option;
-  }));
-  list.hidden=!current.length;control.setAttribute('aria-expanded',String(!!current.length));control.removeAttribute('aria-activedescendant');
+   list.appendChild(option);
+  });
+  if(!current.length&&control.name==='person'&&control.value.trim()){
+   const hint=document.createElement('div');hint.className='eng-pay-empty';
+   hint.textContent='ماكو اسم مطابق. تگدر تكتب اسم جديد وتضغط «إضافة».';
+   list.appendChild(hint);
+  }
+  list.hidden=!list.childElementCount;control.setAttribute('aria-expanded',String(!list.hidden));control.removeAttribute('aria-activedescendant');
+  }catch(error){
+   current=[];close();
+   console.warn('تعذّر عرض اقتراحات سند الدفع',control.name,error);
+  }
  };
  control.setAttribute('aria-controls',list.id);
  control.setAttribute('aria-autocomplete','list');
  control.addEventListener('input',draw);
  control.addEventListener('focus',draw);
  control.addEventListener('keydown',event=>{
+  if(event.isComposing||event.keyCode===229)return;
   if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();close();return;}
   if(['ArrowDown','ArrowUp'].includes(event.key)){
    if(list.hidden)draw();
@@ -459,7 +484,10 @@ function bindPaymentSuggestions(control,list,available){
    [...list.children].forEach((item,index)=>item.setAttribute('aria-selected',String(index===hover)));
    control.setAttribute('aria-activedescendant',list.children[hover].id);
    list.children[hover].scrollIntoView({block:'nearest'});
-  }else if(event.key==='Enter'&&!list.hidden&&hover>=0){event.preventDefault();choose(current[hover]);}
+  }else if(event.key==='Enter'&&(!list.hidden&&hover>=0||control.tagName==='INPUT')){
+   event.preventDefault();
+   if(!list.hidden&&hover>=0)choose(current[hover]);else close();
+  }
  });
  control.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==control&&!list.contains(document.activeElement))close();},0);});
 }
@@ -472,8 +500,8 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  const draftValues=draft?.values||{};
  const template=old||draftValues;
  const initialProject=model.projects.find(row=>row.id===(template.projectId||projectId));
- const initialStage=initialProject?.constructionStages?.find(row=>row.id===(template.stageId||construction.stageId));
- const initialDetail=initialStage?.items?.find(row=>row.id===(template.stageItemId||construction.stageItemId));
+ const initialStage=paymentRows(initialProject?.constructionStages).find(row=>row.id===(template.stageId||construction.stageId));
+ const initialDetail=paymentRows(initialStage?.items).find(row=>row.id===(template.stageItemId||construction.stageItemId));
  const look=(key,label,val,max=120)=>`<div class="field"><label for="eng-pay-input-${key}">${label}</label>
   <div class="eng-pay-search eng-pay-completion">
    <input id="eng-pay-input-${key}" name="${key}" value="${esc(val)}" autocomplete="off" maxlength="${max}" role="combobox" aria-expanded="false">
@@ -536,19 +564,37 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  </form>${companyHeader?`<details class="eng-pay-fold eng-pay-company"><summary>ترويسة السند</summary>${companyHeader}</details>`:''}`);
  const fieldOf=name=>f.elements.namedItem(name),notice=f.querySelector('[data-payment-notice]');
  const show=message=>{notice.hidden=!message;notice.textContent=message;};
- const find=(rows,value)=>rows.find(row=>paymentName(row.name)===paymentName(value));
+ const find=(rows,value)=>paymentName(value)?paymentRows(rows).find(row=>paymentName(row.name)===paymentName(value)):undefined;
  const val=key=>fieldOf(key).value,project=()=>find(model.projects,val('project'));
  const stage=()=>find(project()?.constructionStages||[],val('stage'));
  const detail=()=>find(stage()?.items||[],val('detail'));
  const optionsByField=new Map();
  const list=(name,rows)=>{
   const names=new Map();
-  for(const row of rows){
-   const text=typeof row==='string'?row:row.name;
-   if(text&&!names.has(paymentRoleKey(text)))names.set(paymentRoleKey(text),text);
+  for(const row of Array.isArray(rows)?rows:[]){
+   const raw=row?.name??row;
+   if(typeof raw!=='string'&&typeof raw!=='number')continue;
+   const text=String(raw).trim(),key=paymentSearchKey(text);
+   if(key&&!names.has(key))names.set(key,text);
   }
-  optionsByField.set(name,[...names.values()]);
+  optionsByField.set(name,names);
  };
+ let directoryPeople=[];
+ function loadDirectory(){
+  const projectId=project()?.id||'';
+  let source;
+  try{source=B().paymentDirectory?.(f.dataset.engScope,projectId);}
+  catch(error){directoryPeople=[];list('person',[]);list('role',[]);show(error.message);return;}
+  const people=paymentPersonRows(source||model,projectId);
+  directoryPeople=people;
+  const roles=(source||model).paymentOptions?.roles;
+  const labels=people.map(person=>paymentRole(person.type)?.[0]||(!['other','supplier'].includes(person.type)?person.type:''));
+  list('role',[...paymentRoles.map(([label])=>label),...(Array.isArray(roles)?roles:typeof roles==='string'?[roles]:[]),...labels]);
+  const type=paymentRole(val('role'))?.[1]||val('role');
+  const preferred=row=>!type||(paymentRole(row.type)?.[1]||row.type)===type;
+  list('person',[...people.filter(preferred),...people.filter(row=>!preferred(row)),...(source?.transactions||[])]);
+ }
+ for(const key of ['person','role'])fieldOf(key).addEventListener('focus',loadDirectory);
  for(const key of ['project','stage','detail','role','person','purpose','material','label','memo','reference']){
   bindPaymentSuggestions(fieldOf(key),f.querySelector('#eng-pay-'+key),()=>optionsByField.get(key)||[]);
  }
@@ -612,13 +658,14 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
  function refresh(selectedInvoice=val('purchaseInvoiceId')){
   const p=project(),s=stage();
   list('project',model.projects);list('stage',p?.constructionStages||[]);list('detail',s?.items||[]);
-  const roles=[...paymentRoles.map(([label])=>label),...(model.paymentOptions.roles||[]),
-   ...paymentPersonRows(model,p?.id||'').map(person=>paymentRole(person.type)?.[0]||(person.type!=='other'&&person.type!=='supplier'?person.type:''))];
-  list('label',[...paymentLabels,...(model.paymentOptions.labels||[])]);
-  list('reference',model.paymentOptions.references||[]);list('memo',model.paymentOptions.memoTemplates||[]);
-  list('role',roles);list('purpose',[...paymentPurposes,...(model.paymentOptions.purposes||[])]);list('material',model.materials);
-  const role=val('role'),type=paymentRole(role)?.[1]||role;
-  list('person',paymentPersonRows(model,p?.id||'').filter(row=>!type||row.type===type));
+  const saved=key=>{
+   const raw=model.paymentOptions?.[key];
+   return Array.isArray(raw)?raw:typeof raw==='string'?[raw]:[];
+  };
+  loadDirectory();
+  list('label',[...paymentLabels,...saved('labels')]);
+  list('reference',saved('references'));list('memo',saved('memoTemplates'));
+  list('purpose',[...paymentPurposes,...saved('purposes')]);list('material',model.materials);
   const invoices=activeInvoices();
   const select=fieldOf('purchaseInvoiceId');
   select.replaceChildren(new Option('بدون فاتورة',''),...invoices.map(row=>new Option(row.number+' · '+(row.party||row.supplier||'—'),row.id)));
@@ -626,17 +673,21 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
   holder.querySelectorAll('select').forEach(refreshAllocationSelect);
   dueLabel();
  }
- ['project','stage','role'].forEach(key=>fieldOf(key).addEventListener('change',()=>{
+ ['project','stage'].forEach(key=>fieldOf(key).addEventListener('change',()=>{
   if(key==='project'){fieldOf('stage').value='';fieldOf('detail').value='';}
   if(key==='stage')fieldOf('detail').value='';
   refresh();
  }));
+ let suggestedRole='';
+ fieldOf('role').addEventListener('input',()=>{suggestedRole='';});
  fieldOf('person').addEventListener('change',()=>{
-  if(val('role'))return;
-  const person=paymentPersonRows(model,project()?.id||'').find(row=>paymentName(row.name)===paymentName(val('person')));
+  if(val('role')&&val('role')!==suggestedRole)return;
+  if(suggestedRole){fieldOf('role').value='';suggestedRole='';}
+  if(!val('person').trim())return;
+  const person=directoryPeople.find(row=>paymentName(row.name)===paymentName(val('person')));
   if(!person?.type||['other','supplier'].includes(person.type))return;
-  fieldOf('role').value=paymentRole(person.type)?.[0]||person.type;
-  refresh();
+  suggestedRole=paymentRole(person.type)?.[0]||person.type;
+  fieldOf('role').value=suggestedRole;
  });
  fieldOf('purchaseInvoiceId').onchange=dueLabel;
  fieldOf('paymentChannel').value=template.paymentChannel==='bank'?'bank':template.paymentChannel==='cash'?'cash':'';

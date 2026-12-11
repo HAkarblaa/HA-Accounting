@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261210-gemini-assistant-microphone-startup-v188">
+<meta name="ha-app-build" content="20261211-engineering-payment-input-v189">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1034,6 +1034,11 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 [data-search-card]{display:grid;gap:12px}
 [data-search-card] h3{margin-block:0}
 .eng-pay-completion{position:relative}
+#engPaymentOptional .eng-pay-suggestions[hidden],#engPaymentOptional .ha-form-recovery-error[hidden]{display:none!important}
+#engPaymentOptional .eng-pay-completion:focus-within{z-index:22}
+#engPaymentOptional .eng-pay-suggestions:not([hidden]){top:100%;right:0;left:0;max-height:min(180px,32vh);overscroll-behavior:contain}
+#engPaymentOptional .eng-pay-suggestion{white-space:normal;min-height:34px}
+#engPaymentOptional .eng-pay-empty{padding:8px;background:white;color:#455c74;font-size:12px}
 .eng-pay-suggestions:not([hidden]){position:absolute;z-index:18;inset-inline:0;inset-block-start:100%;display:grid;max-height:190px;overflow:auto;border:1px solid #bad1e3;border-radius:8px;background:#fff;box-shadow:0 6px 16px #18385533}
 .eng-pay-suggestion{border:0;background:#fff;color:#183a59;text-align:start;padding:.55rem .7rem;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .eng-pay-suggestion:hover,.eng-pay-suggestion[aria-selected="true"]{background:#e9f5fa;color:#163d63}
@@ -3432,7 +3437,7 @@ function processorRebuildProductLots(productIds){processorEnsure();const ids=new
  for(const [id,p] of products){p.lastPurchaseCost=latestPurchases.has(id)?latestPurchases.get(id):(+p.batchBaseCost||+p.lastPurchaseCost||0);processorSyncProduct(p);}}
 function processorDefaultPurchaseCost(p){return Number.isFinite(+p?.lastPurchaseCost)?+p.lastPurchaseCost:(+p?.cost||0);}
 // Keep native number validation and the existing input handlers for Arabic keyboards.
-const processorNumericForms='#assistantReviewHost,#processorInvoiceForm,#editProcessorInvoice,#processorSettleForm,#processorReturnForm,#processorReturnRefundForm,#returnEditForm,#engAdvancedCash,#engSettleForm,#trForm[data-ha-voucher-scope="processor"],#editTreasuryForm[data-ha-voucher-scope="processor"]';
+const processorNumericForms='#engPaymentOptional,#assistantReviewHost,#processorInvoiceForm,#editProcessorInvoice,#processorSettleForm,#processorReturnForm,#processorReturnRefundForm,#returnEditForm,#engAdvancedCash,#engSettleForm,#trForm[data-ha-voucher-scope="processor"],#editTreasuryForm[data-ha-voucher-scope="processor"]';
 function insertProcessorNumber(event,raw){
  const input=event.target;
  if(!event.cancelable||event.defaultPrevented||!raw||!input.matches?.('input[type="number"]:enabled')||input.readOnly||!input.closest(processorNumericForms))return;
@@ -9818,6 +9823,19 @@ window.HA_ENGINEERING_BRIDGE={
  state.engineeringMaterials=next.materials;state.engineeringTransactions=next.transactions;state.engineeringQuotes=next.quotes;state.engineeringDeletedRecords=next.deletedRecords||state.engineeringDeletedRecords||[];state.engineeringWriteoffs=next.writeoffs;state.engineeringStocktakes=next.stocktakes||state.engineeringStocktakes;state.engineeringDashboardLayout=next.layout;recordId=command.input?.id||next.transactions.find(t=>!beforeIds.has(t.id))?.id;const v=command.input;if(command.type==='invoice'&&v?.party)ensureAccountingContact(String(v.party),v.kind==='purchase'?'supplier':'customer');archiveInvoiceDeletion(trash);});
  invoiceDetailEngineeringSaved(command,document.querySelector('#modalBody .engineering-advanced-invoice'));
  return recordId; },
+ paymentDirectory:(scope,projectId)=>{
+  const bridge=window.HA_ENGINEERING_BRIDGE;
+  if(scope!==bridge.scope()||!bridge.allowed())throw Error('تغيّر الحساب أو القسم. أعد فتح السند.');
+  const project=state.engineeringProjects.find(row=>row.id===projectId);
+  const local=rows=>(Array.isArray(rows)?rows:[]).filter(row=>row&&(!row.projectId||row.projectId===projectId));
+  const transactions=[];
+  for(const t of state.engineeringTransactions){
+   if(!t||t.sharedReturnId||(t.projectId||'')!==projectId||!['expense','purchase_payment'].includes(t.type))continue;
+   if(t.payee||t.party)transactions.push({name:t.payee||t.party,type:t.payeeRole||''});
+  }
+  return {payees:local(state.engineeringPayees),representatives:local(state.engineeringRepresentatives),
+   contacts:[...local(state.contacts),...local(project?.projectContacts)],transactions,paymentOptions:state.engineeringPaymentOptions||{}};
+ },
  assistantPaymentOptions:()=>{
   if(!window.HA_ENGINEERING_BRIDGE.allowed())throw Error('صلاحية الهندسة غير متاحة.');
   return {projectId:currentEngineeringProject()?.id||'',projects:state.engineeringProjects.map(({id,name})=>({id,name}))};
@@ -11583,7 +11601,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=187-posted-voucher"></script>
+<script defer src="./ha-engineering-upgrade.js?v=189-payment-input"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-processor-design.js?v=6-stability"></script>
@@ -11602,7 +11620,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=188"></script>
+<script defer src="./ha-app-update.js?v=189"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
