@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261211-mobile-cloud-adoption-v196';
+  const build = '20261211-computer-source-v197';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

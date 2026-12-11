@@ -366,6 +366,8 @@ function showWorkspaceConflict(user,text,ids=[],local={},remote={},base=null){
 function renderSyncDetails(){
  if(!workspaceConflict||!syncDetails)return;
  renderEngineeringChoices();
+ const publishButton=document.getElementById('publishComputerData');
+ if(publishButton)publishButton.hidden=!currentUser||!!staffContext||!!window.HA_ADMIN_DEMO||localStorage.getItem(computerPublishDone(currentUser.id))==='1';
  syncDetailsMessage.textContent=workspaceConflict.text;
  syncDetailsList.replaceChildren(...workspaceConflict.names.map(name=>{
   const li=document.createElement('li');
@@ -724,6 +726,89 @@ async function adoptComputerData(){
  }
 }
 adoptComputerButton?.addEventListener('click',adoptComputerData);
+const publishComputerButton=document.getElementById('publishComputerData');
+const computerPublishDone=id=>'ha-accounting-one-time-publish-v197:'+id;
+publishComputerButton?.addEventListener('click',publishComputerData);
+
+async function publishComputerData(){
+ const user=currentUser;
+ if(!user||!client||workspaceConflict?.userId!==user.id||staffContext||window.HA_ADMIN_DEMO||logoutRequested||adoptingCloud)return;
+ if(localStorage.getItem(computerPublishDone(user.id))==='1')return;
+ if(!navigator.onLine){showSyncToast('اتصل بالإنترنت حتى ترفع نسخة الحاسبة.');return;}
+ if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open){
+  showSyncToast('احفظ أو أغلق النماذج المفتوحة أولاً.');return;
+ }
+ if(manualSyncButton.disabled||workspaceWrites.has(user.id)||reconnectRunning){
+  showSyncToast('جاري تحديث البيانات. انتظر اكتماله وحاول مجدداً.');return;
+ }
+ adoptingCloud=true;
+ publishComputerButton.disabled=manualSyncButton.disabled=true;
+ let published=false;
+ try{
+  await withSyncDeadline(async signal=>{
+   const key=userKey(user.id);
+   const original=localStorage.getItem(key);
+   const local=JSON.parse(original||'null');
+   if(!Array.isArray(local?.accounts)||!local.accounts.length||local.adminDemoSandbox)
+    throw Error('تعذّر قراءة دفتر الحاسبة لهذا الحساب.');
+   const verifyComputer=()=>{
+    if(signal.aborted||logoutRequested||currentUser?.id!==user.id||staffContext||window.HA_ADMIN_DEMO)
+     throw Error('تغيّر الحساب أو انتهت محاولة الرفع.');
+    if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open||
+       localStorage.getItem(key)!==original)
+     throw Error('تغيّرت بيانات الحاسبة أثناء المراجعة. افتح الاعتماد مجدداً.');
+   };
+   const {data:auth,error:authError}=await client.auth.getSession();
+   if(authError||auth?.session?.user?.id!==user.id)throw Error('تعذّر التحقق من الحساب.');
+   const {data:row,error}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
+   verifyComputer();
+   if(error||!row?.data||!Number.isFinite(Date.parse(row.updated_at)))throw Error('تعذّر التحقق من النسخة السحابية الحالية.');
+   const numberOf=(data,key)=>Array.isArray(data?.[key])?data[key].length:0;
+   const group=(label,computer,cloud)=>label+' · الحاسبة '+computer+' · السحابة '+cloud;
+   const summary=[
+    group('الفواتير',numberOf(local,'documents'),numberOf(row.data,'documents')),
+    group('القيود',numberOf(local,'entries'),numberOf(row.data,'entries')),
+    group('الأصناف',numberOf(local,'products'),numberOf(row.data,'products'))
+   ].join('\n');
+   const cloudTime=new Date(row.updated_at).toLocaleString('ar-IQ',{timeZone:'Asia/Baghdad'});
+   if(!confirm('اعتماد دفتر الحاسبة كاملاً بالسحابة لهذا الحساب؟\n'+summary+'\nآخر حفظ بالسحابة · '+cloudTime+'\nالحركات الموجودة بالسحابة فقط راح تبقى في النسخة الاحتياطية على الحاسبة. راجعها قبل المتابعة.'))return;
+   verifyComputer();
+   const backup={kind:'before-computer-publish',savedAt:new Date().toISOString(),local,remote:row.data,revision:row.updated_at};
+   try{await engineeringSnapshot(user.id,backup);}
+   catch{throw Error('تعذّر حفظ النسخة الاحتياطية. بقيت بيانات السحابة محفوظة.');}
+   verifyComputer();
+   const revision=new Date(Math.max(Date.now(),Date.parse(row.updated_at)+1)).toISOString();
+   const {data:written,error:writeError}=await syncQuery(client.from('accounting_workspaces')
+    .update({data:local,updated_at:revision}).eq('user_id',user.id).eq('updated_at',row.updated_at).select('updated_at').maybeSingle(),signal);
+   if(writeError||!written?.updated_at)throw Error('تعذّر تأكيد الرفع. حدّث البيانات حتى تتأكد من آخر نسخة بالسحابة.');
+   if(currentUser?.id!==user.id||logoutRequested)return;
+   const changedSinceUpload=localStorage.getItem(key)!==original;
+   localStorage.setItem(computerPublishDone(user.id),'1');
+   publishComputerButton.hidden=true;
+   localStorage.setItem(baseKey(user.id),original);
+   localStorage.setItem(revisionKey(user.id),written.updated_at);
+   clearTimeout(syncTimer);
+   if(changedSinceUpload){
+    localStorage.setItem(pendingKey(user.id),'1');
+    needsReconnect=true;
+    showSyncToast('تم رفع نسخة الحاسبة. توجد تغييرات أحدث على هذا الجهاز بانتظار الرفع.');
+    return;
+   }
+   localStorage.removeItem(pendingKey(user.id));
+   needsReconnect=false;
+   showWorkspaceMessage('',true);
+   window.dispatchEvent(new Event('ha-accounting-synced'));
+   showSyncToast('تم اعتماد نسخة الحاسبة بالسحابة. افتح «اعتماد بيانات الحاسبة» بالموبايل.',true);
+   published=true;
+  });
+ }catch(error){showSyncToast(error.message||'تعذّر اعتماد نسخة الحاسبة.');}
+ finally{
+  adoptingCloud=false;
+  publishComputerButton.disabled=manualSyncButton.disabled=false;
+  if(!published&&currentUser?.id===user.id&&localStorage.getItem(pendingKey(user.id))==='1'&&!workspaceConflict)queueWorkspaceUpload(user);
+ }
+}
+
 
 async function checkAccess(user){
  staffContext=null;

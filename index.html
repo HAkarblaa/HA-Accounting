@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261211-mobile-cloud-adoption-v196">
+<meta name="ha-app-build" content="20261211-computer-source-v197">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1241,6 +1241,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
     <h2 id="workspaceSyncDetailsTitle">تفاصيل تعارض المزامنة</h2>
     <p id="workspaceSyncDetailsMessage"></p>
     <div id="engSyncReview" hidden></div>
+    <button id="publishComputerData" class="btn secondary small" type="button" hidden>اعتماد نسخة الحاسبة لمرة واحدة</button>
     <ul id="workspaceSyncDetailsList" hidden></ul>
     <button class="btn secondary" type="submit">إغلاق</button>
    </form>
@@ -11646,9 +11647,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=196-mobile-adoption"></script>
+<script defer src="./auth-client.js?v=197-computer-source"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=196"></script>
+<script defer src="./ha-app-update.js?v=197"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12224,6 +12225,8 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 #workspaceSyncDetails{width:min(620px,calc(100% - 28px));max-height:calc(100vh - 32px);padding:15px 18px;border:1px solid #d4dfea;border-radius:12px;color:#163753}
 #workspaceSyncDetails::backdrop{background:#16375370}
 #workspaceSyncDetails form{margin:0}
+#publishComputerData{margin-block:8px}
+@media (max-width:760px), (pointer:coarse){#publishComputerData{display:none}}
 #adoptComputerData{display:none}
 @media (max-width:760px), (pointer:coarse){#adoptComputerData:not([hidden]){display:inline-flex}}
 #engExportSync[hidden],#engSyncReview[hidden]{display:none!important}
