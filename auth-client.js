@@ -1,5 +1,6 @@
 (()=>{
 'use strict';
+const workspaceStorage=window.HA_WORKSPACE_STORAGE||localStorage;
 const cfg=window.HA_SUPABASE_CONFIG||{};
 const boot=document.getElementById('authBoot'),gate=document.getElementById('authGate'),form=document.getElementById('authForm'),msg=document.getElementById('authMessage'),loginBtn=document.getElementById('loginButton');
 const adminLayer=document.getElementById('subscriberAdmin'),adminMessage=document.getElementById('adminMessage');
@@ -22,7 +23,7 @@ function watchWorkspace(user){
   const remote=payload?.new?.data,revision=payload?.new?.updated_at;
   if(adoptingCloud||logoutRequested||currentUser?.id!==user.id)return;
   const revisionTime=Date.parse(revision)||0;
-  const knownRevision=localStorage.getItem(revisionKey(user.id));
+  const knownRevision=workspaceStorage.getItem(revisionKey(user.id));
   if(revision&&knownRevision&&revisionTime<=Date.parse(knownRevision))return;
   if(liveMarket&&revisionTime&&(!remote||window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open)){
    requestedRevision=Math.max(requestedRevision,revisionTime);
@@ -35,48 +36,48 @@ function watchWorkspace(user){
    if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open)return;
    const ownWrite=selfWriteSnapshots.get(user.id);
    if(ownWrite&&stableJson(remote)===ownWrite.signature){
-    if(localStorage.getItem(pendingKey(user.id))!=='1'){
-     localStorage.setItem(baseKey(user.id),JSON.stringify(remote));
-     if(revision)localStorage.setItem(revisionKey(user.id),revision);
+    if(workspaceStorage.getItem(pendingKey(user.id))!=='1'){
+     workspaceStorage.setItem(baseKey(user.id),JSON.stringify(remote));
+     if(revision)workspaceStorage.setItem(revisionKey(user.id),revision);
     }
     return;
    }
-   if(localStorage.getItem(pendingKey(user.id))==='1')return;
+   if(workspaceStorage.getItem(pendingKey(user.id))==='1')return;
    let local=null,base=null;
-   try{local=JSON.parse(localStorage.getItem(userKey(user.id))||'null');}catch{}
-   try{base=JSON.parse(localStorage.getItem(baseKey(user.id))||'null');}catch{}
-   const seen=localStorage.getItem(revisionKey(user.id));
+   try{local=JSON.parse(workspaceStorage.getItem(userKey(user.id))||'null');}catch{}
+   try{base=JSON.parse(workspaceStorage.getItem(baseKey(user.id))||'null');}catch{}
+   const seen=workspaceStorage.getItem(revisionKey(user.id));
    if(revision&&seen&&Date.parse(revision)<=Date.parse(seen))return;
    if(stableJson(local)===stableJson(remote)){
-    localStorage.setItem(baseKey(user.id),JSON.stringify(remote));
-    if(revision)localStorage.setItem(revisionKey(user.id),revision);
+    workspaceStorage.setItem(baseKey(user.id),JSON.stringify(remote));
+    if(revision)workspaceStorage.setItem(revisionKey(user.id),revision);
     return;
    }
    const localDirty=!!local&&stableJson(local)!==stableJson(base||remote);
    if(localDirty&&['engineering','full','market','processor'].includes(moduleType)){
-    localStorage.setItem(pendingKey(user.id),'1');
+    workspaceStorage.setItem(pendingKey(user.id),'1');
     queueWorkspaceUpload(user,0);
     return;
    }
    if(localDirty){
     const result=mergeWorkspaces(base||{},local,remote);
     if(result.conflicts.length){
-     localStorage.setItem(pendingKey(user.id),'1');
+     workspaceStorage.setItem(pendingKey(user.id),'1');
      const warning='وجدنا تعديلات متزامنة على نفس البيانات. احتفظنا بتغييرات هذا الجهاز ولم نستبدلها.';
      showWorkspaceConflict(user,warning,result.conflicts,local,remote,base);
      return;
     }
-    localStorage.setItem(userKey(user.id),JSON.stringify(result.data));
-    localStorage.setItem(baseKey(user.id),JSON.stringify(remote));
-    if(revision)localStorage.setItem(revisionKey(user.id),revision);
-    localStorage.setItem(pendingKey(user.id),'1');
+    workspaceStorage.setItem(userKey(user.id),JSON.stringify(result.data));
+    workspaceStorage.setItem(baseKey(user.id),JSON.stringify(remote));
+    if(revision)workspaceStorage.setItem(revisionKey(user.id),revision);
+    workspaceStorage.setItem(pendingKey(user.id),'1');
     window.HA_APPLY_REMOTE_WORKSPACE?.(result.data);
     window.dispatchEvent(new Event('ha-accounting-save'));
     return;
    }
-   localStorage.setItem(userKey(user.id),JSON.stringify(remote));
-   localStorage.setItem(baseKey(user.id),JSON.stringify(remote));
-   if(revision)localStorage.setItem(revisionKey(user.id),revision);
+   workspaceStorage.setItem(userKey(user.id),JSON.stringify(remote));
+   workspaceStorage.setItem(baseKey(user.id),JSON.stringify(remote));
+   if(revision)workspaceStorage.setItem(revisionKey(user.id),revision);
    window.HA_APPLY_REMOTE_WORKSPACE?.(remote);
   };
   applyWhenSafe();
@@ -95,21 +96,21 @@ function watchWorkspace(user){
   },delay);
  }
  const pollWorkspace=async(realtime=false)=>{
-  if(polling||!isActive()||(!realtime&&document.visibilityState==='hidden')||localStorage.getItem(pendingKey(user.id))==='1'||isBusy())return;
+  if(polling||!isActive()||(!realtime&&document.visibilityState==='hidden')||workspaceStorage.getItem(pendingKey(user.id))==='1'||isBusy())return;
   const revisionWhenStarted=requestedRevision;
   polling=true;
   try{await withSyncDeadline(async signal=>{
    const {data:metadata,error:metadataError}=await syncQuery(client.from('accounting_workspaces').select('updated_at').eq('user_id',user.id).maybeSingle(),signal);
    if(metadataError)throw metadataError;
    if(!metadata?.updated_at||!isActive())return;
-   const known=localStorage.getItem(revisionKey(user.id));
+   const known=workspaceStorage.getItem(revisionKey(user.id));
    if(known&&Date.parse(metadata.updated_at)<=Date.parse(known))return;
-   if(localStorage.getItem(pendingKey(user.id))==='1')return;
+   if(workspaceStorage.getItem(pendingKey(user.id))==='1')return;
    const {data,error}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
    if(error)throw error;if(data?.data)receiveWorkspace({new:data});
   });}catch(error){console.warn('HA workspace refresh failed',error);}finally{
    polling=false;
-   const known=Date.parse(localStorage.getItem(revisionKey(user.id)))||0;
+   const known=Date.parse(workspaceStorage.getItem(revisionKey(user.id)))||0;
    if(known>=requestedRevision)requestedRevision=0;
    if(requestedRevision>revisionWhenStarted||requestedRevision&&isBusy())scheduleLivePull(400);
   }
@@ -367,7 +368,7 @@ function renderSyncDetails(){
  if(!workspaceConflict||!syncDetails)return;
  renderEngineeringChoices();
  const publishButton=document.getElementById('publishComputerData');
- if(publishButton)publishButton.hidden=!currentUser||!!staffContext||!!window.HA_ADMIN_DEMO||localStorage.getItem(computerPublishDone(currentUser.id))==='1';
+ if(publishButton)publishButton.hidden=!currentUser||!!staffContext||!!window.HA_ADMIN_DEMO||workspaceStorage.getItem(computerPublishDone(currentUser.id))==='1';
  syncDetailsMessage.textContent=workspaceConflict.text;
  syncDetailsList.replaceChildren(...workspaceConflict.names.map(name=>{
   const li=document.createElement('li');
@@ -394,15 +395,15 @@ function adminDemoControls(){
  if(!reset){reset=document.createElement('button');reset.id='adminDemoReset';reset.type='button';reset.className='btn secondary small';reset.textContent='إعادة البيانات التجريبية';button.insertAdjacentElement('afterend',reset);reset.onclick=()=>{if(isAdmin&&window.HA_ADMIN_DEMO)window.HA_RESET_ADMIN_DEMO?.();};}reset.classList.toggle('hidden',!isAdmin||!window.HA_ADMIN_DEMO);
 }
 function loginEmail(raw){const id=String(raw||'').trim();return id.includes('@')?id:`${id.toLowerCase()}@ha-accounting.invalid`;}
-function readCachedAccess(id){try{return JSON.parse(localStorage.getItem('ha-accounting-access:'+id)||'null');}catch{return null;}}
+function readCachedAccess(id){try{return JSON.parse(workspaceStorage.getItem('ha-accounting-access:'+id)||'null');}catch{return null;}}
 function isAccessDenied(err){return ['هذا الحساب غير مفعّل للاستخدام. راجع الأدمن.','الاشتراك موقوف حالياً. راجع الأدمن.','انتهت مدة الاشتراك. راجع الأدمن للتجديد.'].includes(String(err?.message||''));}
-function setWorkspaceKey(id){const demo=isAdmin&&new URL(location.href).searchParams.get('ha_admin_demo')==='1';window.HA_ADMIN_DEMO=demo;const desired=userKey(id)+(demo?':admin-demo-v1':'');localStorage.setItem('ha-accounting-active-user',id);window.HA_ACCOUNTING_IS_ADMIN=isAdmin;if(window.HA_ACCOUNTING_KEY!==desired){location.reload();return false;}return true;}
+function setWorkspaceKey(id){const demo=isAdmin&&new URL(location.href).searchParams.get('ha_admin_demo')==='1';window.HA_ADMIN_DEMO=demo;const desired=userKey(id)+(demo?':admin-demo-v1':'');workspaceStorage.setItem('ha-accounting-active-user',id);window.HA_ACCOUNTING_IS_ADMIN=isAdmin;if(window.HA_ACCOUNTING_KEY!==desired){location.reload();return false;}return true;}
 function applyCachedAccess(cached){staffContext=cached.staffContext||null;isAdmin=!!cached.isAdmin;moduleType=['restaurant','wholesale','market','engineering','processor','yemen','simple','service','personal','generator','full'].includes(cached.moduleType)?cached.moduleType:'full';}
 window.HA_DENY_STAFF_ACCESS=()=>denyCachedAccess(currentUser,new Error('هذا الحساب غير مفعّل للاستخدام. راجع الأدمن.'));
-function denyCachedAccess(user,err){if(user?.id){const cached=readCachedAccess(user.id)||{};localStorage.setItem('ha-accounting-access:'+user.id,JSON.stringify({...cached,active:false}));}currentUser=null;isAdmin=false;hideApp();window.HAStaff?.deny();showMessage(err?.message||'تم إيقاف الوصول لهذا الحساب.');}
+function denyCachedAccess(user,err){if(user?.id){const cached=readCachedAccess(user.id)||{};workspaceStorage.setItem('ha-accounting-access:'+user.id,JSON.stringify({...cached,active:false}));}currentUser=null;isAdmin=false;hideApp();window.HAStaff?.deny();showMessage(err?.message||'تم إيقاف الوصول لهذا الحساب.');}
 function startOfflineFromCache(){
  if(logoutRequested)return false;
- const id=localStorage.getItem('ha-accounting-active-user'),cached=id&&readCachedAccess(id);let local=null;try{local=id&&JSON.parse(localStorage.getItem(userKey(id)+(window.HA_ADMIN_DEMO?':admin-demo-v1':''))||'null');}catch{}
+ const id=workspaceStorage.getItem('ha-accounting-active-user'),cached=id&&readCachedAccess(id);let local=null;try{local=id&&JSON.parse(workspaceStorage.getItem(userKey(id)+(window.HA_ADMIN_DEMO?':admin-demo-v1':''))||'null');}catch{}
  const linked=linkedAccounts();
  if(linked&&(navigator.onLine||linked[authSlot].id!==id))return false;
  if(!id||!cached?.active||!local||typeof local!=='object'||Array.isArray(local))return false;
@@ -415,8 +416,8 @@ function applySyncedWorkspace(user,before){
  if(window.HA_ADMIN_DEMO)return;
  if(logoutRequested||currentUser?.id!==user.id)return;
  if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open){setTimeout(()=>applySyncedWorkspace(user,before),500);return;}
- if(localStorage.getItem(pendingKey(user.id))==='1')return;
- let latest=null;try{latest=JSON.parse(localStorage.getItem(userKey(user.id))||'null');}catch{}
+ if(workspaceStorage.getItem(pendingKey(user.id))==='1')return;
+ let latest=null;try{latest=JSON.parse(workspaceStorage.getItem(userKey(user.id))||'null');}catch{}
  if(latest&&stableJson(latest)!==before)window.HA_APPLY_REMOTE_WORKSPACE?.(latest);
 }
 const linkKey='ha-accounting-linked-owners-v1';
@@ -424,7 +425,7 @@ const linkedTypes={processor:'المعالجات',engineering:'الهندسة ا
 const validType=value=>Object.hasOwn(linkedTypes,value);
 function linkedAccounts(){
  try{
-  const item=JSON.parse(localStorage.getItem(linkKey)||'null');
+  const item=JSON.parse(workspaceStorage.getItem(linkKey)||'null');
   if(!item||!['primary','secondary'].includes(item.active))return null;
   const {primary,secondary}=item;
   if(!primary?.id||!secondary?.id||primary.id===secondary.id||!validType(primary.type)||!validType(secondary.type)||primary.type===secondary.type)return null;
@@ -493,10 +494,10 @@ function showLinkError(message){
 }
 function clearRememberedSessions(){
  for(const slot of ['primary','secondary']){
-  try{localStorage.removeItem(authStorageKey(slot));localStorage.removeItem(authStorageKey(slot)+'-code-verifier');localStorage.removeItem(authStorageKey(slot)+'-user');}catch{}
+  try{workspaceStorage.removeItem(authStorageKey(slot));workspaceStorage.removeItem(authStorageKey(slot)+'-code-verifier');workspaceStorage.removeItem(authStorageKey(slot)+'-user');}catch{}
  }
- localStorage.removeItem('ha-accounting-active-user');
- localStorage.removeItem(linkKey);
+ workspaceStorage.removeItem('ha-accounting-active-user');
+ workspaceStorage.removeItem(linkKey);
 }
 async function signOutHere(){
  logoutRequested=true;currentUser=null;clearWorkspaceMessage();clearTimeout(syncTimer);clearInterval(workspacePollTimer);refreshWorkspaceOnResume=null;
@@ -523,8 +524,8 @@ async function switchLinkedAccount(links){
   url.searchParams.set('page',target.type==='processor'?'processor-dashboard':'engineering');
   url.searchParams.delete('ha_admin_demo');
   logoutRequested=true;clearTimeout(syncTimer);clearInterval(workspacePollTimer);
-  localStorage.setItem('ha-accounting-active-user',target.id);
-  localStorage.setItem(linkKey,JSON.stringify({...links,active:slot}));
+  workspaceStorage.setItem('ha-accounting-active-user',target.id);
+  workspaceStorage.setItem(linkKey,JSON.stringify({...links,active:slot}));
   location.assign(url.href);
  }catch(error){showSyncToast(error.message||'تعذر تبديل الحساب.');}
  finally{linking=false;button.disabled=false;}
@@ -565,12 +566,12 @@ linkForm?.addEventListener('submit',async event=>{
   saveFailed=!linkedAccounts();
   if(session.error||session.data?.user?.id!==target.id||logoutRequested||currentUser?.id!==original.id||linkedAccounts()||!linkDialog.open)
    throw Error('تعذر حفظ جلسة الحساب الثاني.');
-  localStorage.setItem(linkKey,JSON.stringify({active:'primary',primary:original,secondary:target}));
+  workspaceStorage.setItem(linkKey,JSON.stringify({active:'primary',primary:original,secondary:target}));
   saveFailed=false;
   linkDialog.close();
   updateLinkedAccountsMenu();
  }catch(error){
-  if(saveFailed)localStorage.removeItem(authStorageKey('secondary'));
+  if(saveFailed)workspaceStorage.removeItem(authStorageKey('secondary'));
   showLinkError(error.message||'تعذر ربط الحساب.');
  }finally{linkForm.elements.password.value='';linking=false;button.disabled=false;}
 });
@@ -589,9 +590,9 @@ function queueWorkspaceUpload(user,delay=900){
  clearTimeout(syncTimer);
  syncTimer=setTimeout(async()=>{
   if(logoutRequested||currentUser?.id!==user.id||!navigator.onLine||!client)return;
-  if(localStorage.getItem(pendingKey(user.id))!=='1')return;
+  if(workspaceStorage.getItem(pendingKey(user.id))!=='1')return;
   try{
-   const data=JSON.parse(localStorage.getItem(userKey(user.id))||'null');
+   const data=JSON.parse(workspaceStorage.getItem(userKey(user.id))||'null');
    if(!data)return;
    const before=stableJson(data);
    await pushLocalWorkspace(user,data);
@@ -606,7 +607,7 @@ function queueWorkspaceUpload(user,delay=900){
 window.addEventListener('ha-accounting-save',()=>{
  if(!currentUser||staffContext||window.HA_ADMIN_DEMO)return;
  const user=currentUser;
- localStorage.setItem(pendingKey(user.id),'1');
+ workspaceStorage.setItem(pendingKey(user.id),'1');
  if(navigator.onLine)queueWorkspaceUpload(user,moduleType==='market'?0:900);
 });
 if(!window.supabase?.createClient||!cfg.url||!cfg.publishableKey){
@@ -625,8 +626,8 @@ async function performManualSync(user,signal,allowReadOnlyModal=false){
  if(staffContext){await window.HAStaff.refresh();return;}
  const {data,error}=await client.auth.getSession();if(signal.aborted)throw new Error('تم إيقاف محاولة التحديث.');if(error)throw error;
  if(!data?.session||data.session.user.id!==user.id)throw new Error('تعذر تجديد الاتصال بالحساب. بقيت بياناتك محفوظة؛ حاول مجدداً عند استقرار الاتصال.');
- const before=localStorage.getItem(userKey(user.id));await prepareWorkspace(user,{signal});if(signal.aborted||logoutRequested||currentUser?.id!==user.id)return;
- if(allowReadOnlyModal&&document.getElementById('modal')?.open&&!document.getElementById('modalBody').querySelector('form')){const latest=JSON.parse(localStorage.getItem(userKey(user.id))||'null');if(latest)window.HA_APPLY_REMOTE_WORKSPACE?.(latest);}else applySyncedWorkspace(user,(()=>{try{return stableJson(JSON.parse(before||'null'));}catch{return 'null';}})());
+ const before=workspaceStorage.getItem(userKey(user.id));await prepareWorkspace(user,{signal});if(signal.aborted||logoutRequested||currentUser?.id!==user.id)return;
+ if(allowReadOnlyModal&&document.getElementById('modal')?.open&&!document.getElementById('modalBody').querySelector('form')){const latest=JSON.parse(workspaceStorage.getItem(userKey(user.id))||'null');if(latest)window.HA_APPLY_REMOTE_WORKSPACE?.(latest);}else applySyncedWorkspace(user,(()=>{try{return stableJson(JSON.parse(before||'null'));}catch{return 'null';}})());
 }
 async function manualRefreshAccounting({allowReadOnlyModal=false}={}){
  if(window.HA_ADMIN_DEMO){showSyncToast('مساحة تجريبية محلية؛ لا تُزامن مع بيانات الحساب.',true);return true;}
@@ -635,13 +636,13 @@ async function manualRefreshAccounting({allowReadOnlyModal=false}={}){
  if(!navigator.onLine){showSyncToast('ماكو إنترنت حالياً. بياناتك محفوظة بهذا الجهاز وتنتظر المزامنة.');return;}
  if(!client||!currentUser){showSyncToast('تعذر تحديد جلسة الحساب. حدّث الصفحة عند توفر الاتصال.');return;}
  const user=currentUser;manualSyncButton.disabled=true;const oldText=manualSyncButton.textContent;manualSyncButton.textContent='جارٍ التحديث…';
- try{clearTimeout(syncTimer);await withSyncDeadline(signal=>performManualSync(user,signal,allowReadOnlyModal));needsReconnect=localStorage.getItem(pendingKey(user.id))==='1';
+ try{clearTimeout(syncTimer);await withSyncDeadline(signal=>performManualSync(user,signal,allowReadOnlyModal));needsReconnect=workspaceStorage.getItem(pendingKey(user.id))==='1';
  if(needsReconnect){
   showSyncToast('توجد تعديلات على هذا الجهاز بانتظار اكتمال الرفع.');
   return false;
  }
  showWorkspaceMessage('',true);showSyncToast('تم تحديث البيانات ومزامنة التعديلات.',true);return true;}
- catch(error){needsReconnect=true;console.error('HA manual sync failed',error);showWorkspaceMessage(error?.message||'تعذّر التحديث؛ بياناتك محفوظة.');if(workspaceConflict?.userId!==user.id)showSyncToast('تعذّر تحديث البيانات. راجع حالة المزامنة بالأعلى.');return false;}
+ catch(error){needsReconnect=true;console.error('HA manual sync failed',error);showWorkspaceMessage(error?.name==='QuotaExceededError'?'تجاوز دفتر المحاسبة حد تخزين الموقع على هذا الجهاز. التعديلات المعلّقة تبقى محلية.':error?.message||'تعذّر التحديث؛ بياناتك محفوظة.');if(workspaceConflict?.userId!==user.id)showSyncToast('تعذّر تحديث البيانات. راجع حالة المزامنة بالأعلى.');return false;}
  finally{manualSyncButton.disabled=false;manualSyncButton.textContent=oldText;}
 }
 window.HA_MANUAL_REFRESH=manualRefreshAccounting;manualSyncButton?.addEventListener('click',manualRefreshAccounting);
@@ -668,12 +669,12 @@ async function adoptComputerData(){
  try{
   await withSyncDeadline(async signal=>{
    const key=userKey(user.id),base=baseKey(user.id),revision=revisionKey(user.id),pending=pendingKey(user.id);
-   const original=new Map([key,base,revision,pending].map(name=>[name,localStorage.getItem(name)]));
+   const original=new Map([key,base,revision,pending].map(name=>[name,workspaceStorage.getItem(name)]));
    const verifyDevice=()=>{
     if(signal.aborted||logoutRequested||currentUser?.id!==user.id||staffContext||window.HA_ADMIN_DEMO)
      throw Error('تغيّر الحساب أو انتهت محاولة التنزيل.');
     if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open||
-       [...original].some(([name,value])=>localStorage.getItem(name)!==value))
+       [...original].some(([name,value])=>workspaceStorage.getItem(name)!==value))
      throw Error('تغيّرت بيانات الموبايل أثناء التنزيل. أغلق النماذج وحاول مجدداً.');
    };
    const {data:auth,error:authError}=await client.auth.getSession();
@@ -695,8 +696,8 @@ async function adoptComputerData(){
    const serialized=JSON.stringify(row.data);
    const written=[];
    const store=(name,value)=>{
-    if(value===null)localStorage.removeItem(name);
-    else localStorage.setItem(name,value);
+    if(value===null)workspaceStorage.removeItem(name);
+    else workspaceStorage.setItem(name,value);
     written.push(name);
    };
    try{
@@ -706,8 +707,8 @@ async function adoptComputerData(){
     store(pending,null);
    }catch(error){
     for(const name of written.reverse()){
-     if(original.get(name)===null)localStorage.removeItem(name);
-     else localStorage.setItem(name,original.get(name));
+     if(original.get(name)===null)workspaceStorage.removeItem(name);
+     else workspaceStorage.setItem(name,original.get(name));
     }
     throw Error('تعذّر حفظ نسخة السحابة على الموبايل. تأكد من مساحة التخزين.');
    }
@@ -733,7 +734,7 @@ publishComputerButton?.addEventListener('click',publishComputerData);
 async function publishComputerData(){
  const user=currentUser;
  if(!user||!client||workspaceConflict?.userId!==user.id||staffContext||window.HA_ADMIN_DEMO||logoutRequested||adoptingCloud)return;
- if(localStorage.getItem(computerPublishDone(user.id))==='1')return;
+ if(workspaceStorage.getItem(computerPublishDone(user.id))==='1')return;
  if(!navigator.onLine){showSyncToast('اتصل بالإنترنت حتى ترفع نسخة الحاسبة.');return;}
  if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open){
   showSyncToast('احفظ أو أغلق النماذج المفتوحة أولاً.');return;
@@ -747,7 +748,7 @@ async function publishComputerData(){
  try{
   await withSyncDeadline(async signal=>{
    const key=userKey(user.id);
-   const original=localStorage.getItem(key);
+   const original=workspaceStorage.getItem(key);
    const local=JSON.parse(original||'null');
    if(!Array.isArray(local?.accounts)||!local.accounts.length||local.adminDemoSandbox)
     throw Error('تعذّر قراءة دفتر الحاسبة لهذا الحساب.');
@@ -755,7 +756,7 @@ async function publishComputerData(){
     if(signal.aborted||logoutRequested||currentUser?.id!==user.id||staffContext||window.HA_ADMIN_DEMO)
      throw Error('تغيّر الحساب أو انتهت محاولة الرفع.');
     if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open||
-       localStorage.getItem(key)!==original)
+       workspaceStorage.getItem(key)!==original)
      throw Error('تغيّرت بيانات الحاسبة أثناء المراجعة. افتح الاعتماد مجدداً.');
    };
    const {data:auth,error:authError}=await client.auth.getSession();
@@ -782,19 +783,19 @@ async function publishComputerData(){
     .update({data:local,updated_at:revision}).eq('user_id',user.id).eq('updated_at',row.updated_at).select('updated_at').maybeSingle(),signal);
    if(writeError||!written?.updated_at)throw Error('تعذّر تأكيد الرفع. حدّث البيانات حتى تتأكد من آخر نسخة بالسحابة.');
    if(currentUser?.id!==user.id||logoutRequested)return;
-   const changedSinceUpload=localStorage.getItem(key)!==original;
-   localStorage.setItem(computerPublishDone(user.id),'1');
+   const changedSinceUpload=workspaceStorage.getItem(key)!==original;
+   workspaceStorage.setItem(computerPublishDone(user.id),'1');
    publishComputerButton.hidden=true;
-   localStorage.setItem(baseKey(user.id),original);
-   localStorage.setItem(revisionKey(user.id),written.updated_at);
+   workspaceStorage.setItem(baseKey(user.id),original);
+   workspaceStorage.setItem(revisionKey(user.id),written.updated_at);
    clearTimeout(syncTimer);
    if(changedSinceUpload){
-    localStorage.setItem(pendingKey(user.id),'1');
+    workspaceStorage.setItem(pendingKey(user.id),'1');
     needsReconnect=true;
     showSyncToast('تم رفع نسخة الحاسبة. توجد تغييرات أحدث على هذا الجهاز بانتظار الرفع.');
     return;
    }
-   localStorage.removeItem(pendingKey(user.id));
+   workspaceStorage.removeItem(pendingKey(user.id));
    needsReconnect=false;
    showWorkspaceMessage('',true);
    window.dispatchEvent(new Event('ha-accounting-synced'));
@@ -805,7 +806,7 @@ async function publishComputerData(){
  finally{
   adoptingCloud=false;
   publishComputerButton.disabled=manualSyncButton.disabled=false;
-  if(!published&&currentUser?.id===user.id&&localStorage.getItem(pendingKey(user.id))==='1'&&!workspaceConflict)queueWorkspaceUpload(user);
+  if(!published&&currentUser?.id===user.id&&workspaceStorage.getItem(pendingKey(user.id))==='1'&&!workspaceConflict)queueWorkspaceUpload(user);
  }
 }
 
@@ -823,7 +824,7 @@ async function checkAccess(user){
  if(sub.expires_at&&new Date(sub.expires_at).getTime()<Date.now())throw new Error('انتهت مدة الاشتراك. راجع الأدمن للتجديد.');
  isAdmin=false;moduleType=['restaurant','wholesale','market','engineering','processor','yemen','simple','service','personal','generator','full'].includes(sub.module_type)?sub.module_type:'full';
 }
-function rememberAccess(user){const label=window.HA_ACCOUNTING_AUDIT_ACTOR(user).label;if(label)localStorage.setItem('ha-accounting-audit-label:'+user.id,label);localStorage.setItem('ha-accounting-access:'+user.id,JSON.stringify({isAdmin,staffContext,moduleType:isAdmin?'full':moduleType,active:true,checkedAt:Date.now()}));}
+function rememberAccess(user){const label=window.HA_ACCOUNTING_AUDIT_ACTOR(user).label;if(label)workspaceStorage.setItem('ha-accounting-audit-label:'+user.id,label);workspaceStorage.setItem('ha-accounting-access:'+user.id,JSON.stringify({isAdmin,staffContext,moduleType:isAdmin?'full':moduleType,active:true,checkedAt:Date.now()}));}
 function hasTransactions(data){return ['invoiceTrash','entries','documents','contacts','products','stockMovements','employees','payroll','personalAppointments'].some(k=>Array.isArray(data?.[k])&&data[k].length>0)||['products','contacts','docs','returns'].some(k=>Array.isArray(data?.processorData?.[k])&&data.processorData[k].length>0)||['partners','transactions','plans','distributions'].some(k=>Array.isArray(data?.processorData?.partnership?.[k])&&data.processorData.partnership[k].length>0)||['engineeringTransactions','engineeringMaterials','engineeringProjects','engineeringQuotes','engineeringWriteoffs','engineeringPaymentDrafts','engineeringQuickDrafts'].some(k=>Array.isArray(data?.[k])&&data[k].length>0)||!!data?.engineeringPartnerData?.book?.partners?.length||Object.values(data?.generalPartnerBooks||{}).some(book=>book.partners?.length);}
 function stableJson(value){return JSON.stringify(value??null,(key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.keys(item).sort().reduce((sorted,name)=>{sorted[name]=item[name];return sorted;},{}):item); }
 function stockTouched(base,next){const before=new Map((base?.stockMovements||[]).map(x=>[x.id,stableJson(x)])),after=new Map((next?.stockMovements||[]).map(x=>[x.id,stableJson(x)])),products=new Set();for(const m of [...(base?.stockMovements||[]),...(next?.stockMovements||[])])if(before.get(m.id)!==after.get(m.id)&&m.productId)products.add(String(m.productId));const bp=new Map((base?.products||[]).map(x=>[x.id,stableJson(x)])),ap=new Map((next?.products||[]).map(x=>[x.id,stableJson(x)]));for(const p of [...(base?.products||[]),...(next?.products||[])])if(bp.get(p.id)!==ap.get(p.id))products.add(String(p.id));return products;}
@@ -849,7 +850,7 @@ function stockChanges(base,next){
 window.HA_ACCOUNTING_AUDIT_ACTOR=(user=currentUser)=>{
  const meta=user?.user_metadata||{};
  return {label:String(staffContext?.displayName||staffContext?.name||meta.display_name||meta.full_name||meta.username||
-  user?.email?.replace(/@ha-accounting\.invalid$/,'')||localStorage.getItem('ha-accounting-audit-label:'+user?.id)||'').slice(0,120)};
+  user?.email?.replace(/@ha-accounting\.invalid$/,'')||workspaceStorage.getItem('ha-accounting-audit-label:'+user?.id)||'').slice(0,120)};
 };
 function mergeAuditHistory(...sources){
  const rows=new Map();
@@ -1352,11 +1353,11 @@ async function pushLocalWorkspace(user,fallback,{signal,decision}={}){
  const next=previous.catch(()=>{}).then(()=>{
   if(signal?.aborted)throw Error('تم إيقاف محاولة التحديث.');
   if(logoutRequested||currentUser&&currentUser.id!==user.id)return;
-  let data;try{data=JSON.parse(localStorage.getItem(userKey(user.id))||'null');}catch{}
+  let data;try{data=JSON.parse(workspaceStorage.getItem(userKey(user.id))||'null');}catch{}
   data=data||fallback;
   if(!data)return;
-  let base;try{base=JSON.parse(localStorage.getItem(baseKey(user.id))||'null');}catch{}
-  if(localStorage.getItem(pendingKey(user.id))!=='1'&&base&&stableJson(data)===stableJson(base))return;
+  let base;try{base=JSON.parse(workspaceStorage.getItem(baseKey(user.id))||'null');}catch{}
+  if(workspaceStorage.getItem(pendingKey(user.id))!=='1'&&base&&stableJson(data)===stableJson(base))return;
   return writeWorkspace(user,data,{signal,decision});
  });
  workspaceWrites.set(user.id,next);
@@ -1367,9 +1368,9 @@ async function writeWorkspace(user,data,{signal,attempt=0,decision}={}){
  if(signal?.aborted)throw new Error('تم إيقاف محاولة التحديث.');
  if(logoutRequested||currentUser&&currentUser.id!==user.id)return;
  const inputSignature=stableJson(data);
- const key=userKey(user.id),baseText=localStorage.getItem(baseKey(user.id)),base=(()=>{try{return JSON.parse(baseText||'null');}catch{return null;}})(),baseRevision=localStorage.getItem(revisionKey(user.id));
+ const key=userKey(user.id),baseText=workspaceStorage.getItem(baseKey(user.id)),base=(()=>{try{return JSON.parse(baseText||'null');}catch{return null;}})(),baseRevision=workspaceStorage.getItem(revisionKey(user.id));
  const {data:remoteRow,error:readError}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
- if(readError){localStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر فحص آخر نسخة قبل المزامنة. بقيت الفواتير محفوظة بهذا الجهاز وستتم إعادة المحاولة عند عودة الاتصال.');}
+ if(readError){workspaceStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر فحص آخر نسخة قبل المزامنة. بقيت الفواتير محفوظة بهذا الجهاز وستتم إعادة المحاولة عند عودة الاتصال.');}
  if(signal?.aborted||logoutRequested||currentUser&&currentUser.id!==user.id||staffContext)throw Error('تغيّر الحساب أو انتهت محاولة المزامنة.');
  const stale=decision&&(decision.local!==inputSignature||decision.base!==stableJson(base)||decision.remote!==stableJson(remoteRow?.data));
  if(stale){
@@ -1381,13 +1382,13 @@ async function writeWorkspace(user,data,{signal,attempt=0,decision}={}){
  }
  let outgoing=data,mergedRemote=false;
  if(remoteRow?.data){
-  if(!baseRevision&&!base&&stableJson(data)!==stableJson(remoteRow.data)){localStorage.setItem(pendingKey(user.id),'1');showWorkspaceConflict(user,'لا توجد نسخة مقارنة لهذا الجهاز. التعديلات محفوظة محلياً ولم نستبدل نسخة السحابة.');throw new Error('توجد نسخة سحابية سابقة ولا توجد نسخة مقارنة لهذا الجهاز. بقيت التعديلات محلياً حتى لا نستبدل بيانات الحساب.');}
+  if(!baseRevision&&!base&&stableJson(data)!==stableJson(remoteRow.data)){workspaceStorage.setItem(pendingKey(user.id),'1');showWorkspaceConflict(user,'لا توجد نسخة مقارنة لهذا الجهاز. التعديلات محفوظة محلياً ولم نستبدل نسخة السحابة.');throw new Error('توجد نسخة سحابية سابقة ولا توجد نسخة مقارنة لهذا الجهاز. بقيت التعديلات محلياً حتى لا نستبدل بيانات الحساب.');}
   const changed=base?stableJson(base)!==stableJson(remoteRow.data):stableJson(data)!==stableJson(remoteRow.data)&&(!baseRevision||!remoteRow.updated_at||Date.parse(remoteRow.updated_at)!==Date.parse(baseRevision));
-  if(changed){if(!base){localStorage.setItem(pendingKey(user.id),'1');showWorkspaceConflict(user,'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.');throw new Error('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. احتفظنا بالتعديلات محلياً وأوقفنا الاستبدال حتى لا تضيع الفواتير.');}
+  if(changed){if(!base){workspaceStorage.setItem(pendingKey(user.id),'1');showWorkspaceConflict(user,'تعارض بالمزامنة. بقيت الفواتير محفوظة على هذا الجهاز ولم نستبدل نسخة السحابة.');throw new Error('تغيّر دفتر جهاز آخر قبل تجهيز نسخة المقارنة. احتفظنا بالتعديلات محلياً وأوقفنا الاستبدال حتى لا تضيع الفواتير.');}
    const result=mergeWorkspaces(base,data,remoteRow.data,decision?.answers);
    if(moduleType==='market'&&result.conflicts.length&&!result.problems.length&&marketSalesExtendCloud(data,remoteRow.data)){result.data={...data};if(data.accountingAudit||remoteRow.data.accountingAudit)result.data.accountingAudit=mergeAuditHistory(remoteRow.data.accountingAudit,data.accountingAudit);result.conflicts=[];}
    if(result.conflicts.length){
-    localStorage.setItem(pendingKey(user.id),'1');
+    workspaceStorage.setItem(pendingKey(user.id),'1');
     const warning='صار تعارض بالكمية أو التعديل بين الأجهزة. التعديلات محفوظة على هذا الجهاز؛ راجع السجلات قبل إعادة المزامنة.';
     showWorkspaceConflict(user,warning,result.conflicts,data,remoteRow.data,base);
     throw new Error(warning);
@@ -1399,43 +1400,43 @@ async function writeWorkspace(user,data,{signal,attempt=0,decision}={}){
     try{await engineeringSnapshot(user.id,{savedAt:new Date().toISOString(),base,local:data,remote:remoteRow.data,revision:remoteRow.updated_at});}
     catch(error){throw Error('توقف الدمج لعدم إمكانية حفظ نسخة احتياطية. راجع مساحة الجهاز وأعد التحديث.');}
     if(signal?.aborted||logoutRequested||staffContext||currentUser&&currentUser.id!==user.id||
-      localStorage.getItem(baseKey(user.id))!==baseText||stableJson(JSON.parse(localStorage.getItem(key)||'null'))!==inputSignature)
+      workspaceStorage.getItem(baseKey(user.id))!==baseText||stableJson(JSON.parse(workspaceStorage.getItem(key)||'null'))!==inputSignature)
      throw Error('تغيّرت بيانات الجهاز أثناء الدمج. أعد تحديث البيانات.');
    }
    outgoing=result.data;mergedRemote=true;
   }
- }else if(baseRevision){localStorage.setItem(pendingKey(user.id),'1');throw new Error('نسخة السحابة غير موجودة بعد مزامنة سابقة. بقيت البيانات محلياً ولم نرفعها فوق نسخة غير معروفة.');}
+ }else if(baseRevision){workspaceStorage.setItem(pendingKey(user.id),'1');throw new Error('نسخة السحابة غير موجودة بعد مزامنة سابقة. بقيت البيانات محلياً ولم نرفعها فوق نسخة غير معروفة.');}
  outgoing={...outgoing,documents:(outgoing.documents||[]).map(d=>({...d,syncStatus:'synced'})),
   ...(Array.isArray(outgoing.invoiceReviews)?{invoiceReviews:outgoing.invoiceReviews.map(r=>r.origin==='offline'?{...r,synced:true}:r)}:{})};const previousTime=Date.parse(remoteRow?.updated_at||'');const revision=new Date(Math.max(Date.now(),Number.isFinite(previousTime)?previousTime+1:0)).toISOString();rememberSelfWrite(user.id,outgoing);let writeError=null;
  if(remoteRow){const {data:written,error}=await syncQuery(client.from('accounting_workspaces').update({data:outgoing,updated_at:revision}).eq('user_id',user.id).eq('updated_at',remoteRow.updated_at).select('updated_at').maybeSingle(),signal);writeError=error;if(!error&&!written){
   if(['market','processor','engineering','full'].includes(moduleType)&&attempt<3)return writeWorkspace(user,data,{signal,attempt:attempt+1,decision});
-  localStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';showWorkspaceConflict(user,warning);throw new Error(warning);}}
+  workspaceStorage.setItem(pendingKey(user.id),'1');const warning='تغيّر دفتر جهاز آخر أثناء المزامنة. بقيت تعديلات هذا الجهاز محفوظة ولم نستبدل آخر نسخة.';showWorkspaceConflict(user,warning);throw new Error(warning);}}
  else{
   const {error}=await syncQuery(client.from('accounting_workspaces').insert({user_id:user.id,data:outgoing,updated_at:revision}),signal);
   if(moduleType==='market'&&error?.code==='23505'&&attempt<3)return writeWorkspace(user,data,{signal,attempt:attempt+1});
   writeError=error;
  }
- if(writeError){localStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر مزامنة البيانات مع السحابة. بقيت الفواتير محفوظة بهذا الجهاز.');}
- let currentLocal=null;try{currentLocal=JSON.parse(localStorage.getItem(key)||'null');}catch{}const newerLocal=stableJson(currentLocal)!==inputSignature;
+ if(writeError){workspaceStorage.setItem(pendingKey(user.id),'1');throw new Error('تعذر مزامنة البيانات مع السحابة. بقيت الفواتير محفوظة بهذا الجهاز.');}
+ let currentLocal=null;try{currentLocal=JSON.parse(workspaceStorage.getItem(key)||'null');}catch{}const newerLocal=stableJson(currentLocal)!==inputSignature;
  if(newerLocal){
   // The server just confirmed our own snapshot. A later invoice on this device
   // must compare against that revision so the previous upload is not a conflict.
   if(!mergedRemote){
-   localStorage.setItem(baseKey(user.id),JSON.stringify(outgoing));
-   localStorage.setItem(revisionKey(user.id),revision);
+   workspaceStorage.setItem(baseKey(user.id),JSON.stringify(outgoing));
+   workspaceStorage.setItem(revisionKey(user.id),revision);
   }else if(!base){
-   localStorage.setItem(baseKey(user.id),inputSignature);
-   if(remoteRow?.updated_at)localStorage.setItem(revisionKey(user.id),remoteRow.updated_at);
+   workspaceStorage.setItem(baseKey(user.id),inputSignature);
+   if(remoteRow?.updated_at)workspaceStorage.setItem(revisionKey(user.id),remoteRow.updated_at);
   }
-  localStorage.setItem(pendingKey(user.id),'1');
+  workspaceStorage.setItem(pendingKey(user.id),'1');
   needsReconnect=true;
   if(currentUser?.id===user.id&&!logoutRequested)queueWorkspaceUpload(user,0);
   return;
  }
- localStorage.setItem(key,JSON.stringify(outgoing));
- localStorage.setItem(baseKey(user.id),JSON.stringify(outgoing));
- localStorage.setItem(revisionKey(user.id),revision);
- localStorage.removeItem(pendingKey(user.id));
+ workspaceStorage.setItem(key,JSON.stringify(outgoing));
+ workspaceStorage.setItem(baseKey(user.id),JSON.stringify(outgoing));
+ workspaceStorage.setItem(revisionKey(user.id),revision);
+ workspaceStorage.removeItem(pendingKey(user.id));
  if(currentUser?.id===user.id&&!logoutRequested){
   needsReconnect=false;showWorkspaceMessage('تمت مزامنة التعديلات مع السحابة',true);
   window.dispatchEvent(new Event('ha-accounting-synced'));
@@ -1448,33 +1449,33 @@ async function prepareWorkspace(user,{signal}={}){
  const {data,error}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
  if(signal?.aborted)throw new Error('تم إيقاف محاولة التحديث.');
  if(error)throw new Error('تعذر تحميل بيانات الحساب من السحابة.');
- let pending=localStorage.getItem(pendingKey(user.id))==='1';
+ let pending=workspaceStorage.getItem(pendingKey(user.id))==='1';
  if(!pending&&['engineering','full','market','processor'].includes(moduleType)&&data?.data){
-  const previous=JSON.parse(localStorage.getItem(baseKey(user.id))||'null'),here=JSON.parse(localStorage.getItem(key)||'null');
+  const previous=JSON.parse(workspaceStorage.getItem(baseKey(user.id))||'null'),here=JSON.parse(workspaceStorage.getItem(key)||'null');
   if(previous&&here&&stableJson(here)!==stableJson(previous)&&stableJson(here)!==stableJson(data.data)){
-   pending=true;localStorage.setItem(pendingKey(user.id),'1');
+   pending=true;workspaceStorage.setItem(pendingKey(user.id),'1');
   }
  }
- if(data?.data&&!pending){localStorage.setItem(key,JSON.stringify(data.data));localStorage.setItem(baseKey(user.id),JSON.stringify(data.data));if(data.updated_at)localStorage.setItem(revisionKey(user.id),data.updated_at);return;}
- let initial=null;try{initial=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+ if(data?.data&&!pending){workspaceStorage.setItem(key,JSON.stringify(data.data));workspaceStorage.setItem(baseKey(user.id),JSON.stringify(data.data));if(data.updated_at)workspaceStorage.setItem(revisionKey(user.id),data.updated_at);return;}
+ let initial=null;try{initial=JSON.parse(workspaceStorage.getItem(key)||'null');}catch{}
  if(!pending&&isAdmin&&initial&&!hasTransactions(initial))initial=null;
  if(pending&&!initial)throw Error('تعذّرت قراءة بيانات الجهاز المعلّقة. لم نستبدلها.');
- if(!initial&&isAdmin){try{initial=JSON.parse(localStorage.getItem('ha-accounting-v1')||'null');}catch{}if(initial&&!hasTransactions(initial))initial=null;}
+ if(!initial&&isAdmin){try{initial=JSON.parse(workspaceStorage.getItem('ha-accounting-v1')||'null');}catch{}if(initial&&!hasTransactions(initial))initial=null;}
  if(pending&&initial){await pushLocalWorkspace(user,initial,{signal});return;}
- if(data?.data){localStorage.setItem(key,JSON.stringify(data.data));localStorage.setItem(baseKey(user.id),JSON.stringify(data.data));if(data.updated_at)localStorage.setItem(revisionKey(user.id),data.updated_at);return;}
- if(initial){localStorage.setItem(key,JSON.stringify(initial));await pushLocalWorkspace(user,initial,{signal});}
+ if(data?.data){workspaceStorage.setItem(key,JSON.stringify(data.data));workspaceStorage.setItem(baseKey(user.id),JSON.stringify(data.data));if(data.updated_at)workspaceStorage.setItem(revisionKey(user.id),data.updated_at);return;}
+ if(initial){workspaceStorage.setItem(key,JSON.stringify(initial));await pushLocalWorkspace(user,initial,{signal});}
 }
 async function enter(user){
  if(logoutRequested)return;
  const linked=linkedAccounts();
  if(linked&&linked[authSlot].id!==user.id)throw Error('سجّل الدخول باسم الحساب المختار، أو أزل الربط من هذا الجهاز.');
- const before=localStorage.getItem(userKey(user.id));
+ const before=workspaceStorage.getItem(userKey(user.id));
  const cached=readCachedAccess(user.id);
  if(navigator.onLine){
   try{await checkAccess(user);rememberAccess(user);}
   catch(err){if(!cached?.active||isAccessDenied(err))throw err;applyCachedAccess(cached);needsReconnect=true;}
   try{if(!staffContext)await withSyncDeadline(signal=>prepareWorkspace(user,{signal}));}
-  catch(err){const local=localStorage.getItem(userKey(user.id));if(!readCachedAccess(user.id)?.active||!local)throw err;needsReconnect=true;}
+  catch(err){const local=workspaceStorage.getItem(userKey(user.id));if(!readCachedAccess(user.id)?.active||!local)throw err;needsReconnect=true;}
  }else{
   if(!cached?.active)throw new Error('أول تسجيل دخول لهذا الحساب يحتاج إنترنت. بعده يشتغل على هذا الجهاز أوفلاين.');
   staffContext=cached.staffContext||null;isAdmin=!!cached.isAdmin;moduleType=['restaurant','wholesale','market','engineering','processor','yemen','simple','service','personal','generator','full'].includes(cached.moduleType)?cached.moduleType:'full';
@@ -1483,7 +1484,7 @@ async function enter(user){
  if(!setWorkspaceKey(user.id))return;
  showApp();if(staffContext){await window.HAStaff.refresh().catch(()=>{});return;}applySyncedWorkspace(user,(()=>{try{return stableJson(JSON.parse(before||'null'));}catch{return 'null';}})());
  try{if(user?.id)watchWorkspace(user);}catch(syncError){console.warn('تعذر تشغيل المزامنة المباشرة',syncError);}
- const company=(()=>{try{return JSON.parse(localStorage.getItem(window.HA_ADMIN_DEMO?window.HA_ACCOUNTING_KEY:userKey(user.id))||'{}').company?.name;}catch{return'';}})();
+ const company=(()=>{try{return JSON.parse(workspaceStorage.getItem(window.HA_ADMIN_DEMO?window.HA_ACCOUNTING_KEY:userKey(user.id))||'{}').company?.name;}catch{return'';}})();
  if(company)document.getElementById('companyShort').textContent=company;
 }
 form.addEventListener('submit',async e=>{
@@ -1508,8 +1509,8 @@ async function reconnectAccount(){
   const {data,error}=await client.auth.getSession();if(error)throw error;
   if(!data?.session||data.session.user.id!==user.id)throw new Error('تعذر تجديد جلسة الاتصال. تبقى بيانات الحساب المحلي متاحة.');
   await checkAccess(data.session.user);if(logoutRequested||currentUser?.id!==user.id)return;rememberAccess(user);needsReconnect=false;showApp();if(staffContext){await window.HAStaff.refresh();return;}watchWorkspace(data.session.user);if(window.HA_ADMIN_DEMO)return;
-  let local=null;try{local=JSON.parse(localStorage.getItem(userKey(user.id))||'null');}catch{}
-  if(local){const before=stableJson(local);let base=null;try{base=JSON.parse(localStorage.getItem(baseKey(user.id))||'null');}catch{}const dirty=localStorage.getItem(pendingKey(user.id))==='1'||(base&&stableJson(base)!==before);if(dirty)await pushLocalWorkspace(user,local);else await withSyncDeadline(signal=>prepareWorkspace(user,{signal}));applySyncedWorkspace(user,before);}
+  let local=null;try{local=JSON.parse(workspaceStorage.getItem(userKey(user.id))||'null');}catch{}
+  if(local){const before=stableJson(local);let base=null;try{base=JSON.parse(workspaceStorage.getItem(baseKey(user.id))||'null');}catch{}const dirty=workspaceStorage.getItem(pendingKey(user.id))==='1'||(base&&stableJson(base)!==before);if(dirty)await pushLocalWorkspace(user,local);else await withSyncDeadline(signal=>prepareWorkspace(user,{signal}));applySyncedWorkspace(user,before);}
  }catch(err){
   if(logoutRequested)return;
   if(isAccessDenied(err)){denyCachedAccess(user,err);return;}
@@ -1519,7 +1520,7 @@ async function reconnectAccount(){
 window.addEventListener('online',()=>{needsReconnect=true;reconnectAccount();});
 function resumeAccountingSync(){
  if(document.visibilityState==='hidden'||!navigator.onLine||!currentUser||window.HA_ADMIN_DEMO)return;
- if(needsReconnect||staffContext||localStorage.getItem(pendingKey(currentUser.id))==='1')reconnectAccount();
+ if(needsReconnect||staffContext||workspaceStorage.getItem(pendingKey(currentUser.id))==='1')reconnectAccount();
  else refreshWorkspaceOnResume?.();
 }
 window.addEventListener('pageshow',resumeAccountingSync);
