@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261211-sync-bulk-review-v195">
+<meta name="ha-app-build" content="20261211-mobile-cloud-adoption-v196">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1220,7 +1220,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   <div class="side-foot">مساحة محاسبية لكل حساب<br>مزامنة عند الاتصال بالإنترنت</div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceAssistantButton" class="btn small" type="button" aria-haspopup="dialog" aria-controls="workspaceAssistantPreview">مساعد HA</button><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
+  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceAssistantButton" class="btn small" type="button" aria-haspopup="dialog" aria-controls="workspaceAssistantPreview">مساعد HA</button><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="adoptComputerData" type="button" class="btn secondary small" hidden>⬇ اعتماد بيانات الحاسبة</button><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
   <div id="appStickyNavigation">
   <div id="invoiceReviewBanner" class="notice" role="status" aria-live="polite" hidden style="margin:0;border-radius:0;background:#fff1c8;color:#623d08">
  <span data-invoice-review-count></span> <button type="button" class="btn secondary small" data-invoice-review-open>فتح قائمة المراجعة</button>
@@ -11646,9 +11646,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=195-bulk-review"></script>
+<script defer src="./auth-client.js?v=196-mobile-adoption"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=195"></script>
+<script defer src="./ha-app-update.js?v=196"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12224,6 +12224,8 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 #workspaceSyncDetails{width:min(620px,calc(100% - 28px));max-height:calc(100vh - 32px);padding:15px 18px;border:1px solid #d4dfea;border-radius:12px;color:#163753}
 #workspaceSyncDetails::backdrop{background:#16375370}
 #workspaceSyncDetails form{margin:0}
+#adoptComputerData{display:none}
+@media (max-width:760px), (pointer:coarse){#adoptComputerData:not([hidden]){display:inline-flex}}
 #engExportSync[hidden],#engSyncReview[hidden]{display:none!important}
 #engSyncReview{max-height:44vh;overflow:auto;padding:3px}
 #workspaceSyncDetails:has(#engSyncReview:not([hidden])) #workspaceSyncDetailsList{max-height:19vh}

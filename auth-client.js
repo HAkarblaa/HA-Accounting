@@ -6,6 +6,7 @@ const adminLayer=document.getElementById('subscriberAdmin'),adminMessage=documen
 let client=null,currentUser=null,isAdmin=false,moduleType='full',syncTimer=0,workspaceChannel=null,workspacePollTimer=0,refreshWorkspaceOnResume=null,logoutRequested=false,reconnectRunning=false,needsReconnect=false,displayedModuleType=null,staffContext=null;
 const selfWriteSnapshots=new Map();
 const workspaceWrites=new Map();
+let adoptingCloud=false;
 function rememberSelfWrite(userId,data){const token={signature:stableJson(data)};selfWriteSnapshots.set(userId,token);setTimeout(()=>{if(selfWriteSnapshots.get(userId)===token)selfWriteSnapshots.delete(userId);},30000);}
 const userKey=id=>'ha-accounting-v1:'+id;
 const pendingKey=id=>'ha-accounting-pending-sync:'+id;
@@ -19,7 +20,7 @@ function watchWorkspace(user){
  let requestedRevision=0, realtimeReady=false;
  const receiveWorkspace=payload=>{
   const remote=payload?.new?.data,revision=payload?.new?.updated_at;
-  if(logoutRequested||currentUser?.id!==user.id)return;
+  if(adoptingCloud||logoutRequested||currentUser?.id!==user.id)return;
   const revisionTime=Date.parse(revision)||0;
   const knownRevision=localStorage.getItem(revisionKey(user.id));
   if(revision&&knownRevision&&revisionTime<=Date.parse(knownRevision))return;
@@ -82,7 +83,7 @@ function watchWorkspace(user){
  };
  if(workspacePollTimer)clearInterval(workspacePollTimer);
  let polling=false,livePullTimer=0;
- const isActive=()=>!logoutRequested&&currentUser?.id===user.id&&navigator.onLine;
+ const isActive=()=>!adoptingCloud&&!logoutRequested&&currentUser?.id===user.id&&navigator.onLine;
  const isBusy=()=>window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open;
  function scheduleLivePull(delay=0){
   if(polling||livePullTimer||!isActive())return;
@@ -642,6 +643,88 @@ async function manualRefreshAccounting({allowReadOnlyModal=false}={}){
  finally{manualSyncButton.disabled=false;manualSyncButton.textContent=oldText;}
 }
 window.HA_MANUAL_REFRESH=manualRefreshAccounting;manualSyncButton?.addEventListener('click',manualRefreshAccounting);
+const adoptComputerButton=document.getElementById('adoptComputerData');
+function updateAdoptComputerButton(){
+ if(!adoptComputerButton)return;
+ adoptComputerButton.hidden=!currentUser||!!staffContext||!!window.HA_ADMIN_DEMO;
+}
+window.addEventListener('ha-accounting-auth-ready',updateAdoptComputerButton);
+
+async function adoptComputerData(){
+ const user=currentUser;
+ if(!user||!client||staffContext||window.HA_ADMIN_DEMO||logoutRequested||adoptingCloud)return;
+ if(!navigator.onLine){showSyncToast('اتصل بالإنترنت حتى تنزّل آخر نسخة من السحابة.');return;}
+ if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open){
+  showSyncToast('احفظ أو أغلق النماذج المفتوحة أولاً.');return;
+ }
+ if(manualSyncButton.disabled||workspaceWrites.has(user.id)||reconnectRunning){
+  showSyncToast('تجري مزامنة حالياً. انتظر اكتمالها وحاول مجدداً.');return;
+ }
+ adoptingCloud=true;
+ adoptComputerButton.disabled=manualSyncButton.disabled=true;
+ let applied=false;
+ try{
+  await withSyncDeadline(async signal=>{
+   const key=userKey(user.id),base=baseKey(user.id),revision=revisionKey(user.id),pending=pendingKey(user.id);
+   const original=new Map([key,base,revision,pending].map(name=>[name,localStorage.getItem(name)]));
+   const verifyDevice=()=>{
+    if(signal.aborted||logoutRequested||currentUser?.id!==user.id||staffContext||window.HA_ADMIN_DEMO)
+     throw Error('تغيّر الحساب أو انتهت محاولة التنزيل.');
+    if(window.HA_WORKSPACE_FORMS?.hasOpen()||document.getElementById('modal')?.open||
+       [...original].some(([name,value])=>localStorage.getItem(name)!==value))
+     throw Error('تغيّرت بيانات الموبايل أثناء التنزيل. أغلق النماذج وحاول مجدداً.');
+   };
+   const {data:auth,error:authError}=await client.auth.getSession();
+   if(authError||auth?.session?.user?.id!==user.id)throw Error('تعذّر التحقق من الحساب.');
+   const {data:row,error}=await syncQuery(client.from('accounting_workspaces').select('data,updated_at').eq('user_id',user.id).maybeSingle(),signal);
+   verifyDevice();
+   if(error||!row?.data||!Array.isArray(row.data.accounts)||!Number.isFinite(Date.parse(row.updated_at)))
+    throw Error('تعذّر العثور على نسخة صالحة بالسحابة لهذا الحساب.');
+   const published=new Date(row.updated_at).toLocaleString('ar-IQ',{timeZone:'Asia/Baghdad'});
+   const message='آخر حفظ بالسحابة بتوقيت بغداد · '+published+'\nتأكد أن الحاسبة أكملت «تحديث البيانات». راح تُستبدل بيانات الموبايل بالنسخة السحابية، وتنحفظ نسخة احتياطية من بياناته الحالية. هل تريد المتابعة؟';
+   if(!confirm(message))return;
+   verifyDevice();
+   const snapshot={savedAt:new Date().toISOString(),kind:'before-cloud-adoption',local:JSON.parse(original.get(key)||'null'),remote:row.data,revision:row.updated_at};
+   try{await engineeringSnapshot(user.id,snapshot);}
+   catch{throw Error('تعذّر حفظ النسخة الاحتياطية للموبايل. بقيت بيانات الجهاز محفوظة.');}
+   const {data:latest,error:checkError}=await syncQuery(client.from('accounting_workspaces').select('updated_at').eq('user_id',user.id).maybeSingle(),signal);
+   verifyDevice();
+   if(checkError||latest?.updated_at!==row.updated_at)throw Error('تغيّرت نسخة السحابة. افتح «اعتماد بيانات الحاسبة» مرة ثانية.');
+   const serialized=JSON.stringify(row.data);
+   const written=[];
+   const store=(name,value)=>{
+    if(value===null)localStorage.removeItem(name);
+    else localStorage.setItem(name,value);
+    written.push(name);
+   };
+   try{
+    store(key,serialized);
+    store(base,serialized);
+    store(revision,row.updated_at);
+    store(pending,null);
+   }catch(error){
+    for(const name of written.reverse()){
+     if(original.get(name)===null)localStorage.removeItem(name);
+     else localStorage.setItem(name,original.get(name));
+    }
+    throw Error('تعذّر حفظ نسخة السحابة على الموبايل. تأكد من مساحة التخزين.');
+   }
+   clearTimeout(syncTimer);
+   needsReconnect=false;
+   clearWorkspaceMessage();
+   applied=true;
+  });
+  if(applied)location.reload();
+ }catch(error){showSyncToast(error.message||'تعذّر اعتماد بيانات الحاسبة.');}
+ finally{
+  if(!applied){
+   adoptingCloud=false;
+   adoptComputerButton.disabled=manualSyncButton.disabled=false;
+  }
+ }
+}
+adoptComputerButton?.addEventListener('click',adoptComputerData);
+
 async function checkAccess(user){
  staffContext=null;
  const adminResult=await client.from('super_admins').select('user_id').eq('user_id',user.id).maybeSingle();
@@ -1179,6 +1262,7 @@ function bulkLedgerSignature(workspace){
  return stableJson(checked);
 }
 async function pushLocalWorkspace(user,fallback,{signal,decision}={}){
+ if(adoptingCloud)return;
  const previous=workspaceWrites.get(user.id)||Promise.resolve();
  const next=previous.catch(()=>{}).then(()=>{
   if(signal?.aborted)throw Error('تم إيقاف محاولة التحديث.');
@@ -1333,7 +1417,7 @@ form.addEventListener('submit',async e=>{
  finally{loginBtn.disabled=false;}
 });
 async function reconnectAccount(){
- if(!client||!currentUser||logoutRequested||!navigator.onLine||reconnectRunning)return;
+ if(adoptingCloud||!client||!currentUser||logoutRequested||!navigator.onLine||reconnectRunning)return;
  reconnectRunning=true;const user=currentUser;
  try{
   const {data,error}=await client.auth.getSession();if(error)throw error;
