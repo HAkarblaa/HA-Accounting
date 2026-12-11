@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261211-sync-settings-v193">
+<meta name="ha-app-build" content="20261211-payment-date-details-v194">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -161,6 +161,13 @@
 #modalBody:has(.eng-pay-compact) .modal-title{margin-bottom:3px!important;min-height:26px;padding:0}
 #modalBody:has(.eng-pay-compact) .modal-title h2{font-size:16px}
 @media (max-width:760px){#modalBody .eng-pay-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#modalBody .eng-pay-grid .btn{font-size:11px}}
+#modalBody .eng-pay-date-notes{align-items:start}
+#modalBody .eng-pay-date-notes .field{min-width:0}
+#modalBody .eng-pay-date-notes .eng-pay-notes{grid-column:span 2}
+#modalBody .eng-pay-date-notes .date-dmy-wrap{min-width:0}
+#modalBody .eng-pay-date-notes .date-dmy-text,#modalBody .eng-pay-date-notes textarea{min-width:0;box-sizing:border-box;border-color:#36b7a9}
+#modalBody .eng-pay-date-notes textarea{display:block;resize:vertical;padding:5px 9px;line-height:1.35}
+@media(max-width:760px){#modalBody .eng-pay-date-notes .field{grid-column:1/-1}}
 @media (max-width:340px){#modalBody .eng-pay-grid{grid-template-columns:minmax(0,1fr)}}
 
 .eng-project-entry{max-width:960px;margin:20px auto;padding:clamp(14px,3vw,30px)}
@@ -11622,7 +11629,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-barcode-scanner.js?v=3-bounds"></script>
 <script defer src="./ha-language.js?v=1"></script>
 <script defer src="./ha-processor-partners.js?v=9-overview"></script>
-<script defer src="./ha-engineering-upgrade.js?v=189-payment-input"></script>
+<script defer src="./ha-engineering-upgrade.js?v=194-date-details"></script>
 <script defer src="./ha-section-sidebar.js?v=2-engineering"></script>
 <script defer src="./ha-processor-sidebar.js?v=138-return-navigation"></script>
 <script defer src="./ha-processor-design.js?v=6-stability"></script>
@@ -11641,7 +11648,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
 <script defer src="./auth-client.js?v=193-settings"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=193"></script>
+<script defer src="./ha-app-update.js?v=194"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');

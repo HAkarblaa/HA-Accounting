@@ -532,6 +532,13 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
    ${look('stage','مرحلة البناء',draftValues.stage??initialStage?.name??'')}
    ${look('purpose','الغرض',old?.category||draftValues.purpose||'')}
   </div>
+  <div class="eng-pay-grid eng-pay-date-notes">
+    <label class="field">التاريخ<input name="date" type="date" max="${today()}" value="${esc(old?.date??draftValues.date??today())}"></label>
+    <div class="field eng-pay-notes"><label for="eng-pay-input-memo">التفاصيل</label><div class="eng-pay-completion">
+     <textarea id="eng-pay-input-memo" name="memo" rows="2" placeholder="اكتب تفاصيل الدفع هنا..." maxlength="1000">${esc(template.memo||'')}</textarea>
+     <div role="listbox" id="eng-pay-memo" class="eng-pay-suggestions" hidden></div>
+    </div></div>
+  </div>
   <div data-pay-labor hidden class="eng-pay-grid eng-pay-dependent">
    <label class="field">أجور أو سلفة<select name="laborKind"><option value="">أجور</option><option value="advance">سلفة</option></select></label>
   </div>
@@ -549,16 +556,12 @@ function engineeringPaymentForm(id='',projectId='',construction={},draftId=''){
     ${look('label','السبب · كلمة واحدة',old?.paymentLabel||draftValues.label||'',35)}
     ${look('detail','التفصيل',draftValues.detail??initialDetail?.name??'')}
     ${look('material','المادة',old?.materialName||draftValues.material||'')}
-    <label class="field">التاريخ<input name="date" type="date" max="${today()}" value="${esc(old?.date||draftValues.date||'')}"></label>
     <label class="field">رقم السند<input name="number" maxlength="100" value="${esc(template.number||'')}" placeholder="تلقائي عند الترحيل"></label>
     <label class="field">إرفاق صورة الوصل<input type="file" accept="image/jpeg,image/png,image/webp" data-pay-file></label>
     <label class="field">من الصندوق<input name="cashAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
     <label class="field">من المصرف<input name="bankAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
     <div class="field full" data-pay-attachment></div>
-    <div class="field full"><label for="eng-pay-input-memo">التفاصيل</label><div class="eng-pay-completion">
-     <textarea id="eng-pay-input-memo" name="memo" rows="2" maxlength="1000">${esc(template.memo||'')}</textarea>
-     <div role="listbox" id="eng-pay-memo" class="eng-pay-suggestions" hidden></div>
-    </div><button type="button" class="btn secondary small" data-pay-add="memo">＋ حفظ كقالب تفاصيل</button></div>
+    <div class="field"><button type="button" class="btn secondary small" data-pay-add="memo">＋ حفظ كقالب تفاصيل</button></div>
    </div>
   </details>
  </form>${companyHeader?`<details class="eng-pay-fold eng-pay-company"><summary>ترويسة السند</summary>${companyHeader}</details>`:''}`);
