@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261211-engineering-sync-review-v190">
+<meta name="ha-app-build" content="20261211-engineering-merge-v191">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -1220,6 +1220,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
 </div>
   <div id="workspaceSyncStatus" hidden>
    <span id="workspaceSyncStatusText" role="status" aria-live="polite"></span>
+   <button id="engExportSync" type="button" hidden class="btn secondary small">نسخ الدمج</button>
    <button id="workspaceSyncDetailsButton" class="btn secondary small" type="button" aria-haspopup="dialog" aria-controls="workspaceSyncDetails" hidden>عرض التفاصيل</button>
   </div>
     <div id="engineeringProjectBar" class="eng-project-bar" hidden></div>
@@ -1233,6 +1234,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
    <form method="dialog">
     <h2 id="workspaceSyncDetailsTitle">تفاصيل تعارض المزامنة</h2>
     <p id="workspaceSyncDetailsMessage"></p>
+    <div id="engSyncReview" hidden></div>
     <ul id="workspaceSyncDetailsList" hidden></ul>
     <button class="btn secondary" type="submit">إغلاق</button>
    </form>
@@ -11618,9 +11620,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=190-sync-review"></script>
+<script defer src="./auth-client.js?v=191-merge"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=190"></script>
+<script defer src="./ha-app-update.js?v=191"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12196,6 +12198,13 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 #workspaceSyncDetails{width:min(620px,calc(100% - 28px));max-height:calc(100vh - 32px);padding:15px 18px;border:1px solid #d4dfea;border-radius:12px;color:#163753}
 #workspaceSyncDetails::backdrop{background:#16375370}
 #workspaceSyncDetails form{margin:0}
+#engExportSync[hidden],#engSyncReview[hidden]{display:none!important}
+#engExportSync{padding:3px 8px;font-size:11px;flex:none}
+#engSyncReview{max-height:44vh;overflow:auto;padding:3px}
+#workspaceSyncDetails:has(#engSyncReview:not([hidden])) #workspaceSyncDetailsList{max-height:19vh}
+.eng-sync-card{border:1px solid #cbdfea;border-radius:9px;background:#f5faff;padding:10px;margin-bottom:8px;overflow-wrap:anywhere}
+.eng-sync-card select{width:100%;margin-block:6px;min-height:38px}
+.eng-sync-card summary{cursor:pointer;color:#1455a4}
 #workspaceSyncDetailsList li{white-space:pre-line;overflow-wrap:anywhere;line-height:1.7;text-align:start}
 #workspaceSyncDetails h2{margin:0;font-size:17px}
 #workspaceSyncDetails p{font-size:13px;overflow-wrap:anywhere}
