@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261211-engineering-merge-v191';
+  const build = '20261211-commercial-sync-v192';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
