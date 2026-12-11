@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261211-engineering-payment-input-v189">
+<meta name="ha-app-build" content="20261211-engineering-sync-review-v190">
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
 #haLinkedAccountSwitcher[hidden],#haForgetLinkedAccounts[hidden]{display:none!important}
@@ -11618,9 +11618,9 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=132-market-suggestions"></script>
-<script defer src="./auth-client.js?v=170-compact-sync-alert"></script>
+<script defer src="./auth-client.js?v=190-sync-review"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
-<script defer src="./ha-app-update.js?v=189"></script>
+<script defer src="./ha-app-update.js?v=190"></script>
 <script>
 (function(){
  const button=document.getElementById('adminInterfacePreview'),modal=document.getElementById('modal'),body=document.getElementById('modalBody');
@@ -12196,6 +12196,7 @@ html body #appWorkPanel #modal.hpw-invoice-dialog[data-ha-work-tab] .hpw-invoice
 #workspaceSyncDetails{width:min(620px,calc(100% - 28px));max-height:calc(100vh - 32px);padding:15px 18px;border:1px solid #d4dfea;border-radius:12px;color:#163753}
 #workspaceSyncDetails::backdrop{background:#16375370}
 #workspaceSyncDetails form{margin:0}
+#workspaceSyncDetailsList li{white-space:pre-line;overflow-wrap:anywhere;line-height:1.7;text-align:start}
 #workspaceSyncDetails h2{margin:0;font-size:17px}
 #workspaceSyncDetails p{font-size:13px;overflow-wrap:anywhere}
 #workspaceSyncDetailsList{max-height:45vh;overflow:auto;background:#f5f8fb;padding:7px 28px 7px 9px;border:1px solid #d9e3ee;border-radius:7px;margin:8px 0 14px}

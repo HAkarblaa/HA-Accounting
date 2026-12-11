@@ -57,7 +57,7 @@ function watchWorkspace(user){
     if(result.conflicts.length){
      localStorage.setItem(pendingKey(user.id),'1');
      const warning='وجدنا تعديلات متزامنة على نفس البيانات. احتفظنا بتغييرات هذا الجهاز ولم نستبدلها.';
-     showWorkspaceConflict(user,warning,result.conflicts,local,remote);
+     showWorkspaceConflict(user,warning,result.conflicts,local,remote,base);
      return;
     }
     localStorage.setItem(userKey(user.id),JSON.stringify(result.data));
@@ -147,7 +147,7 @@ function showWorkspaceMessage(text='',ok=false){
  const active=workspaceConflict&&(!currentUser||workspaceConflict.userId===currentUser.id)?workspaceConflict:null;
  const count=active?.names.length||0;
  syncStatusText.textContent=active?
-  (count?'المزامنة تحتاج مراجعة ('+count+' سجل) · التعديلات محفوظة على هذا الجهاز':'المزامنة تحتاج مراجعة · التعديلات محفوظة على هذا الجهاز'):
+  (count?'المزامنة تحتاج مراجعة ('+count+' اختلاف) · التعديلات محفوظة على هذا الجهاز':'المزامنة تحتاج مراجعة · التعديلات محفوظة على هذا الجهاز'):
   text;
  syncStatusText.title=syncStatusText.textContent;
  syncStatus.hidden=!syncStatusText.textContent;
@@ -160,14 +160,68 @@ function clearWorkspaceMessage(){
  if(syncDetails?.open)syncDetails.close();
  showWorkspaceMessage();
 }
-function showWorkspaceConflict(user,text,ids=[],local={},remote={}){
+const engineeringReviewLabels={
+ engineeringProjects:'المشاريع',engineeringMaterials:'المواد',engineeringTransactions:'الحركات والسندات',
+ engineeringPayees:'المستلمون والموظفون',engineeringRepresentatives:'المندوبون',engineeringMaterialCategories:'تصنيفات المواد',
+ engineeringStocktakes:'الجرد',engineeringQuotes:'عروض الأسعار',engineeringWriteoffs:'الشطب',engineeringPartnerData:'الشركاء',
+ engineeringDashboardLayout:'ترتيب لوحة المشروع',engineeringDeletedRecords:'المحذوفات',engineeringPaymentDrafts:'مسودات الدفع',
+ engineeringPaymentOptions:'خيارات سند الدفع',engineeringQuickDrafts:'مسودات الإضافة'
+};
+function engineeringReview(local,remote,base){
+ const lines=[],seen=new Set();
+ const projectNames=new Map();
+ for(const source of [remote,local])for(const p of Array.isArray(source?.engineeringProjects)?source.engineeringProjects:[]){
+  if(p?.id&&p.name)projectNames.set(String(p.id),p.name);
+ }
+ const summary=row=>{
+  if(!row)return 'غير موجود';
+  const v=row.values||row;
+  return [v.date,v.number,v.name||v.payee||v.party||v.person,v.amount!=null&&v.amount!==''?'المبلغ '+v.amount:'',v.category||v.purpose]
+    .filter(Boolean).map(x=>String(x).slice(0,110)).join(' · ')||'موجود';
+ };
+ const changed=(left,right,old)=>{
+  if(!base)return 'اختلاف بين النسختين';
+  const l=stableJson(left)!==stableJson(old),r=stableJson(right)!==stableJson(old);
+  return l&&r?'تغيّر بالطرفين':l?'تغيّر بالجهاز':'تغيّر بالسحابة';
+ };
+ for(const [key,label] of Object.entries(engineeringReviewLabels)){
+  const left=local?.[key],right=remote?.[key],old=base?.[key];
+  if(stableJson(left)===stableJson(right))continue;
+  const map=rows=>new Map((rows||[]).map(row=>[String(row.id),row]));
+  if(![left,right,old].every(rows=>rows==null||Array.isArray(rows)&&rows.every(row=>row?.id!=null)&&map(rows).size===rows.length)){
+   lines.push(label+' · '+changed(left,right,old));continue;
+  }
+  const l=map(left),r=map(right),b=map(old),start=lines.length;
+  for(const id of new Set([...l.keys(),...r.keys()])){
+   const a=l.get(id),c=r.get(id);
+   if(stableJson(a)===stableJson(c))continue;
+   seen.add(id);
+   const value=a?.values||a||c?.values||c;
+   const project=projectNames.get(String(value.projectId));
+   const title=[label,project,changed(a,c,b.get(id))].filter(Boolean).join(' · ');
+   const fields={amount:'المبلغ',name:'الاسم',date:'التاريخ',number:'الرقم',payee:'المستلم',payeeRole:'الصفة',projectId:'المشروع',paymentChannel:'جهة الدفع',memo:'التفاصيل',category:'الغرض',stageId:'المرحلة',payments:'الدفعات',constructionStages:'مراحل البناء',qty:'الكمية',type:'النوع',owner:'صاحب المشروع',values:'تفاصيل المسودة'};
+   const diff=a&&c?Object.keys(fields).filter(k=>stableJson(a[k])!==stableJson(c[k])).map(k=>fields[k]):[];
+   lines.push(title+'\nهذا الجهاز · '+summary(a)+'\nالسحابة · '+summary(c)+(diff.length?'\nاختلاف في '+diff.join('، '):'')+'\nمعرّف السجل · '+id);
+  }
+  if(start===lines.length)lines.push(label+' · اختلاف بترتيب القائمة أو تهيئتها');
+ }
+ return {lines,seen};
+}
+function showWorkspaceConflict(user,text,ids=[],local={},remote={},base=null){
+ const engineering=ids.includes('engineering-workspace');
+ const review=engineering?engineeringReview(local,remote,base):{lines:[],seen:new Set()};
+ if(engineering)text='تغيّر دفتر الهندسة بالجهاز والسحابة. التعديلات المحلية محفوظة. قارن النسختين قبل إعادة المزامنة، ولا تكرر تسجيل السند.';
  const labels=new Map();
  for(const product of [...(remote?.products||[]),...(local?.products||[])]){
   if(product?.id!=null&&product.name)labels.set(String(product.id),String(product.name));
  }
- const names=[...new Set(ids)].map(id=>{
+ const names=[...new Set(ids)].filter(id=>!review.seen.has(String(id))).flatMap(id=>{
+  if(id==='engineering-workspace')return review.lines.length?review.lines:['دفتر الهندسة المعمارية'];
+  if(id==='shared-returns-workspace')return 'المرتجعات والحركات المرتبطة بها';
+  if(id==='processor-workspace')return 'دفتر المعالجات';
+  if(id==='workshop-workspace')return 'دفتر الورشة';
   const key=String(id);
-  return labels.get(key)||(key.startsWith('رقم فاتورة مكرّر: ')?key:'سجل '+key.slice(0,8));
+  return labels.get(key)||(key.startsWith('رقم فاتورة مكرّر: ')?key:'سجل '+key);
  });
  const previous=workspaceConflict;
  workspaceConflict={userId:user.id,text,names};
@@ -690,7 +744,7 @@ async function writeWorkspace(user,data,{signal,attempt=0}={}){
    if(result.conflicts.length){
     localStorage.setItem(pendingKey(user.id),'1');
     const warning='صار تعارض بالكمية أو التعديل بين الأجهزة. التعديلات محفوظة على هذا الجهاز؛ راجع السجلات قبل إعادة المزامنة.';
-    showWorkspaceConflict(user,warning,result.conflicts,data,remoteRow.data);
+    showWorkspaceConflict(user,warning,result.conflicts,data,remoteRow.data,base);
     throw new Error(warning);
    }
    outgoing=result.data;mergedRemote=true;
