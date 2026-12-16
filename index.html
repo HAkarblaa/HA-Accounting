@@ -13601,4 +13601,50 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  if(today)new MutationObserver(arabicDate).observe(today,{childList:true,characterData:true,subtree:true});
 })();
 </script>
+<style id="ha-dashboard-cards-tidy">
+#view .dashboard-summary-cards .stat::after{display:none!important}
+#view .dashboard-summary-cards>.stat-link:is([data-dashboard-detail="sales"],[data-dashboard-detail="profit"],[data-dashboard-detail="cash"],[data-dashboard-detail="customer-debts"]){order:-1}
+#view .dashboard-summary-cards:not(.ha-cards-expanded)>.stat-link:not([data-dashboard-detail="sales"],[data-dashboard-detail="profit"],[data-dashboard-detail="cash"],[data-dashboard-detail="customer-debts"]){display:none!important}
+@media(min-width:701px){#view .dashboard-summary-cards:not(.ha-cards-expanded){grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media(max-width:700px){#view .dashboard-summary-cards:not(.ha-cards-expanded){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+#view .dashboard-summary-cards .stat{min-height:0!important}
+#view .ha-cards-more{display:block;margin:-4px auto 18px;padding:8px 18px;border:1px solid #c9dbee;border-radius:999px;background:#fff;color:#1d4f86;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+#view .ha-cards-more:hover{background:#f3f8fd}
+#view .dashboard-summary-cards[style*="display:none"]+.ha-cards-more{display:none}
+</style>
+<script>
+(()=>{
+ // Dashboard: show 4 main number cards (sales, net profit, cash, customer debts)
+ // and keep the others behind one «عرض كل الأرقام» button. Display only; no data changes.
+ const view=document.getElementById('view');
+ if(!view)return;
+ const KEY='ha-dashboard-cards-expanded';
+ let expanded=false;
+ try{expanded=localStorage.getItem(KEY)==='1';}catch{}
+ const MAIN=new Set(['sales','profit','cash','customer-debts']);
+ const apply=()=>{
+  view.querySelectorAll('.dashboard-summary-cards').forEach(cards=>{
+   const extra=[...cards.children].filter(c=>c.matches('.stat-link')&&!MAIN.has(c.dataset.dashboardDetail)).length;
+   cards.classList.toggle('ha-cards-expanded',expanded||extra===0);
+   let btn=cards.nextElementSibling;
+   if(!btn?.classList.contains('ha-cards-more')){
+    btn=document.createElement('button');btn.type='button';btn.className='ha-cards-more';
+    cards.after(btn);
+   }
+   btn.hidden=extra===0;
+   const label=expanded?'إخفاء الأرقام الإضافية ▲':`عرض كل الأرقام (${extra}) ▼`;
+   if(btn.textContent!==label)btn.textContent=label;
+   btn.setAttribute('aria-expanded',String(expanded));
+  });
+ };
+ view.addEventListener('click',event=>{
+  if(!event.target.closest('.ha-cards-more'))return;
+  expanded=!expanded;
+  try{localStorage.setItem(KEY,expanded?'1':'0');}catch{}
+  apply();
+ });
+ apply();
+ new MutationObserver(apply).observe(view,{childList:true,subtree:true});
+})();
+</script>
 </body></html>
