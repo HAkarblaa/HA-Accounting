@@ -13611,6 +13611,8 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
 #view .ha-cards-more{display:block;margin:-4px auto 18px;padding:8px 18px;border:1px solid #c9dbee;border-radius:999px;background:#fff;color:#1d4f86;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 #view .ha-cards-more:hover{background:#f3f8fd}
 #view .dashboard-summary-cards[style*="display:none"]+.ha-cards-more{display:none}
+/* Owner request: hide the quick report buttons at the top of section pages. Remove this line to bring them back. */
+#view :is(.page-head,.haym-hero,.panel-head)>:is([data-sr-toolbar],.ha-daily-profit-shortcut){display:none!important}
 #view .toolbar.dashboard-range{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px 10px!important}
 #view .toolbar.dashboard-range>label.hint{margin:0!important;white-space:nowrap;font-weight:700}
 #view .toolbar.dashboard-range>.date-dmy-wrap{width:175px!important;max-width:100%;flex:0 1 175px!important}
