@@ -13611,6 +13611,14 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
 #view .ha-cards-more{display:block;margin:-4px auto 18px;padding:8px 18px;border:1px solid #c9dbee;border-radius:999px;background:#fff;color:#1d4f86;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 #view .ha-cards-more:hover{background:#f3f8fd}
 #view .dashboard-summary-cards[style*="display:none"]+.ha-cards-more{display:none}
+#view .toolbar.dashboard-range{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px 10px!important}
+#view .toolbar.dashboard-range>label.hint{margin:0!important;white-space:nowrap;font-weight:700}
+#view .toolbar.dashboard-range>.date-dmy-wrap{width:175px!important;max-width:100%;flex:0 1 175px!important}
+#view .toolbar.dashboard-range>.date-dmy-wrap .input{min-height:38px}
+#view .toolbar.dashboard-range>.btn{flex:0 0 auto}
+#view .toolbar.dashboard-range>label.hint+.date-dmy-wrap+label.hint{margin-inline-start:6px!important}
+#view .toolbar.dashboard-range>.date-dmy-wrap>button{flex:0 0 38px!important;width:38px!important;min-width:0!important;max-width:38px!important;padding:4px!important}
+@media(max-width:700px){#view .toolbar.dashboard-range{gap:6px!important}#view .toolbar.dashboard-range>.date-dmy-wrap{flex:1 1 calc(50% - 34px)!important;width:auto!important;gap:4px!important}#view .toolbar.dashboard-range>.date-dmy-wrap .date-dmy-text{padding:6px 4px!important;font-size:14px!important}}
 </style>
 <script>
 (()=>{
