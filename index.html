@@ -4191,9 +4191,19 @@ function updateStandardInvoiceStock(form,kind,pendingProducts=[],oldMoves=[]){
 }
 window.HA_PROCESSOR_INVOICE_PANEL={
  party:(name,kind)=>{const key=String(name||'').trim();if(!key||key==='بدون تحديد')return null;const docs=(processorData.docs||[]).filter(d=>d.kind===kind&&String(d.party||'').trim()===key);return {count:docs.length,due:docs.reduce((n,d)=>n+processorReturnDue(d),0)};},
- product:id=>{const p=(processorData.products||[]).find(x=>String(x.id)===String(id));return p?{name:p.name,unit:p.unit||'',qty:+p.qty||0,cost:+(p.lastPurchaseCost||p.cost)||0}:null;},
+ product:id=>{const p=(processorData.products||[]).find(x=>String(x.id)===String(id));return p?{name:p.name,unit:p.unit||'',qty:+p.qty||0,cost:+(p.lastPurchaseCost||p.cost)||0,avgCost:+p.cost||0,price:+p.price||0,code:String(p.barcode||p.sku||''),reorder:Number.isFinite(+p.reorderLevel)&&p.reorderLevel!==''&&p.reorderLevel!=null?+p.reorderLevel:''}:null;},
+ findCode:code=>{const c=String(code||'').trim();if(!c)return null;const p=(processorData.products||[]).find(x=>String(x.barcode||'').trim()===c||String(x.sku||'').trim()===c);return p?{id:String(p.id),name:p.name}:null;},
+ docs:kind=>(processorData.docs||[]).filter(d=>d.kind===kind).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))||(+a.createdAt||0)-(+b.createdAt||0)).map(d=>({id:String(d.id),number:String(d.number||'')})),
+ view:id=>processorViewInvoice(id),
+ fresh:kind=>processorInvoiceModal(kind),
+ actor:()=>{try{return window.HA_ACCOUNTING_AUDIT_ACTOR?.()?.label||'';}catch(e){return '';}},
  active:()=>sectionRegisterScope()==='processor'||activeModuleType==='processor'
 };
+function processorInvoiceGridApply(doc,f,body){
+ if(doc.kind!=='purchase')return;
+ const ref=String(f.querySelector('[name=supplierRef]')?.value||'').trim().slice(0,60);if(ref)doc.supplierRef=ref;
+ for(const r of body.querySelectorAll('tr')){const p=processorData.products.find(x=>String(x.id)===String(r.querySelector('.pproduct')?.value));if(!p)continue;const np=r.querySelector('.hpw-newprice'),ro=r.querySelector('.hpw-reorder'),ok=el=>el&&String(el.value).trim()!==''&&Number.isFinite(+el.value)&&+el.value>=0;if(ok(np))p.price=+(+np.value).toFixed(2);if(ok(ro))p.reorderLevel=+ro.value;}
+}
 function processorInvoiceReviewAllowed(){return sectionRegisterScope()==='processor'&&!document.body.classList.contains('ha-staff-mode')&&!!document.querySelector('.layout.authenticated');}
 function processorInvoiceReviewRows(){return Array.isArray(processorData.invoiceReviews)?processorData.invoiceReviews:[];}
 function processorHoldInvoiceForReview(doc,seed){
@@ -4330,7 +4340,7 @@ function processorInvoiceModal(kind,directMode=false,seed=null){
  else modal.addEventListener('close',discardQuickProducts,{once:true});
  if(!sale){const quickPanel=document.getElementById('processorQuickProductPanel'),quickName=document.getElementById('processorQuickProductName'),quickToggle=document.getElementById('processorQuickProductToggle');quickToggle.onclick=()=>{quickPanel.hidden=!quickPanel.hidden;if(!quickPanel.hidden){quickName.value=activeInvoiceRow?.querySelector('.psearch')?.value||'';quickName.focus()}};document.getElementById('processorQuickProductCancel').onclick=()=>quickPanel.hidden=true;document.getElementById('processorQuickProductSave').onclick=()=>{const name=String(quickName.value||'').trim(),unit=String(document.getElementById('processorQuickProductUnit').value||'قطعة').trim(),categoryId=String(document.getElementById('processorQuickProductCategory').value||''),enteredCost=Number(document.getElementById('processorQuickProductCost').value),enteredSalePrice=Number(document.getElementById('processorQuickProductSale').value),cost=enteredCost,salePrice=enteredSalePrice,normalize=value=>String(value||'').trim().normalize('NFKC').toLocaleLowerCase('ar-IQ');if(!name||!unit||!Number.isFinite(enteredCost)||enteredCost<0||!Number.isFinite(enteredSalePrice)||enteredSalePrice<0){processorFormError(f,'تحقق من اسم المادة والوحدة والأسعار.');return;}let expiryDate;try{expiryDate=processorExpiryDate(document.getElementById('processorQuickProductExpiry').value);}catch(error){processorFormError(f,error.message);return;}let product=processorData.products.find(p=>normalize(p.name)===normalize(name));if(!product){product={id:uid(),name,expiryDate,categoryId,unit,price:salePrice,cost,lastPurchaseCost:cost,batchBaseQty:0,batchBaseCost:cost,batchTrackingVersion:1,lots:[],requiresReview:true};processorData.products.push(product);quickCreatedIds.push(String(product.id));}else{processorFormError(f,'المادة موجودة مسبقاً؛ اخترها من اقتراحات البحث.');quickPanel.hidden=true;return;}document.getElementById('processorProductOptions').append(new Option(product.name,product.name));const emptyRow=activeInvoiceRow?.isConnected&&!activeInvoiceRow.querySelector('.pproduct').value?activeInvoiceRow:null;const row=emptyRow||addLine();if(emptyRow&&row!==body.firstElementChild)body.prepend(row);const search=row.querySelector('.psearch'),select=row.querySelector('.pproduct');search.value=product.name;select.value=String(product.id);row.querySelector('.pexpiry').value=expiryDate;row.querySelector('.pexpiry').dispatchEvent(new Event('input',{bubbles:true}));row.querySelector('.pprice').value=enteredCost;row.querySelector('.pqty').dispatchEvent(new Event('input',{bubbles:true}));quickPanel.hidden=true;focusNewInvoiceLine(row);};}
  if(seed)processorToolsSeedForm(seed,f,body,addLine,refresh);
- f.addEventListener('save-data',e=>{e.preventDefault();processorRunInvoiceChange(f,()=>{const d=new FormData(f),currency='IQD',exchangeRate=1,exchangeRateMissing=false;const items=[...body.querySelectorAll('tr')].map(r=>{let p=processorData.products.find(x=>String(x.id)===String(r.querySelector('.pproduct')?.value)),currencyPrice=+r.querySelector('.pprice').value||0;const expiryDate=processorExpiryDate(r.querySelector('.pexpiry')?.value);return directMode?{expiryDate,productId:'',name:String(r.querySelector('.psearch').value||'').trim(),unit:'قطعة',qty:+r.querySelector('.pqty').value||0,price:currencyPrice*exchangeRate,currencyPrice,cost:(+r.querySelector('.pcost').value||0)*exchangeRate,directSale:true}:{expiryDate,productId:p?.id,name:p?.name,unit:p?.unit,qty:+r.querySelector('.pqty').value||0,price:currencyPrice*exchangeRate,currencyPrice,cost:+p?.cost||0}}),foreignSubtotal=items.reduce((n,i)=>n+i.qty*i.currencyPrice,0),foreignDeliveryFee=Math.max(0,+d.get('deliveryFee')||0),deliveryFee=foreignDeliveryFee*exchangeRate,foreignDiscount=Math.min(foreignSubtotal,Math.max(0,+d.get('discount')||0)),taxRate=Math.min(100,Math.max(0,+d.get('taxRate')||0)),foreignTaxAmount=(foreignSubtotal-foreignDiscount)*taxRate/100,foreignGoodsAmount=foreignSubtotal-foreignDiscount+foreignTaxAmount,foreignAmount=foreignGoodsAmount+foreignDeliveryFee,foreignPaid=Math.min(foreignAmount,Math.max(0,+d.get('paid')||0)),rawCash=receiveCash.checked?Math.max(0,+cashReceived.value||0):0,rawBank=receiveBank.checked?Math.max(0,+bankReceived.value||0):0,subtotal=foreignSubtotal*exchangeRate,discount=foreignDiscount*exchangeRate,taxAmount=foreignTaxAmount*exchangeRate,amount=foreignAmount*exchangeRate,paidNow=foreignPaid*exchangeRate;if(foreignPaid<paidBounds().min-0.001||foreignPaid>paidBounds().max+0.001){processorFormError(f,'المدفوع لا يطابق حالة التوصيل المختارة.');return}if(foreignPaid>0&&Math.abs(rawCash+rawBank-foreignPaid)>0.02){processorFormError(f,'مجموع المبلغ النقدي والتحويل يجب أن يساوي المدفوع الآن.');return}if(foreignPaid>0&&!receiveCash.checked&&!receiveBank.checked){processorFormError(f,'اختر الصندوق أو المصرف أو كليهما.');return}const paymentChannel=receiveCash.checked&&receiveBank.checked?'mixed':receiveBank.checked?'bank':'cash',paymentRows=[...(rawCash>0?[{date:String(d.get('date')),amount:rawCash*exchangeRate,channel:'cash',invoicePayment:true}]:[]),...(rawBank>0?[{date:String(d.get('date')),amount:rawBank*exchangeRate,channel:'bank',invoicePayment:true}]:[])];if(!items.length||items.some(i=>(!directMode&&!i.productId)||!i.name||!Number.isFinite(i.qty)||!Number.isFinite(i.price)||i.qty<=0||i.price<0)||!Number.isFinite(amount)||amount<=0){processorFormError(f,'تحقق من المواد والكميات والأسعار.');return}const seedError=seed?processorToolsSeedError(seed,items):'';if(seedError){processorFormError(f,seedError);return;}const number=processorNextInvoiceNumber(sale),paymentMode=String(d.get('mode')||'cash'),invoiceDate=String(d.get('date')),firstDue=paymentMode==='installment'?String(d.get('installmentFirstDue')||''):paymentMode==='credit'||String(d.get('deliveryPaymentStatus'))==='credit'?String(d.get('creditDueDate')||invoiceDate):invoiceDate,monthCount=Math.max(1,Math.min(60,+d.get('installmentCount')||1));if(paymentMode==='installment'&&!firstDue){processorFormError(f,'حدد تاريخ أول قسط.');return}if(paymentMode==='credit'&&!firstDue){processorFormError(f,'حدد تاريخ استحقاق الآجل.');return}const installments=paymentMode==='installment'&&amount>paidNow?makeSchedule(amount-paidNow,monthCount,firstDue):[];const holdForReview=sale&&!navigator.onLine&&!seed?.reviewId&&processorInvoiceReviewAllowed();if(holdForReview&&!f.querySelector('#processorNewCustomerPanel')?.hidden&&f.querySelector('#processorNewCustomerPanel')){processorFormError(f,'إضافة زبون جديد تحتاج اتصال بالإنترنت. اختر زبوناً موجوداً أو انتظر رجوع النت.');return}if(holdForReview&&seed?.quoteId){processorFormError(f,'تحويل عرض السعر إلى فاتورة يحتاج اتصال بالإنترنت.');return}const newCustomer=sale?processorInvoiceNewCustomer(f):null;const doc={id:uid(),number,kind,date:invoiceDate,party:newCustomer?.name||String(d.get('party')||'').trim()||'بدون تحديد',processorContactId:newCustomer?.id||null,memo:String(d.get('memo')||'').trim().slice(0,1000),representative:String(d.get('representative')||'').trim(),currency,exchangeRate,exchangeRateMissing,foreignSubtotal,foreignDiscount,foreignTaxAmount,foreignDeliveryFee,deliveryFee,deliveryPaymentStatus:String(d.get('deliveryPaymentStatus')||'invoice'),deliveryMode:'invoice',deliverySeparate:false,deliveryInTotal:true,goodsAmount:foreignGoodsAmount*exchangeRate,foreignGoodsAmount,foreignAmount,foreignPaid,subtotal,discount,taxRate,taxAmount,amount,paid:paidNow,downPayment:paidNow,paymentMode,firstDue,installmentCount:paymentMode==='installment'?monthCount:0,installments,paymentChannel,paymentChannels:[...(receiveCash.checked?['cash']:[]),...(receiveBank.checked?['bank']:[])],items,payments:paymentRows,createdAt:Date.now(),batchTracked:!directMode,directSale:!!directMode};if(holdForReview){saveDraftHeader(doc,f);processorHoldInvoiceForReview(doc,seed);invoiceCommitted=true;document.getElementById('modal').close();render();processorInvoiceReviewOpen('انحفظت الفاتورة بقائمة المراجعة لأن الجهاز بدون إنترنت. ما تنزل بالمخزون والصندوق إلا بعد اعتمادها.');return;}saveDraftHeader(doc,f);processorData.docs.unshift(doc);if(!directMode)processorRebuildProductLots([...new Set(items.map(i=>i.productId))]);if(seed)processorToolsLinkInvoice(seed,doc);processorSave();invoiceCommitted=true;if(seed)processorToolsSaleCommitted(seed,doc);document.getElementById('modal').close();render();if(f.dataset.hpwPrint==='1')processorInvoicePrintSaved(f,doc.id);});});
+ f.addEventListener('save-data',e=>{e.preventDefault();processorRunInvoiceChange(f,()=>{const d=new FormData(f),currency='IQD',exchangeRate=1,exchangeRateMissing=false;const items=[...body.querySelectorAll('tr')].map(r=>{let p=processorData.products.find(x=>String(x.id)===String(r.querySelector('.pproduct')?.value)),currencyPrice=+r.querySelector('.pprice').value||0;const expiryDate=processorExpiryDate(r.querySelector('.pexpiry')?.value);return directMode?{expiryDate,productId:'',name:String(r.querySelector('.psearch').value||'').trim(),unit:'قطعة',qty:+r.querySelector('.pqty').value||0,price:currencyPrice*exchangeRate,currencyPrice,cost:(+r.querySelector('.pcost').value||0)*exchangeRate,directSale:true}:{expiryDate,productId:p?.id,name:p?.name,unit:p?.unit,qty:+r.querySelector('.pqty').value||0,price:currencyPrice*exchangeRate,currencyPrice,cost:+p?.cost||0}}),foreignSubtotal=items.reduce((n,i)=>n+i.qty*i.currencyPrice,0),foreignDeliveryFee=Math.max(0,+d.get('deliveryFee')||0),deliveryFee=foreignDeliveryFee*exchangeRate,foreignDiscount=Math.min(foreignSubtotal,Math.max(0,+d.get('discount')||0)),taxRate=Math.min(100,Math.max(0,+d.get('taxRate')||0)),foreignTaxAmount=(foreignSubtotal-foreignDiscount)*taxRate/100,foreignGoodsAmount=foreignSubtotal-foreignDiscount+foreignTaxAmount,foreignAmount=foreignGoodsAmount+foreignDeliveryFee,foreignPaid=Math.min(foreignAmount,Math.max(0,+d.get('paid')||0)),rawCash=receiveCash.checked?Math.max(0,+cashReceived.value||0):0,rawBank=receiveBank.checked?Math.max(0,+bankReceived.value||0):0,subtotal=foreignSubtotal*exchangeRate,discount=foreignDiscount*exchangeRate,taxAmount=foreignTaxAmount*exchangeRate,amount=foreignAmount*exchangeRate,paidNow=foreignPaid*exchangeRate;if(foreignPaid<paidBounds().min-0.001||foreignPaid>paidBounds().max+0.001){processorFormError(f,'المدفوع لا يطابق حالة التوصيل المختارة.');return}if(foreignPaid>0&&Math.abs(rawCash+rawBank-foreignPaid)>0.02){processorFormError(f,'مجموع المبلغ النقدي والتحويل يجب أن يساوي المدفوع الآن.');return}if(foreignPaid>0&&!receiveCash.checked&&!receiveBank.checked){processorFormError(f,'اختر الصندوق أو المصرف أو كليهما.');return}const paymentChannel=receiveCash.checked&&receiveBank.checked?'mixed':receiveBank.checked?'bank':'cash',paymentRows=[...(rawCash>0?[{date:String(d.get('date')),amount:rawCash*exchangeRate,channel:'cash',invoicePayment:true}]:[]),...(rawBank>0?[{date:String(d.get('date')),amount:rawBank*exchangeRate,channel:'bank',invoicePayment:true}]:[])];if(!items.length||items.some(i=>(!directMode&&!i.productId)||!i.name||!Number.isFinite(i.qty)||!Number.isFinite(i.price)||i.qty<=0||i.price<0)||!Number.isFinite(amount)||amount<=0){processorFormError(f,'تحقق من المواد والكميات والأسعار.');return}const seedError=seed?processorToolsSeedError(seed,items):'';if(seedError){processorFormError(f,seedError);return;}const number=processorNextInvoiceNumber(sale),paymentMode=String(d.get('mode')||'cash'),invoiceDate=String(d.get('date')),firstDue=paymentMode==='installment'?String(d.get('installmentFirstDue')||''):paymentMode==='credit'||String(d.get('deliveryPaymentStatus'))==='credit'?String(d.get('creditDueDate')||invoiceDate):invoiceDate,monthCount=Math.max(1,Math.min(60,+d.get('installmentCount')||1));if(paymentMode==='installment'&&!firstDue){processorFormError(f,'حدد تاريخ أول قسط.');return}if(paymentMode==='credit'&&!firstDue){processorFormError(f,'حدد تاريخ استحقاق الآجل.');return}const installments=paymentMode==='installment'&&amount>paidNow?makeSchedule(amount-paidNow,monthCount,firstDue):[];const holdForReview=sale&&!navigator.onLine&&!seed?.reviewId&&processorInvoiceReviewAllowed();if(holdForReview&&!f.querySelector('#processorNewCustomerPanel')?.hidden&&f.querySelector('#processorNewCustomerPanel')){processorFormError(f,'إضافة زبون جديد تحتاج اتصال بالإنترنت. اختر زبوناً موجوداً أو انتظر رجوع النت.');return}if(holdForReview&&seed?.quoteId){processorFormError(f,'تحويل عرض السعر إلى فاتورة يحتاج اتصال بالإنترنت.');return}const newCustomer=sale?processorInvoiceNewCustomer(f):null;const doc={id:uid(),number,kind,date:invoiceDate,party:newCustomer?.name||String(d.get('party')||'').trim()||'بدون تحديد',processorContactId:newCustomer?.id||null,memo:String(d.get('memo')||'').trim().slice(0,1000),representative:String(d.get('representative')||'').trim(),currency,exchangeRate,exchangeRateMissing,foreignSubtotal,foreignDiscount,foreignTaxAmount,foreignDeliveryFee,deliveryFee,deliveryPaymentStatus:String(d.get('deliveryPaymentStatus')||'invoice'),deliveryMode:'invoice',deliverySeparate:false,deliveryInTotal:true,goodsAmount:foreignGoodsAmount*exchangeRate,foreignGoodsAmount,foreignAmount,foreignPaid,subtotal,discount,taxRate,taxAmount,amount,paid:paidNow,downPayment:paidNow,paymentMode,firstDue,installmentCount:paymentMode==='installment'?monthCount:0,installments,paymentChannel,paymentChannels:[...(receiveCash.checked?['cash']:[]),...(receiveBank.checked?['bank']:[])],items,payments:paymentRows,createdAt:Date.now(),batchTracked:!directMode,directSale:!!directMode};if(holdForReview){saveDraftHeader(doc,f);processorHoldInvoiceForReview(doc,seed);invoiceCommitted=true;document.getElementById('modal').close();render();processorInvoiceReviewOpen('انحفظت الفاتورة بقائمة المراجعة لأن الجهاز بدون إنترنت. ما تنزل بالمخزون والصندوق إلا بعد اعتمادها.');return;}saveDraftHeader(doc,f);if(!directMode)processorInvoiceGridApply(doc,f,body);processorData.docs.unshift(doc);if(!directMode)processorRebuildProductLots([...new Set(items.map(i=>i.productId))]);if(seed)processorToolsLinkInvoice(seed,doc);processorSave();invoiceCommitted=true;if(seed)processorToolsSaleCommitted(seed,doc);document.getElementById('modal').close();render();if(f.dataset.hpwPrint==='1')processorInvoicePrintSaved(f,doc.id);});});
 }
 function processorDeleteInvoice(id){
  processorEnsure();if(processorData.docs.find(d=>d.id===id)?.freightPayments?.length){alert('الفاتورة مرتبطة بتسديد نقل مستقل. راجع السداد قبل حذفها.');return;}if(processorReturnLockedInvoice(id)){alert('الفاتورة مرتبطة بمرتجع؛ تبقى محفوظة لحماية كشف الحساب.');return;}const d=processorData.docs.find(x=>String(x.id)===String(id));if(!d)return;const items=d.items||[],affected=[...new Set(items.map(i=>String(i.productId)))];if(d.kind==='purchase'){if(d.batchTracked){for(const i of items){const p=processorData.products.find(x=>String(x.id)===String(i.productId)),lot=p?.lots?.find(x=>String(x.id)===String(i.batchId));if(!lot){alert(`ما أگدر أحذف فاتورة الشراء ${d.number} بأمان لأن دفعة ${i.name||'المادة'} غير موجودة بسجل المخزون.`);return;}const remaining=Math.max(0,+lot.remainingQty||0),used=Math.max(0,(+i.qty||0)-remaining);if(used>0.001){alert(`ما أگدر أحذف فاتورة الشراء ${d.number} لأن كمية من دفعة ${i.name||'المادة'} مستخدمة أو مباعَة (${used}).`);return;}}}else{const soldLater=processorData.docs.some(other=>other.id!==d.id&&other.kind==='sale'&&(other.date>d.date||(other.date===d.date&&(+other.createdAt||0)>(+d.createdAt||0)))&&(other.items||[]).some(i=>affected.includes(String(i.productId))));if(soldLater){alert(`ما أگدر أحذف فاتورة الشراء ${d.number} لأن أكو مبيعات لاحقة لموادها. عالج المبيعات اللاحقة أولاً حتى ما يختل المخزون.`);return;}for(const i of items){const p=processorData.products.find(x=>String(x.id)===String(i.productId));if(!p||(+p.qty||0)+0.001<(+i.qty||0)){alert(`رصيد ${i.name||'المادة'} الحالي ما يكفي لعكس كمية فاتورة الشراء.`);return;}}}}if(!confirm(`حذف فاتورة ${d.kind==='sale'?'البيع':'الشراء'} ${d.number}؟ ستُحذف دفعاتها واستحقاقاتها وتُحدّث كميات المخزون وأرصدة الطرف.`))return;processorReturnAtomic(()=>{const trash=captureInvoiceDeletion('processor',d);if(!d.batchTracked){const before=new Map(processorData.products.map(p=>[String(p.id),+p.qty||0])),oldBy={};for(const i of items)oldBy[String(i.productId)]=(oldBy[String(i.productId)]||0)+(+i.qty||0);for(const p of processorData.products){const q=oldBy[String(p.id)]||0;if(!q)continue;if(d.kind==='sale')p.qty=(+p.qty||0)+q;else{const current=Math.max(0,+p.qty||0),remaining=current-q,invoiceValue=items.filter(i=>String(i.productId)===String(p.id)).reduce((n,i)=>n+(+i.qty||0)*(+i.price||0),0),baseCost=remaining>0?Math.max(0,(current*(+p.cost||0)-invoiceValue)/remaining):(+p.cost||0);p.qty=remaining;p.cost=baseCost;}}processorData.docs=processorData.docs.filter(x=>x.id!==d.id);const now=Date.now();for(const pid of affected){const p=processorData.products.find(x=>String(x.id)===pid),delta=+((+p?.qty||0)-(before.get(pid)||0)).toFixed(3);if(p&&delta)processorData.batchAdjustments.push({id:uid(),productId:p.id,date:iso(),delta,unitCost:+p.cost||+p.batchBaseCost||0,number:`حذف ${d.number}`,source:'adjustment',createdAt:now});}}else{processorData.docs=processorData.docs.filter(x=>x.id!==d.id);processorRebuildProductLots(affected);}for(const pid of affected){const p=processorData.products.find(x=>String(x.id)===pid);if(p)p.requiresExchangeRateReview=processorData.docs.some(doc=>doc.exchangeRateMissing&&(doc.items||[]).some(i=>String(i.productId)===pid));}archiveInvoiceDeletion(trash);});render();}
@@ -13976,37 +13986,234 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
 #modal #processorInvoiceForm.hpw-invoice:not(.engineering-advanced-invoice)>.hpw-actions .btn.secondary:not(#cancelModal){order:-1}
 }
 </style>
+<style id="ha-processor-invoice-grid2">
+#processorInvoiceForm.hpw-grid2 .hpw-line{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px;align-items:center;margin:0 0 6px}
+#processorInvoiceForm.hpw-grid2 .hpw-line b{font-size:12.5px;color:#33475c}
+#processorInvoiceForm.hpw-grid2 .hpw-line span{min-height:32px;border:1px solid #c9d3dd;border-radius:4px;background:#fff;padding:5px 8px;font-size:14px;font-weight:700;white-space:nowrap}
+#processorInvoiceForm.hpw-grid2 .hpw-line.total span{background:#fff7c2;font-size:20px;padding:6px 10px}
+#processorInvoiceForm.hpw-grid2 .hpw-line.profit span{background:#d6f5d6;color:#11633a}
+#processorInvoiceForm.hpw-grid2 .hpw-line span.neg,#processorInvoiceForm.hpw-grid2 td span.neg{color:#b3261e!important}
+#processorInvoiceForm.hpw-grid2 .hpw-line.profit span.neg{background:#fde2e0}
+#processorInvoiceForm.hpw-grid2 td.hpw-stock span.low{color:#b3261e;font-weight:700}
+#processorInvoiceForm.hpw-grid2 .hpw-code-input.hpw-miss{border-color:#b3261e!important;background:#fde2e0!important}
+#processorInvoiceForm.hpw-grid2 .processor-invoice-summary>div:nth-child(1),#processorInvoiceForm.hpw-grid2 .processor-invoice-summary>div:nth-child(2){display:none!important}
+#processorInvoiceForm.hpw-grid2 .processor-invoice-summary>div:nth-child(3){background:#e2d3f7!important}
+#processorInvoiceForm.hpw-grid2 .hpw-payment>.processor-invoice-summary{border:0!important;background:transparent!important;padding:0!important;margin:6px 0!important}
+#processorInvoiceForm.hpw-grid2 .hpw-actions .hpw-nav{display:flex;align-items:center;gap:6px;margin-inline-start:auto;order:20}
+#processorInvoiceForm.hpw-grid2 .hpw-actions .hpw-pos{display:inline-flex;gap:6px;align-items:center;color:#fff;font-weight:700}
+#processorInvoiceForm.hpw-grid2 .hpw-actions .hpw-pos b{background:#fff;color:#35286b;border-radius:4px;padding:4px 12px;min-width:44px;text-align:center}
+#processorInvoiceForm.hpw-grid2 .hpw-actions .btn:disabled{opacity:.45}
+@media(max-width:999px){
+ #processorInvoiceForm.hpw-grid2 :is(.hpw-sel,tfoot),#processorInvoiceForm.hpw-grid2 .hpw-actions :is(.hpw-nav,.hpw-new,.hpw-new-product,.hpw-icon:not(#cancelModal)){display:none!important}
+ #processorInvoiceForm.hpw-grid2 .processor-invoice-summary>div:nth-child(2){display:flex!important}
+}
+@media(min-width:1000px){
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-metadata{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-metadata>.field{grid-template-columns:96px minmax(0,1fr) auto!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-metadata>[data-hpw-o="1"]{order:1!important}#processorInvoiceForm.hpw-grid2 .hpw-metadata>[data-hpw-o="2"]{order:2!important}#processorInvoiceForm.hpw-grid2 .hpw-metadata>[data-hpw-o="3"]{order:3!important}#processorInvoiceForm.hpw-grid2 .hpw-metadata>[data-hpw-o="4"]{order:4!important}#processorInvoiceForm.hpw-grid2 .hpw-metadata>[data-hpw-o="5"]{order:5!important}#processorInvoiceForm.hpw-grid2 .hpw-metadata>[data-hpw-o="6"]{order:6!important}#processorInvoiceForm.hpw-grid2 .hpw-metadata>[data-hpw-o="7"]{order:7!important}#processorInvoiceForm.hpw-grid2 .hpw-metadata>[data-hpw-o="8"]{order:8!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-metadata>[data-hpw-o="9"]{order:9!important;grid-column:1/-1!important;grid-template-columns:96px minmax(0,1fr)!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-metadata .hpw-org{background:#ffd9b8!important;text-align:center}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-metadata .hpw-time{background:#fff6c2!important;text-align:center}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-products>.processor-invoice-section-title{display:none!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-invoice-table-wrap{overflow-x:auto}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-lines-table{width:100%;border-collapse:collapse}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-lines-table thead th{white-space:nowrap;text-align:right}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-lines-table :is(th.hpw-h0,td.hpw-sel){font-size:0!important;width:22px!important;min-width:22px!important;max-width:22px!important;padding:0!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-lines-table{table-layout:auto!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td :is(input,select){width:100%!important;min-width:0}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-lines-table td{white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-lines-table th{white-space:normal!important;word-break:normal!important;line-height:1.25;vertical-align:middle}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td.hpw-code{width:118px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines .hpw-code-input{direction:ltr;text-align:left;font-size:13px!important;padding:0 5px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:has(.pqty),#modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:has(.hpw-reorder){width:66px;min-width:66px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:has(.pprice),#modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:has(.hpw-newprice){width:88px;min-width:88px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-invoice-summary>div:nth-child(3){background:#e2d3f7!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:nth-child(3){min-width:150px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:has(.pexpiry){min-width:128px!important;width:128px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:is(.hpw-code){min-width:118px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .processor-lines-table td{vertical-align:middle!important;font-size:14px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) td.hpw-sel{width:22px;padding:0!important;text-align:center;background:#eef2f6;color:#1d3e63;font-size:13px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines tr:focus-within td.hpw-sel::before{content:'▶';font-size:13px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) td.hpw-code{width:130px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines :is(.processor-stock-hint,.internal-purchase-cost,small.hint){display:none!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines :is(.pqty,.pprice,.hpw-newprice,.hpw-reorder){min-width:70px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines .pprice{background:#ffe6d1!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines .hpw-newprice{background:#dcecff!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines .hpw-reorder{background:#ffe6d1!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines .ptotal{background:#eef4fb;font-weight:800;color:#1d2b3a!important;white-space:nowrap}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td.hpw-pct span{color:#11633a;font-weight:700}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td.hpw-profit span{color:#11633a;font-weight:700}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines td:is(.hpw-stock,.hpw-cost,.hpw-cost-amount,.hpw-cur,.hpw-unit){white-space:nowrap}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines .premove{font-size:0!important;width:30px;min-height:30px!important;padding:0!important;background:transparent!important;border:0!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) #processorLines .premove::before{content:'✕';font-size:16px;color:#33475c}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) tfoot .hpw-add-row td{background:#f7f9fc;border:1px solid #c9d3dd;padding:0!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) tfoot .hpw-add-row td.hpw-sel::before{content:'*';font-size:14px;color:#7b8ea3}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) tfoot .hpw-add-line{width:100%;text-align:right;border:0;background:transparent;color:#7b8ea3;font:inherit;font-size:14px;padding:9px 10px;cursor:pointer}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) tfoot .hpw-add-line:hover{background:#eef4fb;color:#1d3e63}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-bottom{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-bottom .processor-invoice-section-title{border:0!important;margin:0 0 6px!important;padding:0!important;background:transparent!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-bottom .processor-invoice-section-title span{font-size:13px;color:#1d3e63;font-weight:800}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-adjustments .processor-invoice-fields{grid-template-columns:1fr 1fr!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-adjustments .field{grid-template-columns:80px minmax(0,1fr)!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-adjustments .field>label{white-space:normal;line-height:1.2}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-adjustments .hpw-line{margin:6px 0}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-payment .processor-invoice-fields{margin-bottom:6px}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-payment #processorPaid{background:#cfe6ff!important;font-size:18px!important;font-weight:800;height:38px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-payment .processor-invoice-summary>div{padding:6px 10px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-delivery-status{display:grid!important;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:6px;margin:0 0 6px!important}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-delivery-status .hint{display:none}
+ #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice) .hpw-delivery-status select{height:32px;min-height:32px}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions{align-items:center;flex-wrap:wrap}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions .hpw-save{order:1!important}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions .hpw-print{order:2!important}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions .hpw-new{order:3!important}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions .hpw-new-product{order:4!important}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions .hpw-icon{order:5!important;min-width:42px;padding:6px 10px!important;font-size:17px}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions #cancelModal{order:6!important}
+ #modal #modal #processorInvoiceForm.hpw-grid2:not(.engineering-advanced-invoice)>.hpw-actions .hpw-nav .hpw-icon{order:0!important}
+}
+</style>
 <script>
 (()=>{
- // Processor invoices (desktop): add a «رصيد الجهة والمادة» box next to the totals. Display only.
+ // Processor sale/purchase invoices: classic "purchase list" grid. Display + a few saved extras
+ // (new sale price, reorder level, supplier receipt number) that processorInvoiceGridApply reads on save.
  const api=()=>window.HA_PROCESSOR_INVOICE_PANEL;
- const money=n=>Math.round(+n||0).toLocaleString('en-US')+' د.ع';
- const update=form=>{
-  const box=form.querySelector('.hpw-balances');if(!box||!api())return;
-  const sale=form.dataset.hpwKind==='sale',party=form.querySelector('[name=party]')?.value||'';
-  const info=api().party(party,sale?'sale':'purchase');
-  const row=form.querySelector('#processorLines tr:focus-within')||form.querySelector('#processorLines tr');
-  const product=row?api().product(row.querySelector('.pproduct')?.value):null;
-  const set=(key,text)=>{const el=box.querySelector('[data-b='+key+']');if(el&&el.textContent!==text)el.textContent=text;};
-  set('party',info?money(info.due)+' · '+info.count+' فاتورة':'—');
-  set('stock',product?product.name+' · '+product.qty+' '+product.unit:'—');
-  set('cost',product?money(product.cost):'—');
+ const fmt=n=>(Math.round((+n||0)*100)/100).toLocaleString('en-US');
+ const money=n=>fmt(n)+' د.ع';
+ const set=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
+ const cls=(el,name,on)=>{if(el&&el.classList.contains(name)!==!!on)el.classList.toggle(name,!!on);};
+ const cell=(className,label,html)=>{const c=document.createElement('td');c.className=className;c.dataset.label=label;c.innerHTML=html||'';return c;};
+ const heads={
+  sale:['','رمز / باركود','اسم المادة','الوحدة','الكمية','سعر البيع','المبلغ','الكلفة (داخلي)','مبلغ الكلفة','الربح','انتهاء الصلاحية','المخزون بعد البيع','حذف'],
+  purchase:['','رمز / باركود','اسم المادة','الوحدة','الكمية','سعر الشراء','المبلغ','سعر البيع الحالي','سعر البيع الجديد','الربح %','انتهاء الصلاحية','المخزون بعد الشراء','حد إعادة الطلب','حذف']
  };
+ const dirty=form=>[...form.querySelectorAll('#processorLines .pproduct')].some(i=>i.value);
+ function pickByCode(tr,input){
+  const hit=api().findCode(input.value);cls(input,'hpw-miss',!hit&&String(input.value).trim());if(!hit)return;
+  const search=tr.querySelector('.psearch');search.value=hit.name;search.dispatchEvent(new Event('input',{bubbles:true}));
+  const option=[...tr.querySelectorAll('[data-processor-product-option]')].find(o=>o.dataset.processorProductOption===hit.id);
+  if(option)option.click();tr.querySelector('.pqty')?.focus();tr.querySelector('.pqty')?.select?.();
+ }
+ function gridRow(tr,sale){
+  if(tr.dataset.hpwGrid||tr.children.length!==6||!tr.querySelector('.pproduct'))return;
+  tr.dataset.hpwGrid='1';
+  const [name,qty,expiry,price,total,remove]=[...tr.children];
+  const sel=cell('hpw-sel','',''),code=cell('hpw-code','رمز / باركود','<input class="input hpw-code-input" autocomplete="off" placeholder="امسح أو اكتب" aria-label="رمز أو باركود المادة">'),unit=cell('hpw-unit','الوحدة','<span></span>'),stock=cell('hpw-stock',sale?'المخزون بعد البيع':'المخزون بعد الشراء','<span></span>');
+  name.dataset.label='اسم المادة';price.dataset.label=sale?'سعر البيع':'سعر الشراء';total.dataset.label='المبلغ';
+  const codeInput=code.querySelector('input');codeInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();pickByCode(tr,codeInput);}});codeInput.addEventListener('change',()=>pickByCode(tr,codeInput));
+  if(sale)tr.append(sel,code,name,unit,qty,price,total,cell('hpw-cost','الكلفة (داخلي)','<span></span>'),cell('hpw-cost-amount','مبلغ الكلفة','<span></span>'),cell('hpw-profit','الربح','<span></span>'),expiry,stock,remove);
+  else tr.append(sel,code,name,unit,qty,price,total,cell('hpw-cur','سعر البيع الحالي','<span></span>'),cell('hpw-np','سعر البيع الجديد','<input class="input hpw-newprice" type="number" min="0" step="0.01" aria-label="سعر البيع الجديد">'),cell('hpw-pct','الربح %','<span></span>'),expiry,stock,cell('hpw-ro','حد إعادة الطلب','<input class="input hpw-reorder" type="number" min="0" step="1" aria-label="حد إعادة الطلب">'),remove);
+ }
+ function field(form,selector){return form.querySelector(selector)?.closest('.field');}
+ function build(form,sale){
+  const meta=form.querySelector('.hpw-metadata'),bottom=form.querySelector('.hpw-bottom'),table=form.querySelector('.processor-lines-table'),actions=form.querySelector('.hpw-actions');
+  if(!meta||!bottom||!table||!actions)return false;
+  form.classList.add('hpw-grid2');form.dataset.hpwGrid2='1';
+  // Header fields
+  const add=(html,o)=>{const d=document.createElement('div');d.className='field hpw-added';d.dataset.hpwO=o;d.innerHTML=html;meta.append(d);return d;};
+  const now=new Date(),time=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).replace('AM','ص').replace('PM','م');
+  add('<label>المنظّم</label><input class="hpw-org" readonly tabindex="-1">',4).querySelector('input').value=api().actor()||'المدير';
+  if(sale)add('<label>العملة</label><input readonly tabindex="-1" value="دينار عراقي">',7);
+  else add('<label>رقم وصل المجهز</label><input name="supplierRef" maxlength="60" autocomplete="off" placeholder="اختياري">',6);
+  add('<label>الوقت</label><input class="hpw-time" readonly tabindex="-1">',8).querySelector('input').value=time;
+  const order=[['[name=number]',1],['[name=date]',2],['[name=party]',3],['[name=mode]',5],['[name=representative]',sale?6:7],['textarea[name=memo]',9]];
+  for(const [selector,o] of order){const f=field(form,selector);if(f&&f.parentElement===meta)f.dataset.hpwO=o;}
+  const memoLabel=field(form,'textarea[name=memo]')?.querySelector('label');if(memoLabel)memoLabel.textContent='الملاحظات';
+  const numberLabel=field(form,'[name=number]')?.querySelector('label');if(numberLabel)numberLabel.textContent='رقم الفاتورة';
+  // Table head + bottom "add" row
+  const kind=sale?'sale':'purchase';
+  table.querySelector('thead').innerHTML='<tr>'+heads[kind].map((h,i)=>'<th class="hpw-h'+i+'">'+h+'</th>').join('')+'</tr>';
+  const foot=document.createElement('tfoot');foot.innerHTML='<tr class="hpw-add-row"><td class="hpw-sel">*</td><td colspan="'+(heads[kind].length-1)+'"><button type="button" class="hpw-add-line">＋ اضغط هنا وأضف مادة '+(sale?'':'(أو مادة جديدة من الشريط تحت)')+'</button></td></tr>';
+  table.append(foot);
+  foot.querySelector('button').onclick=()=>{const body=form.querySelector('#processorLines');document.getElementById('processorAddLine')?.click();const row=body.firstElementChild;if(row&&body.children.length>1){body.append(row);gridRow(row,sale);}update(form);row?.querySelector('.hpw-code-input,.psearch')?.focus();};
+  // Bottom boxes: totals / payment / balances
+  const adj=form.querySelector('.hpw-adjustments'),pay=form.querySelector('.hpw-payment'),summary=form.querySelector('.processor-invoice-summary');
+  set(adj?.querySelector('.processor-invoice-section-title span'),'المجاميع');set(pay?.querySelector('.processor-invoice-section-title span'),'الدفع');
+  const line=(key,label,extra)=>{const d=document.createElement('div');d.className='hpw-line '+(extra||'');d.innerHTML='<b>'+label+'</b><span data-g="'+key+'">—</span>';return d;};
+  const adjFields=adj?.querySelector('.processor-invoice-fields');
+  if(adjFields){adjFields.before(line('sub','مجموع المواد','sub'));adjFields.after(line('total','إجمالي الفاتورة','total'));}
+  if(pay){const delivery=field(form,'#processorDeliveryStatus');const payFields=pay.querySelector('.processor-invoice-fields');if(summary)pay.append(summary);if(delivery&&payFields){delivery.classList.add('hpw-delivery-status');pay.append(delivery);set(delivery.querySelector('label'),sale?'حالة التوصيل':'حالة النقل');}
+   if(sale){pay.append(line('cost','مبلغ الكلفة (داخلي)','cost'));pay.append(line('profit','ربح الفاتورة','profit'));}else pay.append(line('count','عدد المواد · الكمية','count'));}
+  // Purple bar
+  const save=actions.querySelector('.btn:not(.secondary)');if(save)save.classList.add('hpw-save');for(const b of actions.querySelectorAll('button'))if(b!==save&&b.textContent.includes('طباعة')){b.classList.add('hpw-print');b.style.order='2';}
+  const cancel=actions.querySelector('#cancelModal');if(cancel){cancel.classList.add('hpw-icon');cancel.title='إغلاق';cancel.setAttribute('aria-label','إغلاق');cancel.textContent='✕';}
+  const btn=(text,title,fn,extra)=>{const b=document.createElement('button');b.type='button';b.className='btn secondary '+(extra||'');b.textContent=text;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;return b;};
+  const leave=()=>!dirty(form)||confirm('الفاتورة الحالية ما انحفظت. تتركها؟');
+  const tools=[btn('＋ فاتورة جديدة','فاتورة جديدة',()=>{if(leave())api().fresh(kind);},'hpw-new')];
+  if(!sale)tools.push(btn('＋ مادة جديدة','مادة جديدة للمخزون',()=>{document.getElementById('processorQuickProductToggle')?.click();document.getElementById('processorQuickProductPanel')?.scrollIntoView({block:'nearest'});},'hpw-new-product'));
+  tools.push(btn('🔍','بحث عن فاتورة بالرقم',()=>{const q=prompt('اكتب رقم الفاتورة:');if(!q)return;const hit=api().docs(kind).find(d=>d.number===q.trim()||d.number.endsWith(q.trim()));if(!hit){alert('ما لگيت فاتورة '+(sale?'بيع':'شراء')+' بهذا الرقم.');return;}if(leave())api().view(hit.id);},'hpw-icon'));
+  tools.push(btn('🗑️','تفريغ الفاتورة',()=>{if(confirm('تمسح كل اللي كتبته بهاي الفاتورة وتبدي من جديد؟'))api().fresh(kind);},'hpw-icon'));
+  const docs=api().docs(kind),n=docs.length,nav=document.createElement('div');nav.className='hpw-nav';
+  const go=index=>{if(docs[index]&&leave())api().view(docs[index].id);};
+  nav.append(btn('⏮','أول فاتورة',()=>go(0),'hpw-icon'),btn('◀','الفاتورة السابقة',()=>go(n-1),'hpw-icon'));
+  const pos=document.createElement('span');pos.className='hpw-pos';pos.innerHTML='<b>'+(n+1)+'</b> من <b>'+(n+1)+'</b>';nav.append(pos);
+  const next=btn('▶','الفاتورة التالية',()=>{},'hpw-icon'),last=btn('⏭','آخر فاتورة',()=>{},'hpw-icon');next.disabled=last.disabled=true;nav.append(next,last);
+  if(!n)nav.querySelectorAll('button').forEach(b=>b.disabled=true);[...nav.children].forEach((el,i)=>el.style.order=String(i+1));
+  if(cancel)cancel.before(...tools);else actions.append(...tools);if(save)save.style.order='1';tools.forEach((b,i)=>b.style.order=String(3+i));if(cancel)cancel.style.order='9';nav.style.order='20';
+  actions.append(nav);
+  return true;
+ }
+ function update(form){
+  const sale=form.dataset.hpwKind==='sale',rows=[...form.querySelectorAll('#processorLines tr')];
+  for(const b of form.querySelectorAll('.hpw-actions>button:not(.hpw-save):not(.hpw-print)'))if(b.textContent.includes('طباعة')){b.classList.add('hpw-print');b.style.order='2';}
+  rows.forEach(tr=>gridRow(tr,sale));
+  const qtyBy={};let costTotal=0,count=0,units=0;
+  for(const tr of rows){const id=tr.querySelector('.pproduct')?.value;if(id)qtyBy[id]=(qtyBy[id]||0)+(+tr.querySelector('.pqty')?.value||0);}
+  for(const tr of rows){
+   if(!tr.dataset.hpwGrid)continue;
+   const id=tr.querySelector('.pproduct')?.value||'',p=id?api().product(id):null,qty=+tr.querySelector('.pqty')?.value||0,price=+tr.querySelector('.pprice')?.value||0,amount=qty*price;
+   if(tr.dataset.hpwPid!==id){tr.dataset.hpwPid=id;const code=tr.querySelector('.hpw-code-input');if(code&&document.activeElement!==code){code.value=p?.code||'';cls(code,'hpw-miss',false);}const np=tr.querySelector('.hpw-newprice');if(np){np.value='';np.placeholder=p?fmt(p.price):'';}const ro=tr.querySelector('.hpw-reorder');if(ro)ro.value=p?String(p.reorder):'';}
+   set(tr.querySelector('.hpw-unit span'),p?p.unit:'');
+   if(p){count++;units+=qty;}
+   const stock=tr.querySelector('.hpw-stock span');
+   if(sale){
+    const cost=p?p.avgCost:0,costAmount=qty*cost,profit=amount-costAmount;costTotal+=costAmount;
+    set(tr.querySelector('.hpw-cost span'),p?fmt(cost):'');set(tr.querySelector('.hpw-cost-amount span'),p?fmt(costAmount):'');
+    const pr=tr.querySelector('.hpw-profit span');set(pr,p?fmt(profit):'');cls(pr,'neg',p&&profit<0);
+    const after=p?p.qty-(qtyBy[id]||0):null,low=p&&p.reorder!==''&&after<=p.reorder;
+    set(stock,p?fmt(after)+(low?' ⚠ تحت حد الطلب':''):'');cls(stock,'low',low||(p&&after<0));
+   }else{
+    set(tr.querySelector('.hpw-cur span'),p?fmt(p.price):'');
+    const npv=tr.querySelector('.hpw-newprice')?.value,sell=npv!==''&&npv!=null?+npv:(p?p.price:0),pct=p&&price>0?Math.round((sell-price)/price*100):null;
+    const pc=tr.querySelector('.hpw-pct span');set(pc,pct==null?'':pct+'%');cls(pc,'neg',pct!=null&&pct<0);
+    set(stock,p?fmt(p.qty+(qtyBy[id]||0))+' (كان '+fmt(p.qty)+')':'');
+   }
+  }
+  const g=k=>form.querySelector('[data-g="'+k+'"]');
+  set(g('sub'),form.querySelector('#processorSubtotal')?.textContent||'—');
+  set(g('total'),form.querySelector('#processorTotal')?.textContent||'—');
+  if(sale){const sub=rows.reduce((n,tr)=>n+(+tr.querySelector('.pqty')?.value||0)*(+tr.querySelector('.pprice')?.value||0),0),discount=Math.min(sub,Math.max(0,+form.querySelector('#processorDiscount')?.value||0));set(g('cost'),money(costTotal));const pf=sub-discount-costTotal;set(g('profit'),money(pf));cls(g('profit'),'neg',pf<0);}
+  else set(g('count'),count+' مادة · '+fmt(units));
+  // Balances box
+  const box=form.querySelector('.hpw-balances');if(box){
+   const party=form.querySelector('[name=party]')?.value||'',info=api().party(party,sale?'sale':'purchase');
+   const row=form.querySelector('#processorLines tr:focus-within')||rows.find(r=>r.querySelector('.pproduct')?.value)||rows[0];
+   const product=row?api().product(row.querySelector('.pproduct')?.value):null;
+   set(box.querySelector('[data-b=party]'),info?money(info.due)+' · '+info.count+' فاتورة':'—');
+   set(box.querySelector('[data-b=stock]'),product?product.name+' · '+fmt(product.qty)+' '+product.unit:'—');
+   set(box.querySelector('[data-b=cost]'),product?money(product.cost):'—');
+  }
+ }
  const enhance=()=>{
   const form=document.getElementById('processorInvoiceForm');
-  if(!form||form.classList.contains('engineering-advanced-invoice')||!api()?.active())return;
+  if(!form||form.classList.contains('engineering-advanced-invoice')||!api()?.active()||!form.querySelector('.hpw-bottom'))return;
+  if(form.querySelector('#processorLines .pcost'))return; // direct sale keeps its simple table
+  const sale=form.dataset.hpwKind==='sale';
   if(!form.querySelector('.hpw-balances')){
-   const bottom=form.querySelector('.hpw-bottom');if(!bottom)return;
-   const sale=form.dataset.hpwKind==='sale',box=document.createElement('section');
-   box.className='processor-invoice-section hpw-balances';
+   const box=document.createElement('section');box.className='processor-invoice-section hpw-balances';
    box.innerHTML='<h4>'+(sale?'رصيد الزبون والمادة':'رصيد المجهز والمادة')+'</h4>'+
-    '<div class="row"><b>'+(sale?'المتبقي على الزبون':'المتبقي للمجهز')+'</b><span class="due" data-b="party">—</span></div>'+
+    '<div class="row"><b>'+(sale?'رصيد الزبون':'رصيد المجهز')+'</b><span class="due" data-b="party">—</span></div>'+
     '<div class="row"><b>رصيد المادة</b><span data-b="stock">—</span></div>'+
     '<div class="row"><b>آخر سعر شراء</b><span data-b="cost">—</span></div>';
-   bottom.append(box);
-   form.addEventListener('input',()=>update(form));form.addEventListener('change',()=>update(form));form.addEventListener('focusin',()=>update(form));
+   form.querySelector('.hpw-bottom').append(box);
   }
-  if(!form.dataset.hpwBalancesReady){form.dataset.hpwBalancesReady='1';update(form);}
+  if(!form.dataset.hpwGrid2){
+   if(!window.matchMedia('(min-width:1000px)').matches)return; // phones keep the original card layout
+   if(!build(form,sale))return;
+   const later=()=>requestAnimationFrame(()=>update(form));
+   form.addEventListener('input',later);form.addEventListener('change',later);form.addEventListener('focusin',later);form.addEventListener('click',later);
+   update(form);
+  }else if([...form.querySelectorAll('#processorLines tr')].some(tr=>!tr.dataset.hpwGrid))update(form);
  };
  new MutationObserver(enhance).observe(document.getElementById('modalBody')||document.body,{childList:true,subtree:true});
 })();
