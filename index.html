@@ -13742,7 +13742,16 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
 #engPaymentOptional .eng-pay-group-title[data-group="2"]{order:11}
 #engPaymentOptional .eng-pay-group-title[data-group="3"]{order:21}
 #engPaymentOptional .eng-pay-group-title[data-group="4"]{order:31}
-@media(max-width:700px){#engPaymentOptional{grid-template-columns:minmax(0,1fr)}#engPaymentOptional .field,#engPaymentOptional .field:has([name]){grid-column:1/-1!important}#engPaymentOptional>.eng-pay-actions .btn{flex:1;padding:10px 6px}}
+#modalBody details.eng-pay-fold{border:1px solid #dbe6f0;border-radius:12px;padding:4px 14px;background:#fff}
+#modalBody details.eng-pay-fold[open]{padding-bottom:14px;background:#f8fbfe}
+#modalBody details.eng-pay-fold>summary{font-size:15px;font-weight:700;color:#173d64;padding:10px 2px;cursor:pointer}
+#engPaymentOptional details .eng-pay-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px;align-items:end}
+#engPaymentOptional details .eng-pay-grid>.field{grid-column:auto}
+#engPaymentOptional details :is(.field.full,[data-pay-allocations],[data-pay-allocation-add]){grid-column:1/-1}
+#engPaymentOptional details [data-pay-allocation-add],#engPaymentOptional details .btn.secondary.small:not(.eng-pay-search>.btn){min-height:44px;font-size:14px}
+#modalBody .eng-pay-company :is(input:not([type=file]),select,textarea){min-height:46px;font-size:15px;padding:0 12px;border:1px solid #cbd9e6;border-radius:9px}
+#modalBody .eng-pay-company label{font-size:14px;font-weight:700}
+@media(max-width:700px){#engPaymentOptional{grid-template-columns:minmax(0,1fr)}#engPaymentOptional details .eng-pay-grid{grid-template-columns:minmax(0,1fr)}#engPaymentOptional .field,#engPaymentOptional .field:has([name]){grid-column:1/-1!important}#engPaymentOptional>.eng-pay-actions .btn{flex:1;padding:10px 6px}}
 </style>
 <script>
 (()=>{
