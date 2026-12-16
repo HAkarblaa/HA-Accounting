@@ -8405,7 +8405,7 @@ function showEngineeringProjectEntry(view){
 function render(){const v=document.getElementById('view');
  workspaceSidebar(v.closest('.layout').classList.contains('authenticated'));
  const reviewButton=document.getElementById('invoiceReviewButton');
- if(reviewButton)reviewButton.hidden=!invoiceReviewAllowed();
+ if(reviewButton)reviewButton.hidden=!invoiceReviewAllowed()&&!engineeringInvoiceReviewAllowed();
  invoiceReviewBanner();
  const trashButton=document.querySelector('[data-invoice-trash]');
  if(trashButton)trashButton.hidden=!invoiceTrashScope();
@@ -9331,8 +9331,9 @@ function reviewSaleKey(doc){
 function invoiceReviewBanner(){
  const bar=document.getElementById('invoiceReviewBanner');
  if(!bar)return;
- const rows=invoiceReviewAllowed()?invoiceReviewRows().filter(r=>r.status==='pending'):[];
- const waiting=rows.filter(r=>r.origin==='offline'&&!r.synced).length;
+ const sectional=engineeringInvoiceReviewAllowed();
+ const rows=sectional?engineeringInvoiceReviewRows().filter(r=>r.status==='pending'):invoiceReviewAllowed()?invoiceReviewRows().filter(r=>r.status==='pending'):[];
+ const waiting=sectional?0:rows.filter(r=>r.origin==='offline'&&!r.synced).length;
  bar.hidden=!rows.length;
  bar.querySelector('[data-invoice-review-count]').textContent=rows.length+' فاتورة بانتظار المراجعة'+(waiting?' · '+waiting+' بانتظار المزامنة مع السحابة':'');
 }
@@ -9429,6 +9430,12 @@ function invoiceReviewPrefill(form,row,makeLine){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-invoice-review-open],[data-invoice-review-approve],[data-invoice-review-reject],[data-invoice-review-device]');
+ if(b&&engineeringInvoiceReviewAllowed()&&(b.hasAttribute('data-invoice-review-open')||b.hasAttribute('data-invoice-review-device'))){
+  if(b.hasAttribute('data-invoice-review-open')){engineeringInvoiceReviewOpen();return;}
+  const value=prompt('اكتب اسم هذا الجهاز حتى يظهر على الفواتير',reviewDevice().label);
+  if(value?.trim())localStorage.setItem('ha-accounting-invoice-device-label',value.trim().slice(0,80));
+  engineeringInvoiceReviewOpen();return;
+ }
  if(!b||!invoiceReviewAllowed())return;
  if(b.hasAttribute('data-invoice-review-open')){invoiceReviewOpen();return;}
  if(b.hasAttribute('data-invoice-review-device')){
@@ -9869,6 +9876,75 @@ window.HA_DAILY_PROFIT_BRIDGE={
  },
  modal:(title,html)=>openModal(title,html)
 };
+function engineeringInvoiceReviewAllowed(){return sectionRegisterScope()==='engineering'&&!document.body.classList.contains('ha-staff-mode')&&!!document.querySelector('.layout.authenticated');}
+function engineeringInvoiceReviewRows(){return Array.isArray(state.engineeringInvoiceReviews)?state.engineeringInvoiceReviews:[];}
+function engineeringHoldInvoiceForReview(command){
+ engineeringEnsure();
+ const input=JSON.parse(JSON.stringify(command.input||{}));
+ if(Array.isArray(input.newMaterials)&&input.newMaterials.length)throw Error('إضافة مادة جديدة تحتاج اتصال بالإنترنت.');
+ const before=new Set(state.engineeringTransactions.map(t=>t.id));
+ // Dry run on a copy: checks the invoice exactly like a real save, without changing anything.
+ const next=window.HAEngineeringUpgrade.apply(window.HA_ENGINEERING_BRIDGE.read(),{type:'invoice',input},{today:iso(),uid});
+ const draft=next.transactions.find(t=>!before.has(t.id));
+ if(!draft)throw Error('تعذر تجهيز الفاتورة للمراجعة.');
+ const id=uid(),total=engineeringInvoiceReviewRows().length;
+ sharedReturnAtomic(()=>{state.engineeringInvoiceReviews=[...engineeringInvoiceReviewRows(),{id,status:'pending',origin:'offline',input,heldAt:Date.now(),device:reviewDevice(),
+  originalNumber:'معلقة '+(total+1),preview:{date:draft.date,party:draft.party,projectId:draft.projectId||'',amount:+draft.amount||0,paid:+draft.paidAmount||0,paymentMode:draft.paymentMode,directSale:!!draft.directSale,
+   items:(draft.items||[]).map(i=>({name:i.name,qty:+i.qty||0,price:+i.price||0}))}}];});
+ setTimeout(()=>engineeringInvoiceReviewOpen('انحفظت الفاتورة بقائمة مراجعة الهندسة لأن الجهاز بدون إنترنت. ما تنزل بالمخزون والصندوق إلا بعد اعتمادها.'),60);
+ return 'review:'+id;
+}
+function engineeringInvoiceReviewOpen(notice=''){
+ if(!engineeringInvoiceReviewAllowed())return;
+ const rows=engineeringInvoiceReviewRows().slice().sort((a,b)=>(a.status==='pending'?0:1)-(b.status==='pending'?0:1)||(b.heldAt||0)-(a.heldAt||0)),pending=rows.filter(r=>r.status==='pending');
+ const html=rows.map(r=>{const v=r.preview||{};return '<tr><td>'+esc(r.originalNumber)+'</td><td>'+esc(fmtDate(v.date))+'</td><td>'+esc(r.device?.label||'')+'</td><td>'+esc(v.party||'بدون تحديد')+'</td><td>'+esc(v.projectId?engineeringProjectName(v.projectId):'—')+'</td><td>'+(v.items||[]).map(i=>esc(i.name)+' × '+esc(i.qty)).join('، ')+'</td><td>'+dsFormat(v.amount||0,'IQD')+'</td><td>'+
+  (r.status==='pending'?'<button type="button" class="btn secondary small" data-eng-review-view="'+esc(r.id)+'">مراجعة واعتماد</button> <button type="button" class="btn secondary small" data-eng-review-reject="'+esc(r.id)+'">استبعاد</button>':
+   esc(r.status==='approved'?'اعتمدت · '+(r.postedNumber||''):'مستبعدة · '+(r.reason||'')))+'</td></tr>';}).join('');
+ openModal('فواتير بانتظار المراجعة · الهندسة المعمارية · '+pending.length,
+  (notice?'<p class="notice">'+esc(notice)+'</p>':'')+
+  '<p class="notice">هذني فواتير بيع هندسة انحفظت والجهاز بدون إنترنت. ما تنزل بالمخزون والصندوق إلا من تعتمدها، وتاخذ رقم فاتورة وقت الاعتماد.</p>'+
+  '<div class="form-actions"><button type="button" class="btn secondary" data-invoice-review-device>تسمية هذا الجهاز</button></div>'+
+  table(['الرقم المؤقت','تاريخ البيع','الجهاز','الزبون','المشروع','البنود','المبلغ','الحالة والإجراء'],html,'لا توجد فواتير في قائمة المراجعة'));
+}
+function engineeringInvoiceReviewView(id){
+ const r=engineeringInvoiceReviewRows().find(x=>x.id===id&&x.status==='pending');if(!r){engineeringInvoiceReviewOpen('الفاتورة غير موجودة أو تمت مراجعتها.');return;}
+ const v=r.preview||{},items=(v.items||[]).map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+esc(i.qty)+'</td><td>'+dsFormat(i.price,'IQD')+'</td><td>'+dsFormat(i.qty*i.price,'IQD')+'</td></tr>').join('');
+ openModal('مراجعة فاتورة هندسة معلقة · '+esc(r.originalNumber),
+  '<p><b>تاريخ البيع</b> '+esc(fmtDate(v.date))+' · <b>الزبون</b> '+esc(v.party||'بدون تحديد')+' · <b>المشروع</b> '+esc(v.projectId?engineeringProjectName(v.projectId):'—')+' · <b>الجهاز</b> '+esc(r.device?.label||'')+(v.directSale?' · بيع مباشر':'')+'</p>'+
+  table(['المادة','الكمية','السعر','المبلغ'],items)+
+  '<p><b>الإجمالي</b> '+dsFormat(v.amount||0,'IQD')+' · <b>المدفوع</b> '+dsFormat(v.paid||0,'IQD')+' · <b>طريقة الدفع</b> '+esc({cash:'نقدي',credit:'آجل',installment:'أقساط'}[v.paymentMode]||v.paymentMode||'')+'</p>'+
+  '<p class="notice">طابق الفاتورة مع الوصل قبل الاعتماد. بعد الاعتماد تنزل بالمخزون والصندوق مثل أي فاتورة بيع هندسة.</p>'+
+  '<div class="form-actions"><button type="button" class="btn secondary" data-eng-review-list>رجوع للقائمة</button><button type="button" class="btn secondary" data-eng-review-reject="'+esc(r.id)+'">استبعاد</button><button type="button" class="btn" data-eng-review-approve="'+esc(r.id)+'">اعتماد الفاتورة</button></div>');
+}
+function engineeringInvoiceReviewApprove(id){
+ if(!navigator.onLine)throw Error('اتصل بالإنترنت قبل اعتماد الفاتورة.');
+ const r=engineeringInvoiceReviewRows().find(x=>x.id===id&&x.status==='pending');if(!r)throw Error('الفاتورة غير موجودة أو تمت مراجعتها.');
+ const recordId=window.HA_ENGINEERING_BRIDGE.commit({scope:KEY+':engineering',type:'invoice',input:JSON.parse(JSON.stringify(r.input)),reviewApproval:true});
+ const posted=state.engineeringTransactions.find(t=>t.id===recordId);
+ sharedReturnAtomic(()=>{const row=engineeringInvoiceReviewRows().find(x=>x.id===id);Object.assign(row,{status:'approved',postedId:recordId,postedNumber:posted?.number||'',decidedAt:Date.now()});});
+ return posted;
+}
+function engineeringInvoiceReviewReject(id,reason){
+ sharedReturnAtomic(()=>{const r=engineeringInvoiceReviewRows().find(x=>x.id===id&&x.status==='pending');if(!r)throw Error('الفاتورة غير موجودة أو تمت مراجعتها.');Object.assign(r,{status:'rejected',reason:String(reason||'').trim().slice(0,200)||'بدون سبب',decidedAt:Date.now()});});
+}
+document.addEventListener('click',event=>{
+ const b=event.target.closest('[data-eng-review-view],[data-eng-review-approve],[data-eng-review-reject],[data-eng-review-list]');
+ if(!b||!engineeringInvoiceReviewAllowed())return;
+ event.preventDefault();event.stopImmediatePropagation();
+ try{
+  if(b.hasAttribute('data-eng-review-list')){engineeringInvoiceReviewOpen();return;}
+  if(b.dataset.engReviewView){engineeringInvoiceReviewView(b.dataset.engReviewView);return;}
+  if(b.dataset.engReviewApprove){
+   if(!navigator.onLine){alert('اتصل بالإنترنت قبل اعتماد الفاتورة.');return;}
+   if(!confirm('اعتماد الفاتورة؟ راح تنزل بالمخزون والصندوق وتاخذ رقم فاتورة.'))return;
+   const d=engineeringInvoiceReviewApprove(b.dataset.engReviewApprove);render();engineeringInvoiceReviewOpen('اعتمدت الفاتورة برقم '+(d?.number||'')+'.');return;
+  }
+  if(b.dataset.engReviewReject){
+   const reason=prompt('سبب الاستبعاد (مثلاً: مكررة)','مكررة');if(reason===null)return;
+   engineeringInvoiceReviewReject(b.dataset.engReviewReject,reason);render();engineeringInvoiceReviewOpen('استبعدت الفاتورة ولن تنزل بالحسابات.');
+  }
+ }catch(error){alert(error.message);}
+},true);
 window.HA_ENGINEERING_BRIDGE={
  seedDemo:()=>{adminDemoSeedEngineering();adminDemoSeedProjectPicker();adminDemoSeedConstructionStages();},
  freightStatus:transactions=>purchaseFreightStatus(transactions,'engineering'),
@@ -9879,7 +9955,7 @@ window.HA_ENGINEERING_BRIDGE={
  allowed:()=>window.HA_ENGINEERING_BRIDGE.active()&&!document.body.classList.contains('ha-staff-mode')&&!!document.querySelector('.layout.authenticated'),
  scope:()=>KEY+':engineering',today:iso,date:fmtDate,dates:applyDayMonthYear,
  read:()=>{engineeringEnsure();const tx=state.engineeringTransactions,returns=sharedReturnRows('engineering'),totals=new Map(),lockedIds=new Set(),returnDates={};for(const r of returns){lockedIds.add(r.sourceId);lockedIds.add(r.id);const a=totals.get(r.sourceId)||{returned:0,refunds:0,reversed:0};if(r.sourceClass==='doc'){a.returned+=r.amount;a.refunds+=(r.refunds||[]).reduce((m,f)=>m+f.amount,0);}else if(r.sourceClass==='voucher'&&r.sourceKind==='payment')a.reversed+=r.amount;totals.set(r.sourceId,a);}const due=Object.fromEntries(tx.map(t=>{const a=totals.get(t.id)||{returned:0,refunds:0,reversed:0};return[t.id,Math.max(0,(+t.amount||0)-a.returned-sharedReturnPaid(t,'engineering')+a.refunds+(t.type==='expense'?a.reversed:0))];})),locked=tx.filter(t=>lockedIds.has(t.id)).map(t=>t.id);for(const r of returns)if(!returnDates[r.sourceId]||r.date<returnDates[r.sourceId])returnDates[r.sourceId]=r.date;return JSON.parse(JSON.stringify({projects:state.engineeringProjects,materials:state.engineeringMaterials,transactions:tx,contacts:[...state.contacts,...state.engineeringProjects.flatMap(p=>p.projectContacts||[])],payees:state.engineeringPayees,categories:state.engineeringMaterialCategories,quotes:state.engineeringQuotes||[],returns,representatives:state.engineeringRepresentatives,paymentDrafts:Array.isArray(state.engineeringPaymentDrafts)?state.engineeringPaymentDrafts:[],paymentOptions:state.engineeringPaymentOptions||{},writeoffs:state.engineeringWriteoffs||[],stocktakes:state.engineeringStocktakes||[],deletedRecords:state.engineeringDeletedRecords||[],layout:state.engineeringDashboardLayout||{},due,locked,returnDates}));},
- commit:command=>{if(!window.HA_ENGINEERING_BRIDGE.allowed()||command.scope!==KEY+':engineering')throw Error('تغيّر الحساب أو القسم؛ أعد فتح النموذج.');let recordId;sharedReturnAtomic(()=>{
+ commit:command=>{if(!window.HA_ENGINEERING_BRIDGE.allowed()||command.scope!==KEY+':engineering')throw Error('تغيّر الحساب أو القسم؛ أعد فتح النموذج.');if(command.type==='invoice'&&command.input?.kind==='sale'&&!command.input.id&&!command.input.quoteId&&!command.reviewApproval&&!navigator.onLine&&engineeringInvoiceReviewAllowed())return engineeringHoldInvoiceForReview(command);let recordId;sharedReturnAtomic(()=>{
  const deletedInvoice=command.type==='delete'?state.engineeringTransactions.find(t=>t.id===command.input?.id&&!t.sharedReturnId&&['material_sale','material_purchase'].includes(t.type)):null;
  if(deletedInvoice?.freightPayments?.length)throw Error('الفاتورة مرتبطة بتسديد نقل مستقل. راجع السداد قبل حذفها.');
  const trash=deletedInvoice?captureInvoiceDeletion('engineering',deletedInvoice):null;
