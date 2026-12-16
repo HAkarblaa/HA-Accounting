@@ -2566,8 +2566,11 @@ function engineeringReturnInvoice(id,mode='view'){
   '<p><b>إجمالي المرتجع</b> '+esc(dsFormat(total,'IQD'))+' · <b>النقد المسجل</b> '+esc(dsFormat(paid,'IQD'))+'</p>'+
   (r.note?'<p>'+esc(r.note)+'</p>':'');
  if(mode==='view'){
-  openModal(title,body+'<div class="form-actions"><button type="button" class="btn secondary" data-invoice-return-output="'+esc(id)+'" data-invoice-return-mode="print">طباعة</button>'+
-   '<button type="button" class="btn secondary" data-invoice-return-output="'+esc(id)+'" data-invoice-return-mode="pdf">حفظ PDF</button></div>');
+  const recordAttrs='data-eng-return-view-action data-eng-record-kind="return" data-eng-record-id="'+esc(r.id)+'"';
+  openModal(title,body+'<div class="form-actions return-view-actions"><button type="button" class="btn secondary" data-invoice-return-output="'+esc(id)+'" data-invoice-return-mode="print">طباعة</button>'+
+   '<button type="button" class="btn secondary" data-invoice-return-output="'+esc(id)+'" data-invoice-return-mode="pdf">حفظ PDF</button>'+
+   (parts.some(part=>part.manual)?'':'<button type="button" class="btn secondary" '+recordAttrs+' data-eng-record-action="edit">تعديل المرتجع</button>')+
+   '<button type="button" class="btn danger" '+recordAttrs+' data-eng-record-action="delete">حذف المرتجع</button></div>');
  }else window.HABusinessPrint?.open('<article dir="rtl"><h2>'+esc(title)+'</h2>'+body+'</article>',title,mode);
 }
 document.addEventListener('click',event=>{
@@ -2589,7 +2592,44 @@ document.addEventListener('click',event=>{
 function processorReturnChooseModal(defaultKind='sale',defaultMode='general',invoiceOnly=false,generalOnly=false){processorEnsure();openModal(generalOnly?'مرتجع عام':invoiceOnly?'فاتورة مرتجع جديدة':'إرجاع عام أو تفصيلي',`<div class="form-grid"><div class="field" ${generalOnly?'hidden':''}><label>طريقة الإرجاع</label><select id="prChooseMode"><option value="general">حسب اسم الطرف · بدون رقم وصل</option><option value="detailed">حسب وصل محدد</option></select></div><div class="field"><label>نوع الحركة</label><select id="prChooseKind"><option value="sale">المبيعات</option><option value="purchase">المشتريات</option>${invoiceOnly?'':'<option value="receipt">سند قبض</option><option value="payment">سند دفع</option>'}</select></div><div class="field"><label>الزبون أو المجهز</label><select id="prChooseParty"></select></div><div class="field" id="prChooseSourceWrap"><label>${invoiceOnly?'الفاتورة الأصلية':'الفاتورة / السند'}</label><select id="prChooseSource"></select></div></div><p id="prChooseStatus" class="hint" role="status"></p><button type="button" class="btn" id="prChooseOpen" disabled>متابعة</button>`);const kind=document.getElementById('prChooseKind'),mode=document.getElementById('prChooseMode'),party=document.getElementById('prChooseParty'),source=document.getElementById('prChooseSource'),button=document.getElementById('prChooseOpen'),status=document.getElementById('prChooseStatus');function updateParties(){const prior=party.value;party.innerHTML='<option value="">اختر الاسم</option>'+processorGeneralReturnParties(kind.value).map(p=>`<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');if([...party.options].some(o=>o.value===prior))party.value=prior;update();}function update(){const general=mode.value==='general',list=processorReturnSourceList(kind.value).filter(s=>!party.value||processorReturnParty(s,kind.value)?.key===party.value),wrap=document.getElementById('prChooseSourceWrap');wrap.classList.toggle('hidden',general);wrap.hidden=general;source.innerHTML='<option value="">اختر الأصل</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x.number)} · ${esc(x.party||x.contactName||'—')}</option>`).join('');source.disabled=!list.length;button.disabled=general?!party.value:true;status.textContent=general?(party.options.length>1?'اختر الاسم ثم متابعة؛ لن تحتاج رقم وصل.':'لا توجد سجلات بأسماء أطراف من هذا النوع. سجّل اسم الطرف بالأصل أولاً.'):(list.length?'اختر الوصل المحدد ثم متابعة.':'لا توجد سجلات لهذا النوع أو الطرف.');}party.onchange=update;kind.onchange=updateParties;mode.onchange=update;source.onchange=()=>{button.disabled=!source.value;status.textContent=source.value?'اضغط متابعة لفتح الإرجاع التفصيلي.':'اختر الوصل أولاً.';};button.onclick=()=>{if(mode.value==='general'){if(party.value)processorGeneralReturnModal(kind.value,party.value);return;}if(!source.value)return;const id=source.value;['sale','purchase'].includes(kind.value)?processorReturnModal(id):processorReverseVoucherModal(id);};kind.value=['sale','purchase','receipt','payment'].includes(defaultKind)?defaultKind:'sale';mode.value=!generalOnly&&defaultMode==='detailed'?'detailed':'general';updateParties();}
 
 function processorReturnDocument(r){return `<h2>${r.kind==='sale_return'?'فاتورة مرتجع بيع':r.kind==='purchase_return'?'فاتورة مرتجع شراء':'عكس سند'}</h2><p>${esc(state.company.name||'المعالجات')}</p><p>رقم ${esc(r.number)} · ${fmtDate(r.date)}</p><p>الأصل: ${esc(r.sourceNumber)} · الجهة: ${esc(r.party||'—')}</p>${table(['المادة','الكمية','القيمة بعد الخصم والضريبة'],r.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty} ${esc(i.unit)}</td><td>${processorInvoiceFormat(r,i.amount)}</td></tr>`).join(''),'عكس حركة سند')}<p>توصيل مرتجع: ${processorInvoiceFormat(r,r.deliveryAmount)}</p><p>إجمالي المرتجع / العكس: <b>${processorInvoiceFormat(r,r.amount)}</b></p><p>الملاحظات: ${esc(r.note||'—')}</p>${dsReturnSummaryHTML(r.kind==='voucher_reversal'?dsVoucherReturnSummary(state.entries.find(e=>e.id===r.sourceId)):dsReturnSummaryModel(r,true))}<h3>السندات المرتبطة</h3>${state.entries.filter(e=>e.processorReturnId===r.id).map(e=>`<p>${esc(e.number)} · ${e.kind==='payment'?'سند دفع':'سند قبض'} · ${esc(accountName(e.cashId))} · ${engineeringMoney(e.total)} د.ع</p>`).join('')||'<p>لا توجد حركة نقدية مرتبطة؛ يؤثر المرتجع على رصيد الحساب.</p>'}`;}
-function processorReturnOutput(id,mode='view'){const r=processorData.returns.find(r=>r.id===id);if(!r)return;const body=processorReturnDocument(r);if(mode==='view')openModal('عرض '+esc(r.number),body);else window.HABusinessPrint?.open('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>body{font:14px Tahoma;padding:20px}table{width:100%;border-collapse:collapse}td,th{padding:8px;border:1px solid #aaa}</style>'+body+'</html>',r.number,mode);}
+function processorReturnViewActions(r){const editable=!r.manual&&!!sharedReturnEditBundle('processor',r.id).rows.length;return '<div class="form-actions return-view-actions">'+(editable?'<button type="button" class="btn secondary" data-pr-return-edit="'+esc(r.id)+'">تعديل المرتجع</button>':'')+'<button type="button" class="btn danger" data-pr-return-delete="'+esc(r.id)+'">حذف المرتجع</button></div>';}
+function processorDeleteReturn(id){
+ if(!['processor','full'].includes(activeModuleType))throw Error('هذا الدفتر غير متاح.');
+ processorEnsure();
+ const bundle=sharedReturnEditBundle('processor',id);
+ if(!bundle.rows.length)throw Error('المرتجع غير موجود أو تم حذفه.');
+ if(bundle.rows.some(r=>r.manual))throw Error('هذا المرتجع يحتوي بنود إرجاع يدوية؛ ما يمكن حذفه من هنا.');
+ return processorReturnAtomic(()=>{
+  const previous=bundle.rows.map(r=>JSON.parse(JSON.stringify(r))),refunds=state.entries.filter(e=>previous.some(r=>e.processorReturnId===r.id)).map(e=>JSON.parse(JSON.stringify(e)));
+  // Same reversal the edit screen uses: removes the return, its stock adjustments and its cash refunds.
+  for(const r of [...bundle.rows].reverse())sharedReturnEditUndo('processor',r);
+  if(processorData.products.some(p=>(+p.qty||0)<-.000001)||processorData.products.some(p=>(p.lots||[]).some(l=>(+l.qty||0)<-.000001)))
+   throw Error('استُهلك جزء من المواد المرتجعة؛ الكمية الحالية بالمخزون ما تكفي لحذف المرتجع.');
+  if(bundle.group)processorData.generalReturns=(processorData.generalReturns||[]).filter(g=>g.id!==bundle.group.id);
+  const first=previous[0];
+  processorData.invoiceTrash=[...invoiceTrashArchive('processor'),{id:uid(),at:Date.now(),
+   record:{id:bundle.group?.id||first.id,kind:'processor_return',number:bundle.group?.number||first.number,date:first.date,party:first.party,
+    amount:previous.reduce((n,r)=>n+(+r.amount||0),0),group:bundle.group?JSON.parse(JSON.stringify(bundle.group)):null,returns:previous,refunds},
+   actor:document.getElementById('authUserName')?.textContent?.trim()||''}];
+  return true;
+ });
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-pr-return-delete]');
+ if(!button)return;
+ event.preventDefault();event.stopImmediatePropagation();
+ const id=button.dataset.prReturnDelete;
+ if(!confirm('متأكد تحذف هذا المرتجع؟\nترجع الكميات للمخزون والمبالغ للصندوق مثل ما كانت قبل المرتجع.'))return;
+ try{processorDeleteReturn(id);document.getElementById('modal').close();go('processor-returns');}
+ catch(error){alert(error.message);}
+},true);
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-eng-return-view-action][data-eng-record-action="delete"]');
+ if(!button)return;
+ const id=button.dataset.engRecordId;
+ setTimeout(()=>{if(!sharedReturnRows('engineering').some(row=>row.id===id)){const modal=document.getElementById('modal');if(modal.open)modal.close();}},0);
+});
+function processorReturnOutput(id,mode='view'){const r=processorData.returns.find(r=>r.id===id);if(!r)return;const body=processorReturnDocument(r);if(mode==='view')openModal('عرض '+esc(r.number),body+processorReturnViewActions(r));else window.HABusinessPrint?.open('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>body{font:14px Tahoma;padding:20px}table{width:100%;border-collapse:collapse}td,th{padding:8px;border:1px solid #aaa}</style>'+body+'</html>',r.number,mode);}
 function processorReturnsHandleAction(b){const x=b.dataset;if(x.prReturnType){processorReturnCategoryFilter=['all','sale','purchase','receipt','payment'].includes(x.prReturnType)?x.prReturnType:'all';go('processor-returns');return true;}if(b.hasAttribute('data-pr-return-choose')){processorReturnChooseModal(processorReturnCategoryFilter==='all'?'sale':processorReturnCategoryFilter);return true;}for(const [key,action]of [['prReturnsStatement',kind=>processorReturnStatement(kind)],['prReturnsReportRefresh',kind=>processorReturnStatementAction(kind)],['prReturnsReportPrint',kind=>processorReturnStatementAction(kind,'print')],['prReturnsReportPdf',kind=>processorReturnStatementAction(kind,'pdf')],['prGeneralView',id=>processorGeneralReturnOutput(id)],['prGeneralPrint',id=>processorGeneralReturnOutput(id,'print')],['prGeneralPdf',id=>processorGeneralReturnOutput(id,'pdf')],['processorStockReturn',()=>processorReturnChooseModal('purchase')],['processorWriteoff',id=>processorWriteoffModal(id==='new'?'':id)],['processorWriteoffRegister',processorWriteoffRegister],['prEditVoucherReturn',processorEditVoucherReturn],['prReturnInvoice',processorOpenReturnOptions],['prReverseVoucher',processorOpenReturnOptions],['prReturnRefund',processorReturnRefundModal],['prReturnEdit',id=>sharedReturnEditModal('processor',id)],['prReturnView',id=>processorReturnOutput(id)],['prReturnPrint',id=>processorReturnOutput(id,'print')],['prReturnPdf',id=>processorReturnOutput(id,'pdf')]])if(x[key]){action(x[key]);return true;}return false;}
 
 let detailedStatementActive=null;const detailedStatementRanges=new Map();
