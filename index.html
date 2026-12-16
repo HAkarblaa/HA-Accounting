@@ -13706,4 +13706,51 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  new MutationObserver(apply).observe(view,{childList:true,subtree:true});
 })();
 </script>
+<style id="ha-eng-payment-tidy">
+/* Engineering payment voucher: grouped, larger fields; layout only. */
+#engPaymentOptional{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px!important;align-items:end}
+#engPaymentOptional>.eng-pay-grid{display:contents!important}
+#engPaymentOptional>.eng-pay-grid[hidden]{display:none!important}
+#engPaymentOptional .field:has([name=laborKind]){order:26}
+#engPaymentOptional .field{grid-column:span 3;min-width:0;margin:0}
+#engPaymentOptional>.eng-pay-actions{order:99;grid-column:1/-1;position:sticky;bottom:-1px;z-index:5;margin:6px -4px 0;padding:12px 4px;background:#fff;border-top:1px solid #dbe6f0;justify-content:flex-start;gap:10px}
+#engPaymentOptional>.eng-pay-actions .btn{min-height:46px;padding:10px 22px;font-size:15px}
+#engPaymentOptional>details{order:60;grid-column:1/-1}
+#engPaymentOptional .eng-pay-group-title{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:10px 0 -2px;padding-top:12px;border-top:1px solid #e3ecf4;font-size:16px;font-weight:700;color:#173d64}
+#engPaymentOptional .eng-pay-group-title[data-group="1"]{border-top:0;padding-top:0;margin-top:0}
+#engPaymentOptional .eng-pay-group-title b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#0f7a6c;color:#fff;font-size:13px}
+#engPaymentOptional .field>label,#engPaymentOptional label.field{font-size:14px;font-weight:700}
+#engPaymentOptional :is(input:not([type=hidden]):not([type=date]),select,.date-dmy-text){min-height:50px!important;height:50px;font-size:16px!important;padding-inline:12px}
+#engPaymentOptional textarea{min-height:90px!important;font-size:16px!important}
+#engPaymentOptional [name=amount]{min-height:60px!important;height:60px;font-size:24px!important;font-weight:700}
+#engPaymentOptional .eng-pay-search{position:relative}
+#engPaymentOptional .eng-pay-search>.btn.small{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;min-height:0!important;padding:0!important;font-size:0!important;border-radius:9px}
+#engPaymentOptional .eng-pay-search>.btn.small::before{content:'＋';font-size:18px;font-weight:700}
+#engPaymentOptional .eng-pay-search>input{width:100%!important;padding-inline-end:52px!important}
+#engPaymentOptional .field:has([name=amount]){order:2;grid-column:span 2}
+#engPaymentOptional .field:has([name=date]){order:3;grid-column:span 2}
+#engPaymentOptional .field:has([name=paymentChannel]){order:4;grid-column:span 2}
+#engPaymentOptional .field:has([name=person]){order:12}
+#engPaymentOptional .field:has([name=role]){order:13}
+#engPaymentOptional .field:has([name=project]){order:22}
+#engPaymentOptional .field:has([name=stage]){order:23}
+#engPaymentOptional .field:has([name=paymentType]){order:24}
+#engPaymentOptional .field:has([name=purpose]){order:25}
+#engPaymentOptional .field:has([name=memo]){order:32;grid-column:1/-1}
+#engPaymentOptional .field:has([name=reference]){order:33}
+#engPaymentOptional .eng-pay-group-title[data-group="1"]{order:1}
+#engPaymentOptional .eng-pay-group-title[data-group="2"]{order:11}
+#engPaymentOptional .eng-pay-group-title[data-group="3"]{order:21}
+#engPaymentOptional .eng-pay-group-title[data-group="4"]{order:31}
+@media(max-width:700px){#engPaymentOptional{grid-template-columns:minmax(0,1fr)}#engPaymentOptional .field,#engPaymentOptional .field:has([name]){grid-column:1/-1!important}#engPaymentOptional>.eng-pay-actions .btn{flex:1;padding:10px 6px}}
+</style>
+<script>
+(()=>{
+ // Add numbered group titles to the engineering payment voucher when it opens.
+ const titles=[['1','المبلغ'],['2','المستلم'],['3','المشروع والغرض'],['4','التفاصيل']];
+ const tidy=()=>{const form=document.getElementById('engPaymentOptional');if(!form||form.dataset.tidy)return;form.dataset.tidy='1';
+  for(const [n,text] of titles){const h=document.createElement('div');h.className='eng-pay-group-title';h.dataset.group=n;h.innerHTML='<b>'+n+'</b>'+text;form.prepend(h);}};
+ new MutationObserver(tidy).observe(document.getElementById('modalBody')||document.body,{childList:true,subtree:true});
+})();
+</script>
 </body></html>
