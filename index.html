@@ -14124,6 +14124,24 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
 #modal #processorInvoiceForm.hpw-invoice:not(.engineering-advanced-invoice)>.hpw-actions .btn.secondary:not(#cancelModal){order:-1}
 }
 </style>
+<script>
+(()=>{
+ // Cashier (desktop): keep the cart total and «إتمام البيع» on screen before and after scrolling.
+ let queued=false;
+ const fit=()=>{queued=false;const cart=document.querySelector('#view .cashier-layout > .cashier-cart');if(!cart)return;
+  if(innerWidth<=900){if(cart.style.maxHeight)cart.style.maxHeight='';const l=cart.querySelector('.cashier-cart-list');if(l?.style.maxHeight)l.style.maxHeight='';return;}
+  const bar=document.getElementById('appBottomShortcuts'),barRect=bar?.getBoundingClientRect(),barTop=barRect&&barRect.height>0&&getComputedStyle(bar).display!=='none'?barRect.top:innerHeight;
+  const top=Math.max(0,cart.getBoundingClientRect().top),room=Math.max(200,Math.floor(Math.min(innerHeight,barTop)-top-8)),value=room+'px';
+  if(cart.style.maxHeight!==value)cart.style.maxHeight=value;
+  const list=cart.querySelector('.cashier-cart-list');if(list&&list.style.maxHeight!=='none')list.style.maxHeight='none';};
+ const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(fit);}};
+ addEventListener('scroll',schedule,{capture:true,passive:true});addEventListener('resize',schedule);
+ const view=document.getElementById('view');if(view)new MutationObserver(schedule).observe(view,{childList:true,subtree:true});
+ if(window.ResizeObserver&&view)new ResizeObserver(schedule).observe(view);
+ setInterval(()=>{if(document.querySelector('#view .cashier-layout > .cashier-cart'))schedule();},400);
+ schedule();
+})();
+</script>
 <style id="ha-processor-invoice-grid2">
 #processorInvoiceForm.hpw-grid2 .hpw-line{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px;align-items:center;margin:0 0 6px}
 #processorInvoiceForm.hpw-grid2 .hpw-line b{font-size:12.5px;color:#33475c}
