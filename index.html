@@ -1283,13 +1283,13 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
     <label class="field">اكتب سؤالك<textarea name="question" rows="3" placeholder="مثلاً: أضف علي شريك بنسبة ٢٥٪ ومساهمة ٥٠٠ ألف"></textarea></label>
     <div class="assistant-media-actions">
      <button class="btn secondary" type="button" id="assistantRecord">🎙 تسجيل صوت</button>
-     <button class="btn secondary" type="button" id="assistantAttach">إرفاق صوت</button>
+     <button class="btn secondary" type="button" id="assistantAttach">إرفاق صوت أو صورة</button>
      <button class="btn" type="submit" disabled>إرسال</button>
     </div>
-    <input name="media" type="file" hidden accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm,.flac,.aac,.opus">
+    <input name="media" type="file" hidden accept="audio/*,image/*,.mp3,.m4a,.wav,.ogg,.webm,.flac,.aac,.opus,.jpg,.jpeg,.png,.webp,.heic">
     <div class="assistant-media-preview" id="assistantMediaPreview" hidden>
      <div class="form-actions"><span id="assistantMediaName"></span><button class="btn secondary small" type="button" id="assistantRemove">حذف المرفق</button></div>
-     <audio id="assistantAudio" controls preload="metadata" hidden></audio>
+     <audio id="assistantAudio" controls preload="metadata" hidden></audio><img id="assistantImage" alt="صورة مرفقة" hidden style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid #d6e1ea;display:block;margin-top:6px">
     </div>
     <div id="workspaceAssistantAnswer" role="status" aria-live="polite" hidden></div>
    </form>
@@ -4271,6 +4271,7 @@ window.HA_STAFF_STATEMENT=(userId,name)=>{if(!document.querySelector('.layout.au
 window.HA_PROCESSOR_INVOICE_PANEL={
  party:(name,kind)=>{const key=String(name||'').trim();if(!key||key==='بدون تحديد')return null;const docs=(processorData.docs||[]).filter(d=>d.kind===kind&&String(d.party||'').trim()===key);return {count:docs.length,due:docs.reduce((n,d)=>n+processorReturnDue(d),0)};},
  product:id=>{const p=(processorData.products||[]).find(x=>String(x.id)===String(id));return p?{name:p.name,unit:p.unit||'',qty:+p.qty||0,cost:+(p.lastPurchaseCost||p.cost)||0,avgCost:+p.cost||0,price:+p.price||0,code:String(p.barcode||p.sku||''),reorder:Number.isFinite(+p.reorderLevel)&&p.reorderLevel!==''&&p.reorderLevel!=null?+p.reorderLevel:''}:null;},
+ list:()=>(processorData.products||[]).map(p=>({id:String(p.id),name:p.name,barcode:String(p.barcode||p.sku||'')})),
  findCode:code=>{const c=String(code||'').trim();if(!c)return null;const p=(processorData.products||[]).find(x=>String(x.barcode||'').trim()===c||String(x.sku||'').trim()===c);return p?{id:String(p.id),name:p.name}:null;},
  docs:kind=>(processorData.docs||[]).filter(d=>d.kind===kind).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))||(+a.createdAt||0)-(+b.createdAt||0)).map(d=>({id:String(d.id),number:String(d.number||'')})),
  view:id=>processorViewInvoice(id),
@@ -13079,6 +13080,38 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    status.textContent=error.message||'تعذّر تجهيز المعاينة.';
   }
  }
+
+ function fillInvoiceItems(form,items){
+  const clean=x=>String(x||'').normalize('NFKC').toLocaleLowerCase('ar').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
+  const num=v=>{const n=Number(String(v??'').replace(/[,،٬\s]/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)));return Number.isFinite(n)?n:0;};
+  const processor=form.id==='processorInvoiceForm',market=form.id==='docForm';
+  if(!processor&&!market)return {filled:0,missing:[]};
+  const products=processor?(window.HA_PROCESSOR_INVOICE_PANEL?.list?.()||[]):[...form.querySelectorAll('[name=productId] option')].filter(o=>o.value).map(o=>({id:o.value,name:o.textContent,barcode:''}));
+  const match=item=>{const code=String(item.barcode||'').trim(),n=clean(item.name);if(!n&&!code)return null;
+   return products.find(p=>code&&String(p.barcode||'')===code)||products.find(p=>clean(p.name)===n)||products.find(p=>{const c=clean(p.name);return n.length>2&&(c.includes(n)||n.includes(c.split(' · ')[0]));})||null;};
+  let filled=0;const missing=[];
+  for(const item of items.slice(0,60)){
+   const p=match(item),qty=num(item.qty)||1,price=num(item.price);
+   if(!p){missing.push('مادة ما موجودة بالمخزون: '+String(item.name||'').slice(0,40));continue;}
+   if(processor){
+    const body=form.querySelector('#processorLines');let row=[...body.querySelectorAll('tr')].find(r=>!r.querySelector('.pproduct')?.value);
+    if(!row){form.querySelector('#processorAddLine')?.click();row=body.firstElementChild;if(row&&body.children.length>1)body.append(row);}
+    const search=row.querySelector('.psearch');search.value=p.name;search.dispatchEvent(new Event('input',{bubbles:true}));
+    const option=[...row.querySelectorAll('[data-processor-product-option]')].find(o=>o.dataset.processorProductOption===String(p.id));
+    if(!option){missing.push(p.name);continue;}
+    option.click();
+    const q=row.querySelector('.pqty'),pr=row.querySelector('.pprice');q.value=qty;if(price)pr.value=price;q.dispatchEvent(new Event('input',{bubbles:true}));pr.dispatchEvent(new Event('input',{bubbles:true}));
+   }else{
+    let row=[...form.querySelectorAll('.doc-line')].find(r=>!r.querySelector('[name=productId]')?.value);
+    if(!row){const add=form.querySelector('#addDocLine,[data-add-doc-line]'),list=form.querySelector('#docLines');add?.click();row=list?.firstElementChild||null;if(row&&list.children.length>1)list.append(row);}
+    if(!row){missing.push(p.name);continue;}
+    const sel=row.querySelector('[name=productId]');sel.value=String(p.id);sel.dispatchEvent(new Event('change',{bubbles:true}));
+    const q=row.querySelector('[name=qty]'),pr=row.querySelector('[name=price]');if(q)q.value=qty;if(pr&&price)pr.value=price;q?.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   filled++;
+  }
+  return {filled,missing};
+ }
  function fillReviewForm(command){
    const form=reviewModal.querySelector('form');
    if(!reviewModal.open||!form)return;
@@ -13098,6 +13131,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
     if(prepareField(form.elements.namedItem(name),draft[key],fieldLabels[key]))filled++;
     else missing.add(fieldLabels[key]||name);
    }
+   if(Array.isArray(draft.items)&&draft.items.length){const r=fillInvoiceItems(form,draft.items);filled+=r.filled;r.missing.forEach(x=>missing.add(x));}
    const note=document.createElement('p');
    note.className='notice';
    note.textContent=(filled?'تعبّت الحقول المطابقة. ':'راجع النموذج وكمّل بياناته. ')+
@@ -13583,8 +13617,28 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  account.onkeydown=event=>{
   if(event.key==='Enter'){event.preventDefault();manageAccess(false);}
  };
+ const imageView=document.getElementById('assistantImage');
+ const imageTypes=new Set(['image/jpeg','image/png','image/webp','image/heic','image/heif']);
+ const maxImageBytes=6*1024*1024;
+ async function shrinkImage(blob){
+  try{
+   const bitmap=await createImageBitmap(blob);const scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));
+   if(scale>=1&&blob.size<=maxImageBytes&&blob.type==='image/jpeg')return blob;
+   const canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+   canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+   return await new Promise(r=>canvas.toBlob(b=>r(b||blob),'image/jpeg',.85));
+  }catch{return blob;}
+ }
+ async function setImage(blob){
+  const small=await shrinkImage(blob),mimeType=small.type||blob.type;
+  if(!imageTypes.has(mimeType)||!small.size||small.size>maxImageBytes){status.textContent='اختَر صورة JPG أو PNG حتى 6 ميغابايت.';file.value='';return;}
+  clearMedia();selected={blob:small,mimeType,image:true};mediaUrl=URL.createObjectURL(small);
+  name.textContent=blob.name||'صورة';imageView.src=mediaUrl;imageView.hidden=false;attachment.hidden=false;
+  status.textContent='الصورة جاهزة. اكتب شنو تريد منها، مثلاً «سويلي فاتورة شراء من هالوصل»، أو أرسلها مباشرة.';
+ }
  function clearMedia(){
   if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl='';}
+  imageView.removeAttribute('src');imageView.hidden=true;
   player.removeAttribute('src');player.hidden=true;
   selected=null;file.value='';name.textContent='';attachment.hidden=true;
  }
@@ -13617,7 +13671,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    if(current!==session||!preview.open)return;
    if(accountKey!==result.accountKey){messages.length=0;accountKey=result.accountKey;}
    permissions.hidden=!result.usage.admin;canOpen=!!result.usage.canOpen;
-   showConversation();status.textContent='المساعد جاهز للكتابة أو البصمة الصوتية.';ready=true;controls();dailySuggestion();
+   showConversation();status.textContent='المساعد جاهز للكتابة أو البصمة الصوتية أو صورة وصل.';ready=true;controls();dailySuggestion();
   }catch(error){if(current===session&&preview.open)status.textContent=error.message;}
  });
  document.getElementById('workspaceAssistantClose').onclick=()=>preview.close();
@@ -13634,7 +13688,9 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  document.getElementById('assistantRemove').onclick=clearMedia;
  file.onchange=()=>{
   const blob=file.files[0];if(!blob)return;
-  const nameMime=formats[blob.name.split('.').pop()?.toLowerCase()];
+  const ext=blob.name.split('.').pop()?.toLowerCase();
+  if(blob.type.startsWith('image/')||['jpg','jpeg','png','webp','heic','heif'].includes(ext)){setImage(blob);return;}
+  const nameMime=formats[ext];
   const mimeType=blob.type==='audio/mp4'?'audio/m4a':allowed.has(blob.type)?blob.type:nameMime||'';
   setMedia(blob,mimeType);
  };
@@ -13725,14 +13781,14 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   event.preventDefault();
   if(!ready||send.disabled)return;
   const current=session,media=selected,text=question.value.trim();
-  if(!media&&!text){status.textContent='اكتب سؤال أو سجّل بصمة صوتية.';return;}
+  if(!media&&!text){status.textContent='اكتب سؤال أو سجّل بصمة صوتية أو أرفق صورة.';return;}
   busy=true;controls();
   status.textContent='جارٍ إرسال الطلب…';
   answer.hidden=true;
   let pending;
   try{
    const history=messages.slice(-4).map(({role,text})=>({role,text}));
-   const typedText=text||(media?'بصمة صوتية':'');
+   const typedText=text||(media?(media.image?'صورة مرفقة':'بصمة صوتية'):'');
    pending={role:'user',text:typedText};
    messages.push(pending);
    showConversation();
@@ -13740,9 +13796,11 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
    const active=liveReviewForm(), rows=active?reviewFields(active):[];
    const commands=canOpen?(active?[['draft:fields','تعبئة الحقول القابلة للتعديل في المعاينة الحالية']]:
     options.map(({key,label})=>[key,label])):[];
-   const body={kind:media?'audio':'text',text,history,commands,multiAction:true,
+   const body={kind:media?(media.image?'image':'audio'):'text',text,history,commands,multiAction:true,
     ...(rows.length?{reviewFields:rows.map(row=>[row.key,row.descriptor])}:{})};
-   if(media){
+   if(media?.image){
+    body.media={mimeType:media.mimeType,data:await readMedia(media.blob)};
+   }else if(media){
     const audio=await prepareAssistantAudio(media);
     body.media={mimeType:audio.mimeType,data:await readMedia(audio.blob)};
    }
