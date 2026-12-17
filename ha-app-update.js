@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261211-workspace-storage-v198';
+  const build = '20261217-staff-full-v199';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
