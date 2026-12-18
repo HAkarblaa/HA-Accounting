@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سياسة الخصوصية · HA محاسبة</title>
+<meta name="description" content="سياسة الخصوصية لبرنامج وتطبيق HA محاسبة">
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--ink:#18384b;--muted:#5b7183;--line:#d9e2e8;--accent:#159a8c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1c26;--card:#16283a;--ink:#e6eef3;--muted:#9fb3c2;--line:#2a4256;--accent:#3cc2b3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 Tahoma,"Segoe UI",Arial,sans-serif}
+main{max-width:820px;margin:0 auto;padding:24px 16px 48px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:20px}
+h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.15rem;margin:22px 0 6px;color:var(--accent)}
+p,li{margin:6px 0}.muted{color:var(--muted);font-size:.9rem}ul{padding-inline-start:22px}
+a{color:var(--accent)}[lang=en]{direction:ltr;text-align:left}
+</style>
+</head>
+<body>
+<main>
+<article>
+<h1>سياسة الخصوصية — HA محاسبة</h1>
+<p class="muted">آخر تحديث: 19 كانون الأول 2026 · تشمل الموقع https://hakrb.cc/HA-Accounting/ وتطبيق أندرويد com.haaccounting.app</p>
+
+<h2>من نحن</h2>
+<p>HA محاسبة برنامج محاسبة للمحلات والشركات الصغيرة: فواتير، مخزون، سندات، كشوفات، مطعم بطلبات QR، وحسابات المشاريع. الحسابات تُفتح من قبل إدارة البرنامج للمشتركين، ولا يوجد تسجيل حساب ذاتي من داخل التطبيق.</p>
+
+<h2>البيانات التي نجمعها</h2>
+<ul>
+<li><b>بيانات الحساب:</b> البريد الإلكتروني أو اسم الدخول وكلمة المرور (تُحفظ مشفّرة لدى مزوّد تسجيل الدخول) وحالة الاشتراك.</li>
+<li><b>بيانات المحاسبة التي يُدخلها المستخدم:</b> الفواتير والمواد والأسعار والزبائن والمجهزون وأرقام هواتفهم والسندات والمصروفات وصور المنتجات وشعار الشركة. هذه بيانات عمل المستخدم نفسه.</li>
+<li><b>حسابات الموظفين:</b> إذا أضاف صاحب الحساب موظفين، نحفظ اسم الموظف واسم دخوله وصلاحياته وسجل العمليات التي قام بها.</li>
+<li><b>طلبات المطعم (QR):</b> ما يكتبه الزبون عند الطلب، مثل رقم الطاولة والأصناف والملاحظات.</li>
+<li><b>رمز الإشعارات:</b> إذا فعّل المستخدم تنبيهات الأقساط، نحفظ رمز الجهاز الخاص بالإشعارات لإرسال التنبيه فقط.</li>
+<li><b>المساعد الذكي (اختياري):</b> عند استخدامه، يُرسَل النص أو التسجيل الصوتي أو الصورة التي يختارها المستخدم للمعالجة، مع عدد مرات الاستخدام لحساب الحصة.</li>
+</ul>
+<p>لا نجمع الموقع الجغرافي، ولا جهات الاتصال في الهاتف، ولا نعرض إعلانات، ولا نبيع أي بيانات.</p>
+
+<h2>أذونات الهاتف</h2>
+<ul>
+<li><b>الكاميرا:</b> لقراءة الباركود فقط. الصورة تُعالج على الجهاز ولا تُرفع.</li>
+<li><b>الإشعارات:</b> لتنبيهات الأقساط والمستحقات المتأخرة، ويمكن إيقافها في أي وقت.</li>
+<li><b>الملفات:</b> فقط عندما يختار المستخدم حفظ نسخة احتياطية أو ملف PDF أو استيراد نسخة.</li>
+</ul>
+
+<h2>أين تُحفظ البيانات ومن يعالجها</h2>
+<ul>
+<li>على جهاز المستخدم داخل التطبيق أو المتصفح، للعمل بدون إنترنت.</li>
+<li>على خوادم Supabase لمزامنة الحساب بين الأجهزة، مع اتصال مشفّر (HTTPS).</li>
+<li>Google Firebase Cloud Messaging لإيصال الإشعارات.</li>
+<li>Google Gemini لمعالجة طلبات المساعد الذكي فقط عند استخدامه.</li>
+</ul>
+<p>لا نشارك البيانات مع أي جهة أخرى إلا إذا طلب القانون ذلك.</p>
+
+<h2>مدة الحفظ والحذف</h2>
+<p>نحتفظ ببيانات الحساب ما دام الاشتراك قائماً. يستطيع المستخدم تصدير نسخة احتياطية من بياناته في أي وقت من داخل البرنامج. لطلب حذف الحساب وكل بياناته من خوادمنا، تواصل معنا على العنوان أدناه، ويتم الحذف خلال 30 يوماً. البيانات المحفوظة على الهاتف تُحذف بحذف التطبيق.</p>
+
+<h2>الأطفال</h2>
+<p>البرنامج موجّه لأصحاب الأعمال وليس للأطفال دون 13 سنة.</p>
+
+<h2>التواصل</h2>
+<p>للأسئلة أو طلب حذف البيانات: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a></p>
+</article>
+
+<article lang="en">
+<h1>Privacy Policy — HA Accounting</h1>
+<p class="muted">Last updated: 19 December 2026 · Covers https://hakrb.cc/HA-Accounting/ and the Android app com.haaccounting.app</p>
+<h2>Data we collect</h2>
+<ul>
+<li><b>Account data:</b> email or login name, password (stored hashed by our sign-in provider) and subscription status. Accounts are created by the service administrator; there is no self sign-up in the app.</li>
+<li><b>Business data the user enters:</b> invoices, products, prices, customers and suppliers (including their phone numbers), vouchers, expenses, product photos and company logo.</li>
+<li><b>Staff accounts:</b> name, login name, permissions and an activity log of the operations each staff member performs.</li>
+<li><b>Restaurant QR orders:</b> what a customer submits with an order (table number, items, notes).</li>
+<li><b>Notification token:</b> only if the user enables overdue-payment reminders.</li>
+<li><b>AI assistant (optional):</b> the text, voice recording or image the user chooses to send, plus usage counts for quotas.</li>
+</ul>
+<p>We do not collect location or phone contacts, show ads, or sell data.</p>
+<h2>Permissions</h2>
+<p>Camera: barcode scanning only, processed on the device. Notifications: payment reminders, can be turned off. Files: only when the user saves a backup or PDF or imports a backup.</p>
+<h2>Storage and processors</h2>
+<p>Data is stored on the user's device and synced over HTTPS to Supabase. Google Firebase Cloud Messaging delivers notifications. Google Gemini processes AI assistant requests only when the assistant is used. We do not share data with anyone else unless required by law.</p>
+<h2>Retention and deletion</h2>
+<p>Account data is kept while the subscription is active. Users can export a backup at any time. To delete an account and all its data from our servers, contact us below; deletion is completed within 30 days. Data on the phone is removed by uninstalling the app.</p>
+<h2>Children</h2>
+<p>The service is for business owners and is not directed at children under 13.</p>
+<h2>Contact</h2>
+<p><a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a></p>
+</article>
+</main>
+</body>
+</html>
