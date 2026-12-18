@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261218-pdf-fallback-v200';
+  const build = '20261218-android-pdf-v201';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
