@@ -8262,7 +8262,7 @@ function adminDemoSeedConstructionStages(){
 }
 
 function engineeringProjectContractRemaining(project){
- if(!engineeringContractAmounts(project).total)return '—';
+ if(!engineeringContractAmounts(project).total)return engineeringMoney(0);
  const {ownerReceived}=engineeringExecutionFigures(project);
  return engineeringMoney(Math.max(0,engineeringContractAmounts(project).total-Math.max(0,ownerReceived)));
 }
