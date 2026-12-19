@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261219-privacy-link-v202';
+  const build = '20261219-auto-time-v203';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
