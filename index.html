@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261219-auto-time-v203">
+<meta name="ha-app-build" content="20261220-market-redesign-v204">
 <script src="./ha-workspace-storage.js?v=198"></script>
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
@@ -14188,6 +14188,249 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
  if(window.ResizeObserver&&view)new ResizeObserver(schedule).observe(view);
  setInterval(()=>{if(document.querySelector('#view .cashier-layout > .cashier-cart'))schedule();},400);
  schedule();
+})();
+</script>
+<style id="ha-market-redesign-cashier">
+/* Market cashier redesign: visual only. Same buttons and handlers; less stacked chrome, one search, full-height cart. */
+body:has(#view.cashier-market-view) #invoiceReviewBanner,
+body:has(#view.cashier-market-view) #workspaceTopSearch{display:none!important}
+#cashierCategoryDock.cashier-market-dock .cashier-docked-search{display:none!important}
+#cashierCategoryDock.cashier-market-dock .cashier-category-row{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;overflow-x:auto;gap:8px;padding:6px 2px!important;margin:0!important;scrollbar-width:thin}
+#cashierCategoryDock.cashier-market-dock .cashier-category-lane{display:contents!important}
+#cashierCategoryDock.cashier-market-dock{padding-top:4px!important;padding-bottom:4px!important}
+#view.cashier-market-view>.notice.cashier-market-help{display:none!important}
+#view.cashier-market-view>.page-head{margin:0 0 10px!important;min-height:0!important;align-items:center!important}
+#view.cashier-market-view>.page-head p{display:none!important}
+#view.cashier-market-view>.page-head h1{display:none!important}
+#view.cashier-market-view>.page-head h1{font-size:20px!important;margin:0!important}
+#view.cashier-market-view>.page-head .toolbar .btn{min-height:34px;padding:5px 12px;font-size:13px}
+#view.cashier-market-view .pos-card>small,#view.cashier-market-view .pos-card>.demand-badge{display:none!important}
+#view.cashier-market-view .cashier-scan-status:empty{display:none!important}
+#view.cashier-market-view .pos-card .pos-card-stock{font-size:11.5px;color:#6b8193}
+#view.cashier-market-view .pos-card .pos-card-price{font-weight:800;color:#0f7d72}
+#view.cashier-market-view .pos-card strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#view.cashier-market-view .pos-card.ha-in-cart{border-color:#159a8c!important;box-shadow:0 0 0 2px rgba(21,154,140,.2)!important;position:relative}
+#view.cashier-market-view .pos-card .ha-cart-q{position:absolute;top:6px;left:6px;z-index:1;background:#159a8c;color:#fff;border-radius:999px;min-width:24px;height:24px;padding:0 6px;display:grid;place-items:center;font-weight:800;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+@media (min-width:1000px){
+ #view.cashier-market-view{padding-top:12px!important}
+ #view.cashier-market-view .cashier-layout--market{display:grid!important;grid-template-columns:minmax(0,1fr) 380px!important;gap:14px!important;align-items:start!important}
+ #view.cashier-market-view .cashier-products>.toolbar{display:flex!important;gap:8px!important;align-items:center!important}
+ #view.cashier-market-view #cashierScan{flex:1;min-height:44px;font-size:15px;border-width:1.5px;border-color:#159a8c}
+ #view.cashier-market-view #cashierWarehouse{flex:0 0 190px;order:3}
+ #view.cashier-market-view .cashier-product-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))!important;gap:10px!important}
+ #view.cashier-market-view .pos-card{padding:8px!important;border-radius:14px!important;gap:3px!important;min-height:0!important}
+ #view.cashier-market-view .pos-card img{height:78px!important;width:100%!important;object-fit:cover;border-radius:10px}
+ #view.cashier-market-view .cashier-layout--market>.cashier-cart{position:sticky!important;top:calc(var(--ha-topbar-height,57px) + var(--ha-sticky-navigation-height,0px) + 10px)!important;
+  min-height:300px;display:flex!important;flex-direction:column!important;border-radius:16px!important;padding:0!important;overflow:hidden}
+ #view.cashier-market-view .cashier-cart>.panel-head{padding:12px 14px!important;margin:0!important;border-bottom:1px solid #dfe7ec}
+ #view.cashier-market-view .cashier-cart>.cashier-cart-list{flex:1 1 auto!important;overflow:auto!important;max-height:none!important;padding:4px 14px!important;min-height:0}
+ #view.cashier-market-view .cashier-cart-row{padding:8px 0!important;margin:0!important;min-height:0!important;border:0!important;border-bottom:1px dashed #dfe7ec!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+ #view.cashier-market-view .cashier-cart-row strong{font-size:14px}
+ #view.cashier-market-view>.page-head h1{display:none!important}
+ #view.cashier-market-view>.page-head{justify-content:flex-end!important}
+ #view.cashier-market-view .cashier-cart>.cashier-total{padding:12px 14px 4px!important;margin:0!important;border-top:1px solid #dfe7ec;background:#fbfdfd;font-size:22px!important}
+ #view.cashier-market-view .cashier-cart>.cashier-total strong{font-size:26px!important;font-weight:800}
+ #view.cashier-market-view .cashier-cart>.cashier-checkout-actions{padding:8px 14px 14px!important;margin:0!important;background:#fbfdfd}
+ #view.cashier-market-view .cashier-cart>.cashier-checkout-actions .btn{width:100%;min-height:54px;font-size:19px;border-radius:14px}
+}
+</style>
+<script>
+/* Market cashier redesign glue: the barcode box also filters by name (the old name box is hidden),
+   and cards show how many of each item are already in the cart. Adding/checkout handlers are untouched. */
+(()=>{
+ let bound=null;
+ function sync(){
+  const view=document.getElementById('view');if(!view||!view.classList.contains('cashier-market-view'))return;
+  const scan=document.getElementById('cashierScan'),search=document.getElementById('cashierSearch');
+  if(scan&&search&&bound!==scan){
+   bound=scan;scan.placeholder='ابحث بالاسم أو امسح الباركود…';
+   if(search.value&&!scan.value)scan.value=search.value;
+   scan.addEventListener('input',()=>{const v=scan.value;if(search.value!==v){search.value=v;search.dispatchEvent(new Event('input',{bubbles:true}));}});
+  }
+  if(scan&&search&&!scan.value&&search.value){search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));}
+  const qty=new Map();
+  for(const b of view.querySelectorAll('.cashier-cart [data-cashier-minus]')){const n=+(b.parentElement?.querySelector('b')?.textContent||0);qty.set(b.dataset.cashierMinus,n);}
+  for(const card of view.querySelectorAll('.pos-card[data-cashier-add]')){
+   const n=qty.get(card.dataset.cashierAdd)||0;card.classList.toggle('ha-in-cart',n>0);
+   let badge=card.querySelector('.ha-cart-q');
+   if(n>0){if(!badge){badge=document.createElement('span');badge.className='ha-cart-q';card.prepend(badge);}if(badge.textContent!==String(n))badge.textContent=String(n);}else if(badge)badge.remove();
+  }
+ }
+ const view=document.getElementById('view');
+ if(view&&typeof MutationObserver==='function'){let q=false;new MutationObserver(()=>{if(!q){q=true;requestAnimationFrame(()=>{q=false;sync();});}}).observe(view,{childList:true,subtree:true});}
+ document.addEventListener('click',()=>setTimeout(sync,0),true);
+ sync();
+})();
+</script>
+<style id="ha-market-redesign-sales">
+/* Market sales list redesign: visual only. */
+#view.ha-market-sales>.page-head{align-items:center!important;gap:8px!important;flex-wrap:wrap;margin-bottom:12px!important}
+#view.ha-market-sales>.page-head>div:first-child{flex:1 1 auto}
+#view.ha-market-sales>.page-head h1{font-size:22px!important;margin:0!important}
+#view.ha-market-sales>.page-head p{font-size:12.5px!important;margin:2px 0 0!important}
+#view.ha-market-sales>.page-head>.btn{min-height:38px;padding:7px 14px;font-size:14px}
+#view.ha-market-sales>.page-head>.btn:not(.secondary){order:9;box-shadow:0 6px 16px rgba(21,154,140,.25)}
+body:has(#view.ha-market-sales) #invoiceReviewBanner{display:none!important}
+#view.ha-market-sales>.cards{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin-bottom:12px!important}
+#view.ha-market-sales>.cards .stat{min-height:0!important;padding:10px 14px!important;border-radius:14px!important;box-shadow:none!important;border:1px solid #dfe7ec!important;overflow:hidden}
+#view.ha-market-sales>.cards .stat::before,#view.ha-market-sales>.cards .stat::after{display:none!important}
+#view.ha-market-sales>.cards .stat .label{font-size:12.5px!important;margin:0!important}
+#view.ha-market-sales>.cards .stat .value{font-size:20px!important;margin:2px 0 0!important}
+#view.ha-market-sales>.cards .stat .change{display:none!important}
+#view.ha-market-sales>.cards .stat:nth-child(3) .value{color:#b7791f!important}
+#view.ha-market-sales>.panel{padding:12px!important}
+#view.ha-market-sales>.panel>.toolbar{display:flex!important;flex-wrap:wrap;gap:8px!important;align-items:center!important;margin-bottom:10px!important}
+#view.ha-market-sales>.panel>.toolbar #docSearch{flex:1 1 260px;min-height:40px}
+#view.ha-market-sales>.panel>.toolbar .date-dmy-wrap{flex:0 0 220px!important;width:220px!important}
+#view.ha-market-sales .ha-sales-seg{display:flex;gap:2px;background:#fff;border:1px solid #dfe7ec;border-radius:12px;padding:3px;flex:0 0 auto;overflow-x:auto;max-width:100%}
+#view.ha-market-sales .ha-sales-seg button{border:0;background:transparent;border-radius:9px;padding:6px 12px;font:inherit;font-size:13.5px;white-space:nowrap;cursor:pointer;color:#18384b}
+#view.ha-market-sales .ha-sales-seg button.on{background:#102a43;color:#fff}
+#view.ha-market-sales .ha-sales-seg b{font-weight:400;opacity:.75;margin-inline-start:4px}
+#view.ha-market-sales tr.ha-seg-hide{display:none!important}
+@media (min-width:901px){
+ #view.ha-market-sales td{padding-top:8px!important;padding-bottom:8px!important;vertical-align:middle}
+ #view.ha-market-sales>.panel table{table-layout:auto!important;width:100%!important}
+ #view.ha-market-sales td[data-label="إجراء"]{width:1%}
+ #view.ha-market-sales td[data-label="إجراء"] .actions{display:flex!important;flex-wrap:nowrap!important;gap:4px!important}
+ #view.ha-market-sales td[data-label="إجراء"] .actions button{padding:4px 9px!important;font-size:12.5px!important;min-height:30px!important;white-space:nowrap}
+ #view.ha-market-sales td[data-label="البيان"]{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6b8193;font-size:13px}
+ #view.ha-market-sales td[data-label="الزبون"]{max-width:170px}
+}
+@media (max-width:900px){
+ #view.ha-market-sales>.cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #view.ha-market-sales>.page-head>.btn:not(.secondary){position:fixed;bottom:calc(var(--ha-cashier-bottom-height,56px) + 14px);inset-inline-start:14px;z-index:30;min-height:50px;border-radius:16px;padding:10px 18px}
+}
+</style>
+<script>
+/* Market sales list glue: tag the page, move the "detailed statement" button into the header,
+   and add a status filter that only hides rows on screen. */
+(()=>{
+ const view=document.getElementById('view');if(!view)return;
+ let segValue='all';
+ const num=t=>+(String(t||'').replace(/[^\d.-]/g,''))||0;
+ function apply(){
+  const on=window.HA_APP_PAGE?.()==='sales'&&window.HA_APP_MODULE_TYPE==='market';
+  view.classList.toggle('ha-market-sales',!!on);
+  if(!on)return;
+  const head=view.querySelector(':scope>.page-head'),ds=view.querySelector(':scope>button[data-ds-register]');
+  if(head&&ds&&ds.parentElement!==head){ds.classList.add('secondary');head.append(ds);}
+  const table=view.querySelector(':scope>.panel table'),toolbar=view.querySelector(':scope>.panel>.toolbar');
+  if(!table||!toolbar)return;
+  const heads=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+  const iDue=heads.indexOf('المتبقي'),iMode=heads.indexOf('طريقة السداد');
+  const rows=[...table.querySelectorAll('tbody tr')].filter(r=>r.cells.length>2);
+  const kind=r=>{const due=iDue>=0?num(r.cells[iDue]?.textContent):0,mode=iMode>=0?r.cells[iMode]?.textContent.trim():'';return {due,mode};};
+  const tests={all:()=>true,paid:k=>k.due<=0,open:k=>k.due>0,credit:k=>k.due>0&&/آجل/.test(k.mode),inst:k=>/قسط|أقساط/.test(k.mode)};
+  const labels=[['all','الكل'],['paid','مسددة'],['open','غير مسددة'],['credit','آجل'],['inst','أقساط']];
+  let seg=toolbar.querySelector('.ha-sales-seg');
+  if(!seg){seg=document.createElement('div');seg.className='ha-sales-seg';seg.setAttribute('role','group');seg.setAttribute('aria-label','فلترة الفواتير');toolbar.append(seg);
+   seg.addEventListener('click',e=>{const b=e.target.closest('button[data-seg]');if(!b)return;segValue=b.dataset.seg;apply();});}
+  const counts=Object.fromEntries(labels.map(([k])=>[k,rows.filter(r=>tests[k](kind(r))).length]));
+  const html=labels.map(([k,t])=>`<button type="button" data-seg="${k}" class="${k===segValue?'on':''}">${t}<b>${counts[k]}</b></button>`).join('');
+  if(seg.innerHTML!==html)seg.innerHTML=html;
+  for(const r of rows){const hide=!tests[segValue](kind(r));if(r.classList.contains('ha-seg-hide')!==hide)r.classList.toggle('ha-seg-hide',hide);}
+ }
+ let q=false;const schedule=()=>{if(!q){q=true;requestAnimationFrame(()=>{q=false;apply();});}};
+ if(typeof MutationObserver==='function')new MutationObserver(schedule).observe(view,{childList:true,subtree:true});
+ window.addEventListener('popstate',schedule);document.addEventListener('click',()=>setTimeout(schedule,0),true);
+ schedule();
+})();
+</script>
+<style id="ha-market-redesign-invoice">
+/* Market invoice form redesign: the same inputs are only regrouped inside #docForm (main column + summary side). */
+#docForm.ha-doc2 .ha-doc2-head{display:grid;grid-template-columns:1fr 1.6fr 1fr 1.1fr;gap:10px;background:#fff;border:1px solid #dfe7ec;border-radius:14px;padding:12px;margin:0}
+#docForm.ha-doc2 .ha-doc2-head .field{margin:0!important}
+#docForm.ha-doc2 .field label{font-size:12.5px;margin-bottom:4px}
+#docForm.ha-doc2 :is(input,select).input,#docForm.ha-doc2 .field :is(input,select){min-height:40px}
+#docForm.ha-doc2 .ha-doc2-items{background:#fff;border:1px solid #dfe7ec;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+#docForm.ha-doc2 .ha-doc2-items>div:first-child{display:flex;justify-content:space-between;align-items:center}
+#docForm.ha-doc2 #docLines .doc-line{padding:4px 0;border-bottom:1px dashed #e3ebf0}
+#docForm.ha-doc2 #docLines .doc-line :is(input,select){min-height:38px}
+#docForm.ha-doc2 .pos-picker{border:1px dashed #b9d9d4;border-radius:14px;background:#f8fcfb;padding:10px 12px;margin:0}
+#docForm.ha-doc2 .pos-picker .pos-picker-head{margin:0}
+#docForm.ha-doc2 .pos-picker:not(.ha-open) :is(.cashier-category-row,#posProductGrid,.pos-grid){display:none!important}
+#docForm.ha-doc2 .ha-picker-toggle{border:0;background:transparent;color:#0f7d72;font:inherit;font-weight:700;cursor:pointer;padding:4px 0}
+#docForm.ha-doc2 .ha-doc2-side{background:#fff;border:1px solid #dfe7ec;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+#docForm.ha-doc2 .ha-doc2-side .field{margin:0!important}
+#docForm.ha-doc2 .ha-doc2-side .summary-strip{display:flex!important;flex-direction:column!important;gap:6px!important;margin:0!important;background:transparent!important;padding:0!important;border:0!important}
+#docForm.ha-doc2 .ha-doc2-side .summary-strip>div{display:flex!important;justify-content:space-between!important;align-items:baseline;background:transparent!important;border:0!important;padding:0!important;min-height:0!important;box-shadow:none!important}
+#docForm.ha-doc2 .ha-doc2-side .summary-strip small{font-size:13.5px;color:#6b8193}
+#docForm.ha-doc2 .ha-doc2-side .summary-strip strong{font-size:15px}
+#docForm.ha-doc2 .ha-doc2-side .summary-strip>div:has(#docTotal){order:9;border-top:1px solid #dfe7ec!important;padding-top:10px!important;margin-top:4px}
+#docForm.ha-doc2 .ha-doc2-side .summary-strip>div:has(#docRemaining){order:10}
+#docForm.ha-doc2 .ha-doc2-side #docTotal{font-size:26px!important;font-weight:800;color:#102a43}
+#docForm.ha-doc2 .ha-doc2-side .ha-doc2-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#docForm.ha-doc2 .ha-doc2-side>.notice{font-size:12px;padding:8px 10px;margin:0}
+#docForm.ha-doc2 .ha-doc2-side>.form-actions{display:flex!important;flex-direction:column-reverse!important;gap:8px!important;margin:0!important}
+#docForm.ha-doc2 .ha-doc2-side>.form-actions .btn{width:100%;min-height:42px}
+#docForm.ha-doc2 .ha-doc2-side>.form-actions .btn:not(.secondary){min-height:54px;font-size:18px;border-radius:14px}
+#docForm.ha-doc2 .ha-doc2-mtotal{display:none}
+#docForm.ha-doc2 .ha-doc2-mtotal small{color:#6b8193;font-size:12px}
+#docForm.ha-doc2 .ha-doc2-mtotal b{font-size:21px;font-weight:800}
+@media (min-width:1000px){
+ #docForm.ha-doc2{display:grid!important;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+ #docForm.ha-doc2 .ha-doc2-main{display:flex;flex-direction:column;gap:12px;min-width:0}
+ #docForm.ha-doc2 .ha-doc2-side{position:sticky;top:8px;overflow:auto;padding-bottom:0}
+ #docForm.ha-doc2 .ha-doc2-side>.form-actions{position:sticky;bottom:0;background:#fff;padding:8px 0 12px!important;margin-top:auto!important;box-shadow:0 -10px 14px -8px rgba(16,42,67,.12)}
+}
+@media (max-width:999px){
+ #docForm.ha-doc2{display:flex!important;flex-direction:column;gap:10px}
+ #docForm.ha-doc2 .ha-doc2-main{display:flex;flex-direction:column;gap:10px}
+ #docForm.ha-doc2 .ha-doc2-head{grid-template-columns:1fr 1fr}
+ #docForm.ha-doc2 .ha-doc2-head .field:has([name=party]){grid-column:1/-1}
+ #docForm.ha-doc2 #docLines .doc-line{display:grid!important;grid-template-columns:1fr 1fr 1fr auto!important;gap:6px!important;align-items:center}
+ #docForm.ha-doc2 #docLines .doc-line>[name=productId],#docForm.ha-doc2 #docLines .doc-line>[name=item]{grid-column:1/-1}
+ #docForm.ha-doc2 #docLines .doc-line>:is(small,.hint,div:not([class])){grid-column:1/-1}
+ #docForm.ha-doc2 .ha-doc2-items>.line-row.hint{display:none!important}
+ #docForm.ha-doc2{padding-bottom:96px}
+ #docForm.ha-doc2 .ha-doc2-side>.form-actions{position:fixed!important;left:0;right:0;bottom:var(--ha-cashier-bottom-height,56px);z-index:40;background:#fff;padding:8px 12px 10px!important;box-shadow:0 -8px 20px rgba(16,42,67,.12);flex-direction:row-reverse!important;align-items:center}
+ #docForm.ha-doc2 .ha-doc2-side>.form-actions .btn{width:auto;flex:0 0 auto}
+ #docForm.ha-doc2 .ha-doc2-side>.form-actions .btn:not(.secondary){flex:0 0 auto;padding:10px 18px}
+ #docForm.ha-doc2 .ha-doc2-side>.form-actions .ha-doc2-mtotal{display:flex!important;flex-direction:column;flex:1;text-align:right}
+
+}
+</style>
+<script>
+/* Market invoice form glue: regroup #docForm once when it opens (market module only). Inputs, ids and listeners stay the same. */
+(()=>{
+ function build(form){
+  if(!form||form.classList.contains('ha-doc2')||window.HA_APP_MODULE_TYPE!=='market')return;
+  const grid=form.querySelector(':scope>.form-grid'),lines=form.querySelector(':scope>#docLines'),strip=form.querySelector(':scope>.summary-strip'),actions=form.querySelector(':scope>.form-actions');
+  if(!grid||!lines||!strip||!actions)return;
+  const field=name=>form.querySelector(`[name="${name}"]`)?.closest('.field');
+  const main=document.createElement('div');main.className='ha-doc2-main';
+  const side=document.createElement('aside');side.className='ha-doc2-side';
+  const head=document.createElement('div');head.className='ha-doc2-head';
+  for(const n of ['date','party','warehouseId','number']){const f=field(n);if(f)head.append(f);}
+  const items=document.createElement('div');items.className='ha-doc2-items';
+  const itemsHead=lines.previousElementSibling?.classList.contains('line-row')?lines.previousElementSibling:null;
+  const itemsTitle=itemsHead?.previousElementSibling&&itemsHead.previousElementSibling.querySelector('#addDocLine')?itemsHead.previousElementSibling:form.querySelector('#addDocLine')?.parentElement;
+  if(itemsTitle&&itemsTitle.parentElement===form)items.append(itemsTitle);
+  if(itemsHead)items.append(itemsHead);
+  items.append(lines);
+  const picker=form.querySelector(':scope>.pos-picker');
+  if(picker){const tools=picker.querySelector('.pos-picker-head');const t=document.createElement('button');t.type='button';t.className='ha-picker-toggle';t.textContent='▾ عرض كل الأصناف بالصور';
+   t.addEventListener('click',()=>{const open=picker.classList.toggle('ha-open');t.textContent=open?'▴ إخفاء قائمة الأصناف':'▾ عرض كل الأصناف بالصور';});
+   (tools||picker).after(t);}
+  form.prepend(main,side);
+  main.append(head,items);if(picker)main.append(picker);
+  side.append(strip);
+  const pair=(a,b)=>{const fa=field(a),fb=field(b);if(fa&&fb){const d=document.createElement('div');d.className='ha-doc2-pair';d.append(fa,fb);return d;}return fa||fb||null;};
+  for(const el of [field('paymentMode'),field('cash'),form.querySelector('#firstDueField'),form.querySelector('#downField'),form.querySelector('#installmentFields'),pair('discount','taxRate'),field('memo')])if(el)side.append(el);
+  for(const el of [...form.children])if(el!==main&&el!==side&&el!==grid){if(el.classList.contains('notice'))side.append(el);}
+  side.append(actions);
+  for(const el of [...grid.children])side.insertBefore(el,actions);
+  if(!grid.children.length)grid.remove();
+  const mt=document.createElement('div');mt.className='ha-doc2-mtotal';mt.innerHTML='<small>الإجمالي</small><b></b>';actions.append(mt);
+  const totalEl=form.querySelector('#docTotal'),syncTotal=()=>{const t=totalEl?.textContent||'';const b=mt.querySelector('b');if(b.textContent!==t)b.textContent=t;};
+  syncTotal();if(totalEl&&typeof MutationObserver==='function')new MutationObserver(syncTotal).observe(totalEl,{childList:true,characterData:true,subtree:true});
+  form.classList.add('ha-doc2');
+  const fit=()=>{if(!side.isConnected)return;if(innerWidth<1000){side.style.maxHeight='';return;}const bar=document.getElementById('appBottomShortcuts'),barTop=bar&&bar.getBoundingClientRect().height?bar.getBoundingClientRect().top:innerHeight;const top=Math.max(side.getBoundingClientRect().top,0);const h=Math.max(320,Math.floor(barTop-top-10));if(side.style.maxHeight!==h+'px')side.style.maxHeight=h+'px';};
+  fit();addEventListener('resize',fit);document.addEventListener('scroll',fit,true);const timer=setInterval(()=>{if(!side.isConnected){clearInterval(timer);removeEventListener('resize',fit);document.removeEventListener('scroll',fit,true);return;}fit();},500);
+ }
+ const scan=()=>build(document.getElementById('docForm'));
+ let q=false;if(typeof MutationObserver==='function')new MutationObserver(()=>{if(!q){q=true;requestAnimationFrame(()=>{q=false;scan();});}}).observe(document.body,{childList:true,subtree:true});
+ scan();
 })();
 </script>
 <style id="ha-processor-invoice-grid2">
