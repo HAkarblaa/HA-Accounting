@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261219-auto-time-v203';
+  const build = '20261220-market-redesign-v204';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
