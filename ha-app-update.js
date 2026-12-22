@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261222-barcode-labels-v205';
+  const build = '20261222-serial-tool-v206';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
