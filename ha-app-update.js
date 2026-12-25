@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261222-serial-tool-v206';
+  const build = '20261225-returns-delete-v207';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
