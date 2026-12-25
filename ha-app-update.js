@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261225-returns-delete-v207';
+  const build = '20261225-market-sync-merge-v208';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;

@@ -976,7 +976,7 @@ function mergeEngineering(base,local,remote,merged,conflicts,answers){
 function mergeCommercial(base,local,remote,answers){
  const eq=(a,b)=>stableJson(a)===stableJson(b),arr=x=>Array.isArray(x)?x:[],map=x=>new Map(arr(x).map(v=>[String(v?.id),v]));
  const keys=(...sources)=>new Set(sources.flatMap(x=>Object.keys(x||{})));
- const conflicts=new Set(),problems=[],merged={},replay=[new Set(),new Set()];
+ const conflicts=new Set(),problems=[],merged={},replay=[new Set(),new Set()],notices=[];
  const labels={products:'الأصناف',documents:'فواتير الأسواق',docs:'فواتير المعالجات',entries:'القيود والسندات',contacts:'الزبائن والمجهزون',sharedReturnsRecords:'المرتجعات',sharedReturnGroups:'مجموعات المرتجعات',returns:'مرتجعات المعالجات',generalReturns:'المرتجعات العامة',stockMovements:'حركة المخزون',batchAdjustments:'تسويات الدفعات',simpleExpenses:'المصروفات',simpleStocktakes:'الجرد',partners:'الشركاء',transactions:'حركات الشركاء',distributions:'توزيعات الأرباح',plans:'الخطط',representatives:'المندوبون',quotes:'عروض الأسعار',warehouses:'المخازن',employees:'الموظفون',company:'بيانات الشركة',cashierShifts:'ورديات الكاشير',processorData:'المعالجات',partnership:'الشراكة',generalPartnerBooks:'دفاتر الشركاء'};
  function warn(code,label,left,right,allow=false,info=''){
   const pick=allow&&answers?.get(code);
@@ -1084,6 +1084,27 @@ function mergeCommercial(base,local,remote,answers){
   return [...new Set([...before.keys(),...after.keys()])].filter(id=>!eq(before.get(id),after.get(id))).map(id=>[before.get(id),after.get(id)]);
  };
  if(merged.processorData)merged.processorData={...merged.processorData};
+ function marketRecompute(id,p,u,v,name){
+  try{
+   if(!p||!u||!v||typeof window.HA_REPLAY_SYNC_STOCK!=='function')return false;
+   const target=arr(merged.products).find(x=>String(x.id)===id);
+   if(!target)return false;
+   // Opening balance fields merge three-way; a real clash on them still needs review.
+   for(const k of ['openingQty','openingCost','openingWarehouseId']){
+    let value;
+    if(eq(u[k],v[k])||eq(p[k],v[k]))value=u[k];
+    else if(eq(p[k],u[k]))value=v[k];
+    else return false;
+    if(value===undefined)delete target[k];else target[k]=value;
+   }
+   const last=eq(p.lastPurchaseCost,u.lastPurchaseCost)?v.lastPurchaseCost:u.lastPurchaseCost;
+   if(last===undefined)delete target.lastPurchaseCost;else target.lastPurchaseCost=last;
+   const shortage=window.HA_REPLAY_SYNC_STOCK(merged,id,false,true);
+   if(!Number.isFinite(+target.qty)||!Number.isFinite(+target.cost))return false;
+   if(shortage)notices.push({id,name,qty:+target.qty});
+   return true;
+  }catch{return false;}
+ }
  for(const mode of [0,1]){
   const [b,l,r,m]=[base,local,remote,merged].map(x=>mode?x.processorData||{}:x);
   const docs=mode?'docs':'documents',moves=mode?'batchAdjustments':'stockMovements';
@@ -1167,10 +1188,15 @@ function mergeCommercial(base,local,remote,answers){
     window.HA_REPLAY_SYNC_STOCK(m,id,!!mode);
     const actual=m.products.find(x=>String(x.id)===id);
     if(!Number.isFinite(actual.qty)||Math.abs(actual.qty-expected)>.0005||!Number.isFinite(actual.cost))throw Error();
-   }catch{warn('stock'+mode+id,'مراجعة مخزون · '+name,u,v,false,'الرصيد غير كافٍ أو تعذّر التحقق من كميات الحركات وكلفتها.');}
+   }catch{
+    // Market books derive stock from movements: when both devices touched the same item,
+    // keep every movement from both sides and recompute the balance instead of stopping sync.
+    if(!mode&&marketRecompute(id,p,u,v,name))continue;
+    warn('stock'+mode+id,'مراجعة مخزون · '+name,u,v,false,'الرصيد غير كافٍ أو تعذّر التحقق من كميات الحركات وكلفتها.');
+   }
   }
  }
- return {data:merged,conflicts:[...conflicts],problems};
+ return {data:merged,conflicts:[...conflicts],problems,notices};
 }
 function mergeWorkspaces(base,local,remote,answers){
  if(['market','processor','full'].includes(moduleType))return mergeCommercial(base,local,remote,answers);
@@ -1404,6 +1430,7 @@ async function writeWorkspace(user,data,{signal,attempt=0,decision}={}){
      throw Error('تغيّرت بيانات الجهاز أثناء الدمج. أعد تحديث البيانات.');
    }
    outgoing=result.data;mergedRemote=true;
+   if(result.notices?.length)setTimeout(()=>showSyncToast('تمت المزامنة وجمعنا حركات الجهازين. تنبيه: الكمية صارت بالسالب · '+result.notices.map(n=>n.name+' ('+n.qty+')').join('، ')+'. راجع المخزون.'),2500);
   }
  }else if(baseRevision){workspaceStorage.setItem(pendingKey(user.id),'1');throw new Error('نسخة السحابة غير موجودة بعد مزامنة سابقة. بقيت البيانات محلياً ولم نرفعها فوق نسخة غير معروفة.');}
  outgoing={...outgoing,documents:(outgoing.documents||[]).map(d=>({...d,syncStatus:'synced'})),

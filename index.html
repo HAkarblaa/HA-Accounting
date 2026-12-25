@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20261225-returns-delete-v207">
+<meta name="ha-app-build" content="20261225-market-sync-merge-v208">
 <script src="./ha-workspace-storage.js?v=198"></script>
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
@@ -10001,7 +10001,7 @@ function invoiceWarehouseStockView(){
  invoiceWarehouseCache={state,revision:uiFormSaveRevision,moves:state.stockMovements,products:state.products,view};
  return view;
 }
-function warehouseOptions(selected=defaultWarehouseId){return state.warehouses.map(w=>`<option value="${esc(w.id)}" ${w.id===selected?'selected':''}>${esc(w.name)}</option>`).join('')} function warehouseManager(){let rows=state.warehouses.map(w=>`<div class="category-manage-row"><span class="category-color-dot" style="background:#00a896"></span><b>${esc(w.name)}</b><small>${state.products.reduce((n,p)=>n+warehouseStock(p.id,w.id),0)} وحدة</small><button type="button" class="btn secondary small" data-rename-warehouse="${esc(w.id)}">تعديل الاسم</button></div>`).join('');openModal('إدارة المخازن',`<div class="notice">أضف مخازن متعددة، ووزع البضاعة بينها من حركات التحويل. لا يُحذف المخزن للحفاظ على سجل الحركات.</div><form id="warehouseForm" class="category-form"><input type="hidden" name="id"><div class="field"><label>اسم المخزن</label><input name="name" required maxlength=50 placeholder="مثال: مخزن الفرع"></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إغلاق</button><button class="btn">＋ إضافة مخزن</button></div></form><div class="category-manage-list">${rows}</div>`);document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();document.getElementById('warehouseForm').onsubmit=e=>{e.preventDefault();let name=new FormData(e.currentTarget).get('name').trim();if(!name)return;if(state.warehouses.some(w=>w.name.toLowerCase()===name.toLowerCase())){alert('اسم المخزن موجود مسبقاً.');return;}state.warehouses.push({id:'warehouse-'+uid(),name});save();document.getElementById('modal').close();render();warehouseManager();};} function warehouseRename(id){let w=state.warehouses.find(x=>x.id===id);if(!w)return;let name=prompt('اكتب الاسم الجديد للمخزن:',w.name);if(name===null)return;name=name.trim();if(!name)return;if(state.warehouses.some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase())){alert('اسم المخزن موجود مسبقاً.');return;}w.name=name;save();document.getElementById('modal').close();render();warehouseManager();}window.HA_REPLAY_SYNC_STOCK=(book,id,processor)=>{
+function warehouseOptions(selected=defaultWarehouseId){return state.warehouses.map(w=>`<option value="${esc(w.id)}" ${w.id===selected?'selected':''}>${esc(w.name)}</option>`).join('')} function warehouseManager(){let rows=state.warehouses.map(w=>`<div class="category-manage-row"><span class="category-color-dot" style="background:#00a896"></span><b>${esc(w.name)}</b><small>${state.products.reduce((n,p)=>n+warehouseStock(p.id,w.id),0)} وحدة</small><button type="button" class="btn secondary small" data-rename-warehouse="${esc(w.id)}">تعديل الاسم</button></div>`).join('');openModal('إدارة المخازن',`<div class="notice">أضف مخازن متعددة، ووزع البضاعة بينها من حركات التحويل. لا يُحذف المخزن للحفاظ على سجل الحركات.</div><form id="warehouseForm" class="category-form"><input type="hidden" name="id"><div class="field"><label>اسم المخزن</label><input name="name" required maxlength=50 placeholder="مثال: مخزن الفرع"></div><div class="form-actions"><button type="button" class="btn secondary" id="cancelModal">إغلاق</button><button class="btn">＋ إضافة مخزن</button></div></form><div class="category-manage-list">${rows}</div>`);document.getElementById('cancelModal').onclick=()=>document.getElementById('modal').close();document.getElementById('warehouseForm').onsubmit=e=>{e.preventDefault();let name=new FormData(e.currentTarget).get('name').trim();if(!name)return;if(state.warehouses.some(w=>w.name.toLowerCase()===name.toLowerCase())){alert('اسم المخزن موجود مسبقاً.');return;}state.warehouses.push({id:'warehouse-'+uid(),name});save();document.getElementById('modal').close();render();warehouseManager();};} function warehouseRename(id){let w=state.warehouses.find(x=>x.id===id);if(!w)return;let name=prompt('اكتب الاسم الجديد للمخزن:',w.name);if(name===null)return;name=name.trim();if(!name)return;if(state.warehouses.some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase())){alert('اسم المخزن موجود مسبقاً.');return;}w.name=name;save();document.getElementById('modal').close();render();warehouseManager();}window.HA_REPLAY_SYNC_STOCK=(book,id,processor,allowShortage=false)=>{
  const product=book.products.find(p=>String(p.id)===id);
  if(!product)throw Error('الصنف غير موجود');
  if(processor){
@@ -10015,8 +10015,11 @@ function warehouseOptions(selected=defaultWarehouseId){return state.warehouses.m
    for(const w of new Set([m.warehouseId||defaultWarehouseId,m.fromWarehouseId||defaultWarehouseId,m.toWarehouseId].filter(Boolean)))
     balances.set(w,(balances.get(w)||0)+movementWarehouseDelta(m,w));
   }
-  if([...balances.values()].some(q=>!Number.isFinite(q)||q<-.0005))throw Error('عجز بالمخزن');
+  if([...balances.values()].some(q=>!Number.isFinite(q)))throw Error('رصيد غير صالح');
+  const shortage=[...balances.values()].some(q=>q<-.0005);
+  if(shortage&&!allowShortage)throw Error('عجز بالمخزن');
   replayMarketStock(product.id,book);
+  return shortage;
  }
 };
 function recalcStock(productId){return replayMarketStock(productId,state);}
@@ -12107,7 +12110,7 @@ adminDemoSeedReturns();document.getElementById('today').textContent=new Date().t
 <script defer src="./supabase-config.js"></script>
 <script defer src="./ha-invoice-product-suggestions.js?v=139-return-product-search"></script>
 <script defer src="./ha-staff.js?v=133-staff-full"></script>
-<script defer src="./auth-client.js?v=198-workspace-storage"></script>
+<script defer src="./auth-client.js?v=208-market-sync"></script>
 <script src="./ha-invoice-trash.js?v=1"></script>
 <script defer src="./ha-app-update.js?v=198"></script>
 <script>
