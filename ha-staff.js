@@ -64,6 +64,25 @@ const style=document.createElement('style');style.textContent=`body.ha-staff-mod
  .ha-staff-shell form :is(input,select,textarea){box-sizing:border-box;width:100%}
  .ha-staff-shell .ha-staff-line{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* tidy layout v2 */
+.ha-staff-shell .ha-staff-dashboard{grid-template-columns:minmax(0,1fr)!important;width:100%}
+.ha-staff-wrap{margin-inline:auto}
+.ha-staff-actions{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}
+.ha-staff-shell .ha-staff-actions button{min-height:62px}
+.ha-staff-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.ha-staff-tabs::-webkit-scrollbar{display:none}
+.ha-staff-shell .ha-staff-tabs button{flex:1 0 auto;white-space:nowrap;font-size:13px}
+.ha-staff-shell .ha-staff-more{border:1px solid #dce7ed;border-radius:10px;padding:8px 12px;background:#f8fbfc}
+.ha-staff-shell .ha-staff-more summary{cursor:pointer;font-weight:700;color:#245469}
+.ha-staff-shell .ha-staff-more[open] summary{margin-bottom:10px}
+.ha-staff-shell form h4{margin:4px 0 0}
+@media (max-width:700px){
+ .ha-staff-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ha-staff-shell .ha-staff-actions button{min-height:54px;gap:3px;font-size:11px}
+ .ha-staff-action-icon{width:20px;height:20px;font-size:13px}
+ .ha-staff-shell .ha-staff-tabs button{flex:0 0 auto;font-size:12px;padding-inline:12px}
+ .ha-staff-shell .ha-staff-header-tools button{min-height:32px}
+}
 `;document.head.appendChild(style);
 let statementContact='',ctx=null,snapshot=null,revision=null,shell=null,ownerPanel=null,refreshing=false,refreshTimer=0,activeForm=false,tab='invoices',editingDraftId=null;
 const client=()=>window.HA_AUTH_CLIENT;
@@ -168,6 +187,24 @@ function bind(){shell.querySelector('[data-logout]').onclick=()=>document.getEle
 function showForm(title,html,onSubmit){const operationId=editingDraftId||newOperationId();editingDraftId=null;activeForm=true;const host=shell.querySelector('#haStaffContent');host.innerHTML=`<section class="ha-staff-panel"><div class="ha-staff-bar"><h3>${esc(title)}</h3><button type="button" data-cancel>رجوع</button></div><form><div data-error class="ha-staff-alert" hidden role="alert"></div>${html}<div><button type="submit" class="ha-staff-primary">حفظ وإرسال</button> <button type="button" data-draft>حفظ كمسودة</button></div></form></section>`;const f=host.querySelector('form');host.querySelector('[data-cancel]').onclick=()=>{activeForm=false;render();};let busy=false;
  async function submit(draft){if(busy)return;busy=true;const b=f.querySelector('[type=submit]');b.disabled=true;try{const command=onSubmit(f);if(!command)return;const saved=await send(command,title,{draft,operationId});if(saved){activeForm=false;render();try{await refresh();status('تم حفظ العملية '+(saved.result?.number||''),true);}catch{if(ctx)status('تم حفظ العملية. حدّث البيانات لعرضها في القائمة.',true);}}else{activeForm=false;render();status('تم حفظ المسودة بهذا الجهاز. لم تُسجّل فاتورة نهائية بعد.',true);}}catch(e){status(e.message,false,f);}finally{busy=false;b.disabled=false;}}
  f.onsubmit=e=>{e.preventDefault();submit(false);};f.querySelector('[data-draft]').onclick=()=>submit(true);return f;}
+// Layout only: hides fields that do not apply to the chosen payment mode and groups extras.
+// Hidden fields keep their values, so the saved command is unchanged.
+function tidyInvoiceForm(f){
+ try{
+  const box=name=>f.elements[name]?.closest('label');
+  const grid=f.querySelector('.ha-staff-grid');if(!grid)return;
+  const extras=['discount','taxRate','deliveryFee','deliveryPaymentStatus'].map(box).filter(Boolean);
+  if(extras.length){
+   const more=document.createElement('details');more.className='ha-staff-more';
+   more.open=extras.some(l=>{const e=l.querySelector('input,select');return e&&e.tagName==='INPUT'&&(+e.value||0)!==0;});
+   more.innerHTML='<summary>خصم · ضريبة · توصيل</summary><div class="ha-staff-grid"></div>';
+   extras.forEach(l=>more.lastElementChild.append(l));grid.after(more);
+  }
+  const mode=f.elements.paymentMode,channel=box('channel'),paid=box('paid'),due=box('firstDue'),count=box('installmentCount');
+  const sync=()=>{const m=mode?.value||'cash';if(paid)paid.hidden=m==='cash';if(due)due.hidden=m==='cash';if(count)count.hidden=m!=='installment';if(channel)channel.hidden=false;};
+  mode?.addEventListener('change',sync);sync();
+ }catch{}
+}
 function invoiceForm(kind,doc=null,restored=null){if(!snapshot)throw Error('دفتر المتجر بعده ما تحمّل. اضغط تحديث البيانات.');if(!snapshot.products.length&&!doc)throw Error('دفتر المتجر ما بيه أصناف للفواتير. راجع صاحب المتجر.');const sale=kind==='sale',data=restored||doc||{},sourceItems=restored?.items||doc?.items||[{}],contacts=snapshot.contacts.filter(c=>c.kind===(sale?'customer':'supplier'));
  const products=new Map(snapshot.products.map(product=>[String(product.id),product]));
  const market=ctx?.moduleType==='market';
@@ -175,6 +212,7 @@ function invoiceForm(kind,doc=null,restored=null){if(!snapshot)throw Error('دف
  const choices=[['','اختَر المادة'],...snapshot.products.map(p=>[p.id,p.sku?p.name+' · '+p.sku:p.name])];
  const html=`<div class="ha-staff-grid">${field(sale?'الزبون':'المجهز',select('contactId',[['','بدون تحديد'],...contacts.map(c=>[c.id,c.name])],data.contactId||data.processorContactId||''))}${field('التاريخ',input('date','date',data.date||today(),'required'))}${engineeringStaff()?projectField(data.projectId):field('المخزن',select('warehouseId',snapshot.warehouses.map(w=>[w.id,w.name]),data.warehouseId))}${field('طريقة الدفع',select('paymentMode',[['cash','نقدي'],...(sale&&!allowed('sales_credit')?[]:[['credit','آجل'],['installment','أقساط']])],data.paymentMode))}${field('الصندوق / المصرف',select('channel',[['cash','الصندوق'],['bank','المصرف']],data.channel||data.paymentChannel))}${field('الدفعة الأولى — للآجل والأقساط',input('paid','number',restored?.paid??doc?.paidAmount??0,'min="0" step="0.01"'))}${field('الخصم',input('discount','number',data.discount||0,`min="0" step="0.01" ${sale&&!allowed('sales_discount')?'readonly':''}`))}${field('الضريبة %',input('taxRate','number',data.taxRate||0,'min="0" max="100" step="0.01"'))}${field('سعر التوصيل',input('deliveryFee','number',data.deliveryFee||0,'min="0" step="0.01"'))}${field('حالة التوصيل',select('deliveryPaymentStatus',[['invoice','حسب الفاتورة'],['paid',sale?'تم الاستلام':'تم الدفع'],['credit','آجل']],data.deliveryPaymentStatus))}${field('تاريخ الاستحقاق / أول قسط',input('firstDue','date',data.firstDue||today()))}${field('عدد الأقساط',input('installmentCount','number',data.installmentCount||1,'min="1" max="60" step="1"'))}</div><h4>المواد والمنتجات</h4><p class="ha-staff-hint">اختَر المادة من القائمة. السعر بالدينار العراقي وللوحدة الأساسية.</p>${suggestionSearch}<div class="ha-staff-lines"></div><button type="button" data-add-line>＋ إضافة مادة</button><div class="ha-staff-alert ha-staff-ok" data-total></div>${field('ملاحظات تظهر على الوصل',`<textarea name="memo" maxlength="1000">${esc(data.memo||'')}</textarea>`)}`;
  const f=showForm((doc?'تعديل':'إضافة')+' فاتورة '+(sale?'بيع':'شراء'),html,form=>{const d=new FormData(form),items=[...form.querySelectorAll('.ha-staff-line')].map(row=>{const p=products.get(row.querySelector('[data-product]').value);if(!p)throw Error('اختَر مادة محفوظة من القائمة.');return{productId:p.id,qty:Number(row.querySelector('[data-qty]').value),price:Number(row.querySelector('[data-price]').value)};});return{action:doc?'invoice.edit':'invoice.create',input:{...(doc?{id:doc.id}:{}),kind,date:d.get('date'),contactId:d.get('contactId'),warehouseId:d.get('warehouseId'),...(engineeringStaff()?{projectId:d.get('projectId')}:{}),paymentMode:d.get('paymentMode'),channel:d.get('channel'),paid:Number(d.get('paid')),discount:Number(d.get('discount')),taxRate:Number(d.get('taxRate')),deliveryFee:Number(d.get('deliveryFee')),deliveryPaymentStatus:d.get('deliveryPaymentStatus'),firstDue:d.get('firstDue'),installmentCount:Number(d.get('installmentCount')),memo:d.get('memo'),items}};});
+ tidyInvoiceForm(f);
  function update(){
  const lines=[...f.querySelectorAll('.ha-staff-line')];
  const rows=lines.map(row=>({id:row.querySelector('[data-product]').value,qty:+row.querySelector('[data-qty]').value||0,hint:row.querySelector('.processor-stock-hint')}));
