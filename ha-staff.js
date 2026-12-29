@@ -83,8 +83,25 @@ const style=document.createElement('style');style.textContent=`body.ha-staff-mod
  .ha-staff-shell .ha-staff-tabs button{flex:0 0 auto;font-size:12px;padding-inline:12px}
  .ha-staff-shell .ha-staff-header-tools button{min-height:32px}
 }
+.ha-staff-shell .ha-staff-more-toggle{display:none}
+@media (max-width:700px){
+ .ha-staff-shortcuts>h3{display:none}
+ .ha-staff-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;padding:8px 10px}
+ .ha-staff-header>div:first-child{min-width:0}
+ .ha-staff-header h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .ha-staff-header p{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .ha-staff-header-tools{width:auto;display:flex;flex-wrap:nowrap;gap:4px}
+ .ha-staff-shell .ha-staff-header-tools button{min-height:34px;min-width:36px;padding:4px 9px;font-size:12px;white-space:nowrap}
+ .ha-staff-tool-text{display:none}
+ .ha-staff-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .ha-staff-shell .ha-staff-actions button{display:flex;justify-content:center;align-items:center;min-height:44px;gap:6px;font-size:12px}
+ .ha-staff-shell .ha-staff-actions button[data-new=sale]{grid-column:1/-1;min-height:52px;font-size:15px;background:#0f8f80;border-color:#0f8f80;color:#fff}
+ .ha-staff-shell .ha-staff-actions button[data-new=sale] .ha-staff-action-icon{background:#ffffff33;color:#fff}
+ .ha-staff-actions:not(.is-open)>button:not(.ha-staff-more-toggle):nth-child(n+5){display:none}
+ .ha-staff-shell .ha-staff-more-toggle{display:flex;grid-column:1/-1;min-height:36px!important;background:transparent!important;border:1px dashed #c6d6e2!important;color:#245469!important;font-weight:600!important}
+}
 `;document.head.appendChild(style);
-let statementContact='',ctx=null,snapshot=null,revision=null,shell=null,ownerPanel=null,refreshing=false,refreshTimer=0,activeForm=false,tab='invoices',editingDraftId=null;
+let moreActions=false,statementContact='',ctx=null,snapshot=null,revision=null,shell=null,ownerPanel=null,refreshing=false,refreshTimer=0,activeForm=false,tab='invoices',editingDraftId=null;
 const client=()=>window.HA_AUTH_CLIENT;
 async function boundedRequest(body){const controller=new AbortController();let timer;try{return await Promise.race([client().functions.invoke('accounting-staff',{body,signal:controller.signal}),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('انتهت مهلة الاتصال. بقيت العملية محفوظة؛ أعد إرسالها بنفس الرقم.'));},20000);})]);}finally{clearTimeout(timer);}}
 async function api(body){if(window.HA_ADMIN_DEMO)throw Error('إدارة الموظفين الحقيقيين غير متاحة داخل مساحة التجربة. ارجع لبياناتك الفعلية.');if(!client())throw Error('تعذر الاتصال. سجل الدخول أولاً.');const result=await boundedRequest(body);let data=result.data;if(result.error){try{data=await result.error.context?.json();}catch{}if(data?.error==='staff_access_denied'||result.error.context?.status===401){const staffRequest=!!ctx;if(staffRequest)window.HA_DENY_STAFF_ACCESS?.();throw Error(staffRequest?'أُوقف الحساب أو انتهى الاشتراك. راجع صاحب المتجر.':'تعذر فتح إدارة الموظفين لهذا الحساب. تحقق من اشتراك صاحب المتجر ثم حاول مجدداً.');}const failure=Error(data?.error==='workspace_conflict'?'تغيّرت بيانات المتجر. حدّث وراجع العملية قبل إرسالها مجدداً.':data?.error||'تعذر الاتصال بخدمة الموظفين. بقيت العملية محفوظة للمحاولة مجدداً.');failure.rejected=[400,403,409].includes(result.error.context?.status);failure.conflict=data?.error==='workspace_conflict';throw failure;}if(data?.error)throw Error(data.error);return data;}
@@ -106,7 +123,7 @@ function projectField(projectId){
 function checks(p={}){return `<div class="ha-staff-checks">${Object.entries(labels).filter(([k])=>!engineeringOwner()||!['sales_return','purchases_return','profit_view'].includes(k)).map(([k,v])=>`<label><input type="checkbox" name="permission" value="${k}" ${p[k]?'checked':''}>${v}</label>`).join('')}</div>`;}
 function permissions(form){const p={};for(const box of form.querySelectorAll('[name=permission]'))p[box.value]=box.checked;return p;}
 function mount(context){const changed=ctx?.userId!==context.userId;ctx=context;if(changed){snapshot=null;revision=null;activeForm=false;}if(!snapshot){try{const cache=JSON.parse(localStorage.getItem(cacheKey())||'null');snapshot=cache?.staffSnapshot||null;revision=cache?.revision||null;}catch{}}
- document.body.classList.add('ha-staff-mode');if(!shell){shell=document.createElement('main');shell.className='ha-staff-shell';shell.dir='rtl';document.body.appendChild(shell);}shell.hidden=false;if(!activeForm)render();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(navigator.onLine&&!activeForm&&document.visibilityState!=='hidden')refresh().catch(()=>{});},45000);}
+ document.body.classList.add('ha-staff-mode');if(!shell){shell=document.createElement('main');shell.className='ha-staff-shell';shell.dir='rtl';document.body.appendChild(shell);shell.addEventListener('click',e=>{const t=e.target.closest('[data-more-actions]');if(!t)return;moreActions=!moreActions;const box=t.closest('.ha-staff-actions');box?.classList.toggle('is-open',moreActions);t.setAttribute('aria-expanded',String(moreActions));t.textContent=moreActions?'إخفاء ▴':'المزيد ▾';});}shell.hidden=false;if(!activeForm)render();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(navigator.onLine&&!activeForm&&document.visibilityState!=='hidden')refresh().catch(()=>{});},45000);}
 function unmount(){document.body.classList.remove('ha-staff-mode');if(shell)shell.hidden=true;clearInterval(refreshTimer);}
 function deny(){unmount();ownerPanel?.remove();ownerPanel=null;ctx=null;snapshot=null;revision=null;}
 async function refresh(){if(!ctx||refreshing)return;if(activeForm)throw Error('احفظ المسودة أو أغلق الفاتورة قبل تحديث البيانات.');if(!navigator.onLine){render();if(!snapshot)status('أول فتح لدفتر المتجر يحتاج إنترنت.');return false;}refreshing=true;try{const result=await api({action:'read'});snapshot=result.snapshot;revision=result.revision;ctx.member=result.member;localStorage.setItem(cacheKey(),JSON.stringify({staffSnapshot:snapshot,revision}));const key='ha-accounting-access:'+ctx.userId;try{const access=JSON.parse(localStorage.getItem(key)||'{}');access.staffContext=ctx;localStorage.setItem(key,JSON.stringify(access));}catch{}render();status('تم تحديث البيانات والصلاحيات.',true);return true;}catch(error){if(ctx)status(error.message);throw error;}finally{refreshing=false;}}
@@ -138,11 +155,11 @@ function render(){
  shell.innerHTML=`<div class="ha-staff-wrap">
  <header class="ha-staff-header">
   <div><h2>${esc(snapshot?.company?.name||'متجرك')}</h2><p>شاشة الموظف · ${esc(ctx.member.display_name)} (${esc(ctx.member.login_id)})</p></div>
-  <div class="ha-staff-header-tools"><button type="button" data-refresh>⟳ تحديث البيانات</button><button type="button" data-update>تحديث البرنامج</button><button type="button" data-logout>خروج</button></div>
+  <div class="ha-staff-header-tools"><button type="button" data-refresh title="تحديث البيانات" aria-label="تحديث البيانات">⟳<span class="ha-staff-tool-text"> تحديث البيانات</span></button><button type="button" data-update title="تحديث البرنامج" aria-label="تحديث البرنامج">⬇<span class="ha-staff-tool-text"> تحديث البرنامج</span></button><button type="button" data-logout>خروج</button></div>
  </header>
  <p class="ha-staff-alert" id="haStaffStatus" role="status" aria-live="polite" ${navigator.onLine?'hidden':''}>ماكو إنترنت؛ آخر بيانات محفوظة ظاهرة، والعمليات الجديدة تبقى مسودات حتى إرسالها.</p>
  <div class="ha-staff-dashboard ha-staff-bar" ${ready?'':'hidden'}>
-  ${actions?`<section class="ha-staff-shortcuts"><h3>إجراءات سريعة</h3><div class="ha-staff-actions">${actions}</div></section>`:''}
+  ${actions?`<section class="ha-staff-shortcuts"><h3>إجراءات سريعة</h3><div class="ha-staff-actions${moreActions?' is-open':''}">${actions}${(actions.match(/<button /g)||[]).length>4?`<button type="button" class="ha-staff-more-toggle" data-more-actions aria-expanded="${moreActions}">${moreActions?'إخفاء ▴':'المزيد ▾'}</button>`:''}</div></section>`:''}
   <nav class="ha-staff-tabs" aria-label="أقسام الموظف">${tabs.map(([,key,label])=>`<button type="button" data-tab="${key}" aria-current="${tab===key}">${label}</button>`).join('')}</nav>
  </div>
  ${ready&&!canAct?'<p class="ha-staff-alert">صاحب المتجر بعده ما مفعّل أي صلاحية لهذا الحساب. خلي صاحب المتجر يحدد الصلاحيات، وبعدها اضغط تحديث البيانات.</p>':''}
