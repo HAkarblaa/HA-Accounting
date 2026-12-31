@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20261229-returns-actions-v209';
+  const build = '20261231-thakaa-v210';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
