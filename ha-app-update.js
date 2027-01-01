@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20270101-check-alert-v216';
+  const build = '20270101-voucher-history-v217';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
