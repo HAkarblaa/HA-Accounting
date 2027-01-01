@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20270101-voucher-renumber-v218';
+  const build = '20270101-cash-check-v219';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
