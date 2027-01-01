@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20270101-revert-v212">
+<meta name="ha-app-build" content="20270101-account-check-v213">
 <script src="./ha-workspace-storage.js?v=198"></script>
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
@@ -1222,7 +1222,7 @@ button.ds-record-link:focus-visible{outline:2px solid #155cb7;outline-offset:2px
   <div class="side-foot">مساحة محاسبية لكل حساب<br>مزامنة عند الاتصال بالإنترنت</div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceAssistantButton" class="btn small" type="button" aria-haspopup="dialog" aria-controls="workspaceAssistantPreview">مساعد HA</button><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="adoptComputerData" type="button" class="btn secondary small" hidden>⬇ اعتماد بيانات الحاسبة</button><a id="privacyPolicyLink" class="btn secondary small" href="./privacy.html" style="text-decoration:none">سياسة الخصوصية</a><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
+  <header class="topbar"><div class="ha-top-context"><button class="mobile-menu" id="menuBtn">☰</button><div class="ha-top-identity"><div class="top-title" id="topTitle">لوحة التحكم</div><span id="companyShort">مساحة محلية</span></div><button id="workspaceSidebarToggle" type="button" aria-controls="sidebar" aria-expanded="false" hidden><span aria-hidden="true">☰</span><span data-sidebar-label>إظهار القائمة</span></button></div><div class="top-actions"><button id="workspaceAssistantButton" class="btn small" type="button" aria-haspopup="dialog" aria-controls="workspaceAssistantPreview">مساعد HA</button><button id="workspaceNavSettings" type="button" class="btn secondary small">تعديل الاختصارات</button><button id="openAdmin" type="button" class="btn secondary small hidden">إدارة الحسابات</button><button id="adminInterfacePreview" type="button" class="btn secondary small hidden">تجربة الواجهات</button><button id="haAccountCheck" type="button" class="btn secondary small">🩺 فحص الحساب</button><button type="button" class="btn secondary small" data-invoice-review-open id="invoiceReviewButton" hidden>مراجعة الفواتير</button><button id="detailedStatementsButton" type="button" class="btn secondary small" data-ds-launch>كشف تفصيلي</button><button type="button" class="btn secondary small" data-invoice-trash hidden>المحذوفات</button><button type="button" class="btn secondary small" data-accounting-audit-open hidden>سجل التعديلات</button><button type="button" class="btn small" data-financial-overview hidden>الكشف المالي الشامل</button><button id="manualSyncButton" type="button" class="btn secondary small" title="جلب آخر البيانات ومزامنة تعديلات هذا الجهاز">⟳ تحديث البيانات</button><button id="adoptComputerData" type="button" class="btn secondary small" hidden>⬇ اعتماد بيانات الحاسبة</button><a id="privacyPolicyLink" class="btn secondary small" href="./privacy.html" style="text-decoration:none">سياسة الخصوصية</a><button id="logoutButton" type="button" class="btn danger small">خروج</button><span class="date-chip" id="today"></span></div></header>
   <div id="appStickyNavigation">
   <div id="invoiceReviewBanner" class="notice" role="status" aria-live="polite" hidden style="margin:0;border-radius:0;background:#fff1c8;color:#623d08">
  <span data-invoice-review-count></span> <button type="button" class="btn secondary small" data-invoice-review-open>فتح قائمة المراجعة</button>
@@ -9348,9 +9348,114 @@ function processorFreightDoc(doc,fifo){
  const base=older>0?[{date:doc.date,amount:older,channel:doc.paymentChannel==='bank'?'bank':'cash'},...logged]:logged;
  return {...doc,paid:processorReturnRound(dsNumber(doc.paid)+extra.reduce((n,p)=>n+p.amount,0)),payments:[...base,...extra]};
 }
-function purchaseFreightStatus(documents,scope){
+// ===== فحص الحساب (المعالجات) — قراءة فقط، لا يغيّر أي بيانات =====
+function haCheckOwner(d,contacts){const norm=v=>String(v??'').trim().toLowerCase();const id=String(d.processorContactId||d.contactId||'');if(id&&contacts.has(id))return id;const name=norm(d.party||d.supplier||d.customer);if(!name)return '';for(const [cid,c] of contacts)if(norm(c.name)===name)return cid;return '';}
+function haAccountCheckScope(){if(activeModuleType==='processor'||String(page).startsWith('processor-'))return 'processor';if(activeModuleType==='engineering'||String(page).startsWith('engineering')||page==='engineering-returns')return 'engineering';return 'standard';}
+function haAccountCheckScopeName(scope){return({processor:'المعالجات',engineering:'الهندسة المعمارية',standard:'الحسابات والفواتير'})[scope]||'';}
+function haAccountCheckModel(scope=haAccountCheckScope()){
+ const rows=[],money=v=>engineeringMoney(processorReturnRound(dsNumber(v))),frac=v=>Math.abs(dsNumber(v)-Math.round(dsNumber(v)))>0.001;
+ const push=(source,title,detail,fix,extra={})=>rows.push({source,title,detail,fix,...extra});
+ const linked=e=>['docId','processorDocId','invoiceId','settlementDocId','processorReturnId','allocations','sharedReturnId'].some(k=>e[k]!=null&&e[k]!==''&&!(Array.isArray(e[k])&&!e[k].length));
+ let docs=[],vouchers=[],contacts=new Map(),products=[],cash=[],dueOf=()=>0,ledger=null,ownerOf=()=>'' ,numberOf=e=>e.number;
+ if(scope==='processor'){
+  processorEnsure();
+  contacts=new Map((processorData.contacts||[]).map(c=>[String(c.id),c]));
+  docs=(processorData.docs||[]).filter(d=>!d.sharedReturnId&&['sale','purchase'].includes(d.kind));
+  vouchers=(state.entries||[]).filter(e=>e.processorVoucher&&!e.processorPartnerId&&!e.sectionPartnerBook);
+  products=processorData.products||[];dueOf=d=>processorReturnDue(d);ledger=id=>dsProcessorModel(id);ownerOf=d=>haCheckOwner(d,contacts);
+  cash=['cash','bank'].map(channel=>({label:channel==='bank'?'المصرف':'الصندوق',model:()=>dsProcessorCashModel(channel,false)}));
+  try{const sum=list=>list.reduce((n,r)=>n+dsNumber(r.amount),0);const extra=processorReturnRound(sum(purchaseFreightStatus(processorData.docs||[],'processor').paidRows)-sum(purchaseFreightStatus(processorData.docs||[],'processor',{noFifo:true}).paidRows));
+   if(extra>0.5)push('program','مجموع المصروفات يطلع زايد '+money(extra),'أجور نقل فواتير شراء مدفوعة ضمن سندات دفع المجهز تنحسب مرة ثانية كمصروف بسجل المصروفات. رصيد الصندوق ما يتأثر.','يحتاج تحديث من البرنامج.');}catch{}
+ }else if(scope==='standard'){
+  contacts=new Map((state.contacts||[]).map(c=>[String(c.id),c]));
+  docs=(state.documents||[]).filter(d=>!d.sharedReturnId&&['sale','purchase'].includes(d.kind));
+  vouchers=(state.entries||[]).filter(e=>!e.processorVoucher&&e.source==='treasury'&&['receipt','payment'].includes(e.kind));
+  products=state.products||[];dueOf=d=>docDue(d);ledger=id=>dsContactModel(id);
+  ownerOf=d=>{const norm=v=>String(v??'').trim().toLowerCase();if(d.contactId&&contacts.has(String(d.contactId)))return String(d.contactId);for(const [cid,c] of contacts)if(norm(c.name)===norm(d.party))return cid;return '';};
+  cash=['1101','1102'].map(code=>{const acc=(state.accounts||[]).find(a=>a.code===code);return acc?{label:code==='1102'?'المصرف':'الصندوق',model:()=>dsAccountModel(acc.id)}:null;}).filter(Boolean);
+ }else{
+  engineeringEnsure();
+  const tx=(state.engineeringTransactions||[]).filter(t=>!t.sharedReturnId);
+  docs=tx.filter(t=>String(t.type).startsWith('material_'));
+  vouchers=tx.filter(t=>['receipt','expense','external_income','purchase_payment'].includes(t.type));
+  products=(state.engineeringMaterials||[]).map(m=>({name:m.name,qty:(m.batches||[]).reduce((n,b)=>n+dsNumber(b.qty),0)}));
+  numberOf=t=>engineeringPaymentNumber(t)||t.number;
+  cash=['cash','bank'].map(channel=>({label:channel==='bank'?'المصرف':'الصندوق',model:()=>dsEngineeringModel(channel,undefined,false)}));
+  const loose=vouchers.filter(t=>!t.projectId&&t.type!=='external_income');
+  if(loose.length)push('input',loose.length+' سند ما مربوط بمشروع بمجموع '+money(loose.reduce((n,t)=>n+dsNumber(t.amount),0)),loose.slice(0,15).map(t=>numberOf(t)+(t.memo?' · '+t.memo:'')).join('، ')+(loose.length>15?' …':'')+'. هذي السندات ما تدخل بأرصدة المشاريع، فتطلع فرق بالقاصة.','افتح السند واختار المشروع.');
+  const projects=(state.engineeringProjects||[]).filter(p=>!p.deleted);
+  for(const p of projects){try{const b=engineeringProfitBalance(p);if(b.after<-0.5)push('info','مشروع «'+p.name+'» مطلوب من صاحبه '+money(-b.after),'المقبوض '+money(b.received)+' − المصروف '+money(b.spent)+' − ربح الشركة '+money(b.profit)+'.','تابع القبض من صاحب المشروع.');}catch{}}
+ }
+ // سندات بالاسم وقائمة الديون مقابل كشف الحساب
+ if(ledger){
+  for(const [cid,c] of contacts){
+   const supplier=(c.kind||'')==='supplier';
+   const own=docs.filter(d=>d.kind===(supplier?'purchase':'sale')&&ownerOf(d)===cid);
+   const open=own.filter(d=>dueOf(d)>0.5);
+   if(!open.length)continue;
+   const unpaid=processorReturnRound(open.reduce((n,d)=>n+dueOf(d),0));
+   let owes=null;try{const t=dsModelTotals(ledger(cid),'2000-01-01',iso());owes=processorReturnRound(dsNumber(t.closing)*(supplier?-1:1));}catch{}
+   if(owes===null||Math.abs(owes-unpaid)<=1)continue;
+   const named=vouchers.filter(e=>!linked(e)&&e.kind===(supplier?'payment':'receipt')&&String(e.processorContactId||e.contactId||'')===cid&&!e.processorReversalOf);
+   push(named.length?'program':'info','قائمة الديون تطلع '+money(unpaid)+' '+(supplier?'للمجهز':'على')+' «'+c.name+'» وكشف الحساب يطلع '+money(owes),open.length+' فاتورة تطلع غير مسددة بالقائمة'+(named.length?'، وأكو '+named.length+' سند بالاسم ما مربوط بالفواتير ('+named.slice(0,8).map(e=>e.number).join('، ')+(named.length>8?' …':'')+')':'، والفرق من رصيد أول المدة أو حركات ثانية على الحساب')+'. الرصيد الصحيح هو كشف الحساب.','اعتمد كشف الحساب. الدفعات الجديدة تُسجّل من «تسجيل دفعة» على الفاتورة.',{ledger:cid,scope,invoices:open.map(d=>({id:d.id,number:d.number}))});
+  }
+  // سندات دفع على زبون
+  const byCustomer=new Map();
+  for(const e of vouchers){if(e.kind!=='payment'||e.processorReversalOf||linked(e))continue;const cid=String(e.processorContactId||e.contactId||''),c=contacts.get(cid);if(!c||(c.kind||'')!=='customer')continue;byCustomer.set(cid,[...(byCustomer.get(cid)||[]),e]);}
+  for(const [cid,list] of byCustomer)push('input',list.length+' سند دفع مسجل على الزبون «'+contacts.get(cid).name+'» بمجموع '+money(list.reduce((n,e)=>n+dsNumber(e.total),0)),list.slice(0,10).map(e=>e.number+(e.memo?' · '+String(e.memo).split(' · ')[0]:'')).join('، ')+'. سند الدفع يزيد رصيد الزبون.','إذا جانت مصاريف شغل وليست مبالغ للزبون، تُسجّل من المصروفات.',{ledger:cid,scope});
+ }
+ // كسور
+ const fracDocs=docs.filter(d=>frac(d.amount)||frac(scope==='engineering'?d.paidAmount:d.paid));
+ if(fracDocs.length)push('input',fracDocs.length+' فاتورة مبالغها بيها كسور',fracDocs.slice(0,12).map(d=>numberOf(d)+': '+dsNumber(d.amount).toLocaleString('en-US',{maximumFractionDigits:2})).join(' · ')+(fracDocs.length>12?' …':'')+'. لهذا تطلع كسور بالمجاميع والصندوق.','صحّح سعر المادة أو الخصم بالفاتورة حتى يطلع المبلغ رقم كامل.',{scope,invoices:scope==='engineering'?[]:fracDocs.map(d=>({id:d.id,number:d.number}))});
+ // أرقام مكررة
+ const seen=new Map();for(const d of [...docs,...vouchers]){const n=String(numberOf(d)||'').trim().toUpperCase();if(!n)continue;const k=(d.kind||d.type)+' '+n;seen.set(k,[...(seen.get(k)||[]),d]);}
+ const dup=[...seen.values()].filter(list=>list.length>1);
+ if(dup.length)push('input',dup.length+' رقم مستند مكرر',dup.slice(0,10).map(list=>numberOf(list[0])+' × '+list.length).join('، '),'غيّر رقم أحد المستندين.');
+ // قيود غير متوازنة
+ const unbalanced=vouchers.filter(e=>Array.isArray(e.lines)&&e.lines.length&&Math.abs(e.lines.reduce((n,l)=>n+dsNumber(l.debit)-dsNumber(l.credit),0))>0.005);
+ if(unbalanced.length)push('program',unbalanced.length+' سند قيده غير متوازن',unbalanced.map(e=>e.number).join('، '),'أبلغ الدعم.');
+ // مخزون بالسالب
+ const negative=products.filter(p=>dsNumber(p.qty)<-0.0005);
+ if(negative.length)push('input',negative.length+' مادة رصيدها بالسالب',negative.slice(0,12).map(p=>p.name+' ('+processorReturnRound(dsNumber(p.qty))+')').join('، '),'سجّل فاتورة الشراء أو الجرد الناقص.');
+ // الصندوق والمصرف
+ for(const c of cash){let t;try{t=dsModelTotals(c.model(),'2000-01-01',iso());}catch{continue;}const debit=processorReturnRound(dsNumber(t.debit)),credit=processorReturnRound(dsNumber(t.credit)),closing=processorReturnRound(dsNumber(t.closing));if(!debit&&!credit)continue;
+  if(closing<-0.5)push('input',c.label+' رصيده بالسالب '+money(closing),'الداخل '+money(debit)+' − الخارج '+money(credit)+'. يعني مسجل خارج أكثر من الداخل.','راجع سندات القبض غير المسجلة أو رصيد أول المدة.');
+  else push('ok',c.label+' '+money(closing),'الداخل '+money(debit)+' − الخارج '+money(credit)+' · مطابق للسندات المسجلة.','');}
+ const count=k=>rows.filter(r=>r.source===k).length;
+ return {scope,rows,program:count('program'),input:count('input'),date:iso(),company:state.company?.name||'',docs:docs.length,vouchers:vouchers.length};
+}
+function haAccountCheckRows(m,mode){
+ const label={program:'البرنامج',input:'الإدخال',ok:'صحيح',info:'متابعة'},color={program:'#b3261e',input:'#8a5a00',ok:'#0b7a4b',info:'#245469'},bg={program:'#fde8e6',input:'#fff3d6',ok:'#e3f6ec',info:'#e6eff8'};
+ let i=0;
+ if(mode==='short')return `<table style="width:100%;border-collapse:collapse"><tr><th style="border:1px solid #cfdde6;padding:7px;background:#eef4f7">#</th><th style="border:1px solid #cfdde6;padding:7px;background:#eef4f7;text-align:right">الملاحظة</th><th style="border:1px solid #cfdde6;padding:7px;background:#eef4f7">المصدر</th></tr>${m.rows.map(r=>`<tr><td style="border:1px solid #cfdde6;padding:7px;text-align:center">${['ok','info'].includes(r.source)?'•':++i}</td><td style="border:1px solid #cfdde6;padding:7px">${esc(r.title)}</td><td style="border:1px solid #cfdde6;padding:7px;color:${color[r.source]};font-weight:700;white-space:nowrap">${label[r.source]}</td></tr>`).join('')}</table>`;
+ return m.rows.map(r=>`<div class="ha-check-row" style="display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:start;border:1px solid #d6e3ea;border-radius:12px;padding:10px 12px;margin:8px 0;break-inside:avoid"><span style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;background:${color[r.source]}">${r.source==='ok'?'✓':r.source==='info'?'i':++i}</span><div><b style="display:block">${esc(r.title)}</b><small style="display:block;color:#4f6878;line-height:1.8">${esc(r.detail||'')}</small>${r.fix?`<small style="display:block;color:#245469"><b>المطلوب:</b> ${esc(r.fix)}</small>`:''}${mode==='screen'&&(r.ledger||r.invoices?.length)?`<div style="margin-top:6px">${r.ledger?`<button type="button" class="btn secondary small" data-hc-ledger="${esc(r.ledger)}" data-hc-scope="${esc(r.scope||'')}">كشف الحساب</button>`:''}${(r.invoices||[]).slice(0,6).map(d=>`<button type="button" class="btn secondary small" data-hc-invoice="${esc(d.id)}" data-hc-scope="${esc(r.scope||'')}">${esc(d.number)}</button>`).join('')}</div>`:''}</div><span style="font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:${bg[r.source]};color:${color[r.source]};white-space:nowrap">${label[r.source]}</span></div>`).join('');
+}
+function haAccountCheckSummary(m){const box=(t,v,c)=>`<div style="flex:1;border:1px solid #d6e3ea;border-radius:10px;padding:8px 10px;background:#f8fbfc">${t}<b style="display:block;font-size:20px;color:${c}">${v}</b></div>`;return `<div style="display:flex;gap:8px;margin:8px 0">${box('من البرنامج',m.program,'#b3261e')}${box('من الإدخال',m.input,'#8a5a00')}${box('المفحوص',m.docs+' فاتورة · '+m.vouchers+' سند','#16354b')}</div>`;}
+function haAccountCheckOpen(){
+ const m=haAccountCheckModel();
+ openModal('🩺 فحص الحساب · '+haAccountCheckScopeName(m.scope)+' · '+fmtDate(m.date),`<p class="hint">الفحص يقرأ البيانات فقط وما يغيّر أي شي. كل ملاحظة بيها المصدر: البرنامج أو الإدخال.</p>${haAccountCheckSummary(m)}${m.rows.length?haAccountCheckRows(m,'screen'):'<p class="notice">ما لگينا ملاحظات ✓</p>'}<div class="form-actions"><button type="button" class="btn" data-hc-out="short">حفظ PDF · مختصر</button><button type="button" class="btn secondary" data-hc-out="detail">حفظ PDF · تفصيلي</button><button type="button" class="btn secondary" data-hc-out="share">واتساب</button></div>`);
+}
+function haAccountCheckPrint(kind){
+ const m=haAccountCheckModel(),short=kind==='short';
+ const html=`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>body{font:13px Tahoma,Arial;color:#16354b;margin:16px;line-height:1.8}h1{font-size:19px;margin:0}h2{font-size:13px;margin:2px 0 12px;color:#5b7485;font-weight:400}</style><body><h1>فحص حساب ${esc(m.company)} · ${haAccountCheckScopeName(m.scope)}</h1><h2>${fmtDate(m.date)}</h2>${short?'':haAccountCheckSummary(m)}${haAccountCheckRows(m,short?'short':'print')}</body></html>`;
+ window.HABusinessPrint?.open(html,'فحص الحساب'+(short?' مختصر':' تفصيلي'),kind==='share'?'share':'pdf',kind==='share'?'whatsapp':'');
+}
+window.HA_ACCOUNT_CHECK=()=>{try{haAccountCheckOpen();return true;}catch(error){alert(error.message);return false;}};
+document.addEventListener('click',event=>{
+ const b=event.target.closest('[data-hc-out],[data-hc-ledger],[data-hc-invoice],#haAccountCheck');if(!b)return;
+ event.preventDefault();
+ try{
+  if(b.id==='haAccountCheck'){haAccountCheckOpen();return;}
+  if(b.dataset.hcOut){haAccountCheckPrint(b.dataset.hcOut);return;}
+  document.getElementById('modal')?.close();
+  const sc=b.dataset.hcScope||'processor';
+  if(b.dataset.hcLedger){if(sc==='standard'){const m=dsContactModel(b.dataset.hcLedger);if(m)dsShow(()=>dsContactModel(b.dataset.hcLedger),{});}else{processorActiveContactId=b.dataset.hcLedger;go('processor-contact-ledger');}return;}
+  if(b.dataset.hcInvoice){if(sc==='standard'){const d=state.documents.find(x=>x.id===b.dataset.hcInvoice);if(d&&typeof viewDoc==='function')viewDoc(d.id);}else processorViewInvoice(b.dataset.hcInvoice);}
+ }catch(error){alert(error.message);}
+});
+function purchaseFreightStatus(documents,scope,options={}){
  const engineering=scope==='engineering',paidRows=[],balances=[];
- const fifo=engineering?null:processorSupplierFifoPayments();
+ const fifo=engineering||options.noFifo?null:processorSupplierFifoPayments();
  for(const rawDoc of documents){const doc=engineering?rawDoc:processorFreightDoc(rawDoc,fifo);
   if(doc.sharedReturnId||(engineering?doc.type!=='material_purchase':doc.kind!=='purchase'))continue;
   const fee=processorReturnRound(Math.max(0,+doc.deliveryFee||0));
@@ -14035,6 +14140,7 @@ html body #assistantReviewHost>#modal[data-assistant-embedded] #modalBody{height
   if(!ready||send.disabled)return;
   const current=session,media=selected,text=question.value.trim();
   if(!media&&!text){status.textContent='اكتب سؤال أو سجّل بصمة صوتية أو أرفق صورة.';return;}
+  if(!media&&/(افحص|فحص)\s*(لي\s*)?(حساب|الحساب|حسابي|البيانات)/.test(text)&&window.HA_ACCOUNT_CHECK){question.value='';status.textContent='فتحت فحص الحساب.';window.HA_ACCOUNT_CHECK();return;}
   busy=true;controls();
   status.textContent='جارٍ إرسال الطلب…';
   answer.hidden=true;
