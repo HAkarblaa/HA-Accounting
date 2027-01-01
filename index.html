@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20270101-account-check-v213">
+<meta name="ha-app-build" content="20270101-account-fixes-v214">
 <script src="./ha-workspace-storage.js?v=198"></script>
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
@@ -9402,21 +9402,21 @@ function haAccountCheckModel(scope=haAccountCheckScope()){
   // سندات دفع على زبون
   const byCustomer=new Map();
   for(const e of vouchers){if(e.kind!=='payment'||e.processorReversalOf||linked(e))continue;const cid=String(e.processorContactId||e.contactId||''),c=contacts.get(cid);if(!c||(c.kind||'')!=='customer')continue;byCustomer.set(cid,[...(byCustomer.get(cid)||[]),e]);}
-  for(const [cid,list] of byCustomer)push('input',list.length+' سند دفع مسجل على الزبون «'+contacts.get(cid).name+'» بمجموع '+money(list.reduce((n,e)=>n+dsNumber(e.total),0)),list.slice(0,10).map(e=>e.number+(e.memo?' · '+String(e.memo).split(' · ')[0]:'')).join('، ')+'. سند الدفع يزيد رصيد الزبون.','إذا جانت مصاريف شغل وليست مبالغ للزبون، تُسجّل من المصروفات.',{ledger:cid,scope});
+  for(const [cid,list] of byCustomer)push('input',list.length+' سند دفع مسجل على الزبون «'+contacts.get(cid).name+'» بمجموع '+money(list.reduce((n,e)=>n+dsNumber(e.total),0)),list.slice(0,10).map(e=>e.number+(e.memo?' · '+String(e.memo).split(' · ')[0]:'')).join('، ')+'. سند الدفع يزيد رصيد الزبون.','إذا جانت مصاريف شغل وليست مبالغ للزبون، تُسجّل من المصروفات.',{ledger:cid,scope,fixType:scope==='processor'?'vouchers-to-expenses':'',voucherIds:list.map(e=>e.id),contactName:contacts.get(cid).name});
  }
  // كسور
  const fracDocs=docs.filter(d=>frac(d.amount)||frac(scope==='engineering'?d.paidAmount:d.paid));
- if(fracDocs.length)push('input',fracDocs.length+' فاتورة مبالغها بيها كسور',fracDocs.slice(0,12).map(d=>numberOf(d)+': '+dsNumber(d.amount).toLocaleString('en-US',{maximumFractionDigits:2})).join(' · ')+(fracDocs.length>12?' …':'')+'. لهذا تطلع كسور بالمجاميع والصندوق.','صحّح سعر المادة أو الخصم بالفاتورة حتى يطلع المبلغ رقم كامل.',{scope,invoices:scope==='engineering'?[]:fracDocs.map(d=>({id:d.id,number:d.number}))});
+ if(fracDocs.length)push('input',fracDocs.length+' فاتورة مبالغها بيها كسور',fracDocs.slice(0,12).map(d=>numberOf(d)+': '+dsNumber(d.amount).toLocaleString('en-US',{maximumFractionDigits:2})).join(' · ')+(fracDocs.length>12?' …':'')+'. لهذا تطلع كسور بالمجاميع والصندوق.','صحّح سعر المادة أو الخصم بالفاتورة حتى يطلع المبلغ رقم كامل.',{scope,invoices:scope==='engineering'?[]:fracDocs.map(d=>({id:d.id,number:d.number})),fixType:scope==='engineering'?'':'fraction',docIds:fracDocs.map(d=>d.id)});
  // أرقام مكررة
  const seen=new Map();for(const d of [...docs,...vouchers]){const n=String(numberOf(d)||'').trim().toUpperCase();if(!n)continue;const k=(d.kind||d.type)+' '+n;seen.set(k,[...(seen.get(k)||[]),d]);}
  const dup=[...seen.values()].filter(list=>list.length>1);
- if(dup.length)push('input',dup.length+' رقم مستند مكرر',dup.slice(0,10).map(list=>numberOf(list[0])+' × '+list.length).join('، '),'غيّر رقم أحد المستندين.');
+ if(dup.length)push('input',dup.length+' رقم مستند مكرر',dup.slice(0,10).map(list=>numberOf(list[0])+' × '+list.length).join('، '),'غيّر رقم أحد المستندين.',{scope,fixType:scope==='engineering'?'':'duplicate',docIds:dup.map(list=>list[list.length-1]).filter(d=>['sale','purchase'].includes(d.kind)).map(d=>d.id)});
  // قيود غير متوازنة
  const unbalanced=vouchers.filter(e=>Array.isArray(e.lines)&&e.lines.length&&Math.abs(e.lines.reduce((n,l)=>n+dsNumber(l.debit)-dsNumber(l.credit),0))>0.005);
  if(unbalanced.length)push('program',unbalanced.length+' سند قيده غير متوازن',unbalanced.map(e=>e.number).join('، '),'أبلغ الدعم.');
  // مخزون بالسالب
  const negative=products.filter(p=>dsNumber(p.qty)<-0.0005);
- if(negative.length)push('input',negative.length+' مادة رصيدها بالسالب',negative.slice(0,12).map(p=>p.name+' ('+processorReturnRound(dsNumber(p.qty))+')').join('، '),'سجّل فاتورة الشراء أو الجرد الناقص.');
+ if(negative.length)push('input',negative.length+' مادة رصيدها بالسالب',negative.slice(0,12).map(p=>p.name+' ('+processorReturnRound(dsNumber(p.qty))+')').join('، '),'سجّل فاتورة الشراء أو الجرد الناقص.',{scope,fixType:scope==='engineering'?'':'negative-stock',productIds:negative.map(p=>p.id).filter(Boolean)});
  // الصندوق والمصرف
  for(const c of cash){let t;try{t=dsModelTotals(c.model(),'2000-01-01',iso());}catch{continue;}const debit=processorReturnRound(dsNumber(t.debit)),credit=processorReturnRound(dsNumber(t.credit)),closing=processorReturnRound(dsNumber(t.closing));if(!debit&&!credit)continue;
   if(closing<-0.5)push('input',c.label+' رصيده بالسالب '+money(closing),'الداخل '+money(debit)+' − الخارج '+money(credit)+'. يعني مسجل خارج أكثر من الداخل.','راجع سندات القبض غير المسجلة أو رصيد أول المدة.');
@@ -9428,18 +9428,123 @@ function haAccountCheckRows(m,mode){
  const label={program:'البرنامج',input:'الإدخال',ok:'صحيح',info:'متابعة'},color={program:'#b3261e',input:'#8a5a00',ok:'#0b7a4b',info:'#245469'},bg={program:'#fde8e6',input:'#fff3d6',ok:'#e3f6ec',info:'#e6eff8'};
  let i=0;
  if(mode==='short')return `<table style="width:100%;border-collapse:collapse"><tr><th style="border:1px solid #cfdde6;padding:7px;background:#eef4f7">#</th><th style="border:1px solid #cfdde6;padding:7px;background:#eef4f7;text-align:right">الملاحظة</th><th style="border:1px solid #cfdde6;padding:7px;background:#eef4f7">المصدر</th></tr>${m.rows.map(r=>`<tr><td style="border:1px solid #cfdde6;padding:7px;text-align:center">${['ok','info'].includes(r.source)?'•':++i}</td><td style="border:1px solid #cfdde6;padding:7px">${esc(r.title)}</td><td style="border:1px solid #cfdde6;padding:7px;color:${color[r.source]};font-weight:700;white-space:nowrap">${label[r.source]}</td></tr>`).join('')}</table>`;
- return m.rows.map(r=>`<div class="ha-check-row" style="display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:start;border:1px solid #d6e3ea;border-radius:12px;padding:10px 12px;margin:8px 0;break-inside:avoid"><span style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;background:${color[r.source]}">${r.source==='ok'?'✓':r.source==='info'?'i':++i}</span><div><b style="display:block">${esc(r.title)}</b><small style="display:block;color:#4f6878;line-height:1.8">${esc(r.detail||'')}</small>${r.fix?`<small style="display:block;color:#245469"><b>المطلوب:</b> ${esc(r.fix)}</small>`:''}${mode==='screen'&&(r.ledger||r.invoices?.length)?`<div style="margin-top:6px">${r.ledger?`<button type="button" class="btn secondary small" data-hc-ledger="${esc(r.ledger)}" data-hc-scope="${esc(r.scope||'')}">كشف الحساب</button>`:''}${(r.invoices||[]).slice(0,6).map(d=>`<button type="button" class="btn secondary small" data-hc-invoice="${esc(d.id)}" data-hc-scope="${esc(r.scope||'')}">${esc(d.number)}</button>`).join('')}</div>`:''}</div><span style="font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:${bg[r.source]};color:${color[r.source]};white-space:nowrap">${label[r.source]}</span></div>`).join('');
+ return m.rows.map(r=>`<div class="ha-check-row" style="display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:start;border:1px solid #d6e3ea;border-radius:12px;padding:10px 12px;margin:8px 0;break-inside:avoid"><span style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;background:${color[r.source]}">${r.source==='ok'?'✓':r.source==='info'?'i':++i}</span><div><b style="display:block">${esc(r.title)}</b><small style="display:block;color:#4f6878;line-height:1.8">${esc(r.detail||'')}</small>${r.fix?`<small style="display:block;color:#245469"><b>المطلوب:</b> ${esc(r.fix)}</small>`:''}${mode==='screen'&&(r.ledger||r.invoices?.length||r.fixType)?`<div style="margin-top:6px">${r.fixType?`<button type="button" class="btn small" data-hc-fix="${m.rows.indexOf(r)}">🛠 إصلاح</button>`:''}${r.ledger?`<button type="button" class="btn secondary small" data-hc-ledger="${esc(r.ledger)}" data-hc-scope="${esc(r.scope||'')}">كشف الحساب</button>`:''}${(r.invoices||[]).slice(0,6).map(d=>`<button type="button" class="btn secondary small" data-hc-invoice="${esc(d.id)}" data-hc-scope="${esc(r.scope||'')}">${esc(d.number)}</button>`).join('')}</div>`:''}</div><span style="font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:${bg[r.source]};color:${color[r.source]};white-space:nowrap">${label[r.source]}</span></div>`).join('');
 }
 function haAccountCheckSummary(m){const box=(t,v,c)=>`<div style="flex:1;border:1px solid #d6e3ea;border-radius:10px;padding:8px 10px;background:#f8fbfc">${t}<b style="display:block;font-size:20px;color:${c}">${v}</b></div>`;return `<div style="display:flex;gap:8px;margin:8px 0">${box('من البرنامج',m.program,'#b3261e')}${box('من الإدخال',m.input,'#8a5a00')}${box('المفحوص',m.docs+' فاتورة · '+m.vouchers+' سند','#16354b')}</div>`;}
 function haAccountCheckOpen(){
- const m=haAccountCheckModel();
- openModal('🩺 فحص الحساب · '+haAccountCheckScopeName(m.scope)+' · '+fmtDate(m.date),`<p class="hint">الفحص يقرأ البيانات فقط وما يغيّر أي شي. كل ملاحظة بيها المصدر: البرنامج أو الإدخال.</p>${haAccountCheckSummary(m)}${m.rows.length?haAccountCheckRows(m,'screen'):'<p class="notice">ما لگينا ملاحظات ✓</p>'}<div class="form-actions"><button type="button" class="btn" data-hc-out="short">حفظ PDF · مختصر</button><button type="button" class="btn secondary" data-hc-out="detail">حفظ PDF · تفصيلي</button><button type="button" class="btn secondary" data-hc-out="share">واتساب</button></div>`);
+ const m=haAccountCheckModel();window.HA_ACCOUNT_CHECK_LAST=m;
+ openModal('🩺 فحص الحساب · '+haAccountCheckScopeName(m.scope)+' · '+fmtDate(m.date),`<p class="hint">الفحص يقرأ البيانات فقط وما يغيّر أي شي. كل ملاحظة بيها المصدر: البرنامج أو الإدخال.</p>${haAccountCheckSummary(m)}${m.rows.length?haAccountCheckRows(m,'screen'):'<p class="notice">ما لگينا ملاحظات ✓</p>'}${haAccountFixLogHTML()}<div class="form-actions"><button type="button" class="btn" data-hc-out="short">حفظ PDF · مختصر</button><button type="button" class="btn secondary" data-hc-out="detail">حفظ PDF · تفصيلي</button><button type="button" class="btn secondary" data-hc-out="share">واتساب</button></div>`);
 }
 function haAccountCheckPrint(kind){
  const m=haAccountCheckModel(),short=kind==='short';
  const html=`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>body{font:13px Tahoma,Arial;color:#16354b;margin:16px;line-height:1.8}h1{font-size:19px;margin:0}h2{font-size:13px;margin:2px 0 12px;color:#5b7485;font-weight:400}</style><body><h1>فحص حساب ${esc(m.company)} · ${haAccountCheckScopeName(m.scope)}</h1><h2>${fmtDate(m.date)}</h2>${short?'':haAccountCheckSummary(m)}${haAccountCheckRows(m,short?'short':'print')}</body></html>`;
  window.HABusinessPrint?.open(html,'فحص الحساب'+(short?' مختصر':' تفصيلي'),kind==='share'?'share':'pdf',kind==='share'?'whatsapp':'');
 }
+// ===== أزرار الإصلاح: كل إصلاح يحتاج مراجعة وتأكيد المستخدم =====
+function haAccountFixLogHTML(){const log=(state.accountFixLog||[]).filter(x=>!x.undoneAt).slice(-5).reverse();if(!log.length)return '';return `<section class="panel" style="margin-top:10px"><h3 style="margin:0 0 6px">آخر الإصلاحات</h3>${log.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #e3ecf1;padding:6px 0"><span>${esc(x.title)} · ${esc(new Date(x.at).toLocaleString('en-GB',{timeZone:'Asia/Baghdad',hour12:false}))}${x.actor?' · '+esc(x.actor):''}</span><button type="button" class="btn secondary small" data-hc-undo="${esc(x.id)}">تراجع عن الإصلاح</button></div>`).join('')}</section>`;}
+function haFixAtomic(action){const before=JSON.parse(JSON.stringify(state));try{const v=action();save();return v;}catch(error){processorRestoreData(state,before);processorData=state.processorData||processorData;throw error;}}
+function haFixVouchersDialog(row){
+ const vouchers=(row.voucherIds||[]).map(id=>state.entries.find(e=>e.id===id)).filter(Boolean);
+ if(!vouchers.length){alert('السندات غير موجودة أو انصلحت.');return;}
+ const accounts=state.accounts.filter(a=>a.type==='expense'),fallback=accounts.find(a=>a.code==='6104')||accounts[0];
+ if(!fallback){alert('حساب المصروف غير موجود بدليل الحسابات.');return;}
+ const cats=['وقود','نقل','صيانة','ضيافة','رواتب','إيجار','كهرباء وماء','أخرى'];
+ const guess=memo=>/بنزين|كاز|وقود|گاز/.test(memo)?'وقود':/خواردن|اكل|أكل|غداء|ضيافة/.test(memo)?'ضيافة':/نقل|تكسي|تاكسي/.test(memo)?'نقل':'أخرى';
+ const body=vouchers.map(e=>{const memo=String(e.memo||'').split(' · ')[0];return `<tr data-hc-v="${esc(e.id)}"><td><input type="checkbox" data-hc-pick checked aria-label="تحويل ${esc(e.number)}"></td><td>${esc(e.number)}</td><td>${fmtDate(e.date)}</td><td class="num">${money(e.total)}</td><td><select data-hc-cat>${cats.map(c=>`<option ${c===guess(memo)?'selected':''}>${c}</option>`).join('')}</select></td><td><input data-hc-desc maxlength="120" value="${esc(memo||'مصروف')}"></td></tr>`;}).join('');
+ openModal('🛠 تحويل سندات الدفع إلى مصروفات',`<p class="hint">راجع وعدّل قبل التطبيق. السند المختار ينحذف من حساب «${esc(row.contactName||'')}» وينسجل بداله مصروف بنفس المبلغ والتاريخ والصندوق. الصندوق ما يتغيّر.</p><div class="table-wrap"><table><thead><tr><th></th><th>السند</th><th>التاريخ</th><th>المبلغ</th><th>نوع المصروف</th><th>التفاصيل</th></tr></thead><tbody>${body}</tbody></table></div><label class="field">حساب المصروف<select data-hc-account>${accounts.map(a=>`<option value="${esc(a.id)}" ${a.id===fallback.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select></label><p class="notice" data-hc-preview></p><p class="hint">✓ ينكتب بسجل التعديلات · ✓ تكدر تتراجع من «آخر الإصلاحات» بفحص الحساب</p><div class="form-actions"><button type="button" class="btn" data-hc-apply-vouchers>تطبيق</button><button type="button" class="btn secondary" data-hc-back>رجوع للفحص</button></div>`);
+ const root=document.getElementById('modal'),preview=()=>{const out=root.querySelector('[data-hc-preview]');if(!out)return;const picked=[...root.querySelectorAll('tr[data-hc-v]')].filter(tr=>tr.querySelector('[data-hc-pick]').checked);const total=picked.reduce((n,tr)=>n+dsNumber(state.entries.find(e=>e.id===tr.dataset.hcV)?.total),0);out.textContent=picked.length?'راح يتحول '+picked.length+' سند بمجموع '+money(total)+' إلى مصروفات.':'ما اخترت أي سند.';};
+ root.querySelector('.table-wrap')?.addEventListener('change',preview);preview();
+}
+function haFixVouchersApply(){
+ const root=document.getElementById('modal'),accountId=root.querySelector('[data-hc-account]')?.value,expense=state.accounts.find(a=>a.type==='expense'&&a.id===accountId);
+ const picked=[...root.querySelectorAll('tr[data-hc-v]')].filter(tr=>tr.querySelector('[data-hc-pick]').checked).map(tr=>({id:tr.dataset.hcV,category:tr.querySelector('[data-hc-cat]').value,description:String(tr.querySelector('[data-hc-desc]').value||'').trim()||'مصروف'}));
+ if(!picked.length){alert('اختار سند واحد على الأقل.');return;}
+ if(!expense){alert('اختار حساب المصروف.');return;}
+ if(!confirm('تحويل '+picked.length+' سند إلى مصروفات؟'))return;
+ const actor=document.getElementById('authUserName')?.textContent?.trim()||'';
+ haFixAtomic(()=>{
+  const removed=[],added=[];
+  for(const p of picked){
+   const e=state.entries.find(x=>x.id===p.id);
+   if(!e||!e.processorVoucher||e.kind!=='payment')throw Error('السند تغيّر؛ افتح الفحص مرة ثانية.');
+   if(e.sharedReturnId||processorReturnLockedVoucher(e.id))throw Error('السند '+e.number+' مرتبط بمرتجع أو عكس؛ ما ينحوّل.');
+   const cashId=e.cashId||e.lines?.find(l=>dsNumber(l.credit)>0)?.accountId,cashAccount=cashAccounts().find(a=>a.id===cashId);
+   if(!cashAccount)throw Error('صندوق السند '+e.number+' غير موجود.');
+   const amount=processorReturnRound(dsNumber(e.total));
+   let seq=(state.simpleExpenses||[]).length+1,number;do{number='SEXP-'+String(seq++).padStart(5,'0');}while(entryNumberExists(number));
+   const row={id:uid(),number,date:e.date,category:p.category,description:p.description,amount,accountName:expense.name,expenseId:expense.id,cashId:cashAccount.id,payee:e.contactName||'',reference:e.number,notes:'محوّل من سند الدفع '+e.number+' بفحص الحساب',entryId:uid()};
+   const memo=['مصروف '+row.category+': '+row.description,row.payee,row.reference,row.notes].filter(Boolean).join(' · ');
+   const entry={id:row.entryId,number,date:row.date,memo,lines:[{accountId:expense.id,debit:amount,credit:0},{accountId:cashAccount.id,debit:0,credit:amount}],total:amount,source:'simple-expense',processorExpense:true,simpleExpenseId:row.id};
+   removed.push(JSON.parse(JSON.stringify(e)));added.push({expenseId:row.id,entryId:entry.id});
+   state.simpleExpenses=[...(state.simpleExpenses||[]),row];
+   state.entries=[...state.entries.filter(x=>x.id!==e.id),entry];
+  }
+  state.accountFixLog=[...(state.accountFixLog||[]),{id:uid(),at:Date.now(),kind:'vouchers-to-expenses',title:'تحويل '+removed.length+' سند دفع إلى مصروفات ('+removed.map(x=>x.number).join('، ')+')',actor,removed,added}];
+ });
+ render();haAccountCheckOpen();
+}
+function haFixUndo(id){
+ const log=(state.accountFixLog||[]).find(x=>x.id===id&&!x.undoneAt);if(!log)return;
+ if(!confirm('التراجع عن: '+log.title+'؟'))return;
+ haFixAtomic(()=>{
+  if(log.kind==='vouchers-to-expenses'){
+   for(const a of log.added){if(!state.simpleExpenses.some(x=>x.id===a.expenseId))throw Error('المصروف المحوّل انحذف أو انعدل؛ ما يمكن التراجع.');}
+   for(const e of log.removed)if(state.entries.some(x=>x.id===e.id||x.number===e.number&&x.processorVoucher))throw Error('رقم السند '+e.number+' مستخدم؛ ما يمكن التراجع.');
+   const expIds=new Set(log.added.map(a=>a.expenseId)),entryIds=new Set(log.added.map(a=>a.entryId));
+   state.simpleExpenses=state.simpleExpenses.filter(x=>!expIds.has(x.id));
+   state.entries=[...state.entries.filter(x=>!entryIds.has(x.id)),...log.removed];
+  }
+  log.undoneAt=Date.now();
+ });
+ render();haAccountCheckOpen();
+}
+function haFixFormHint(text){const form=document.querySelector('#modal form');if(!form)return null;const p=document.createElement('p');p.className='notice';p.style.cssText='border:2px solid #0f8f80;background:#e9f7f3';p.textContent='🛠 اقتراح فحص الحساب: '+text+' راجع الحقل المعلّم واضغط حفظ.';form.prepend(p);return form;}
+function haFixMark(field,value){if(!field)return;field.value=value;field.style.outline='3px solid #f0b400';field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));field.scrollIntoView({block:'center'});}
+function haFixOpenDoc(scope,id){if(scope==='processor')processorEditInvoice(id);else editDocumentModal(id);}
+function haFixFraction(row){
+ const scope=row.scope,list=(row.docIds||[]).map(id=>(scope==='processor'?processorData.docs:state.documents).find(d=>d.id===id)).filter(Boolean);
+ if(!list.length){alert('الفواتير انصلحت أو انحذفت.');return;}
+ openModal('🛠 تصحيح الكسور',`<p class="hint">اختار فاتورة. ينفتح نموذج تعديلها الأصلي، والخصم معبّى بالكسر حتى يصير المبلغ رقم كامل. تكدر تغيّره، وما ينحفظ شي إلا إذا ضغطت حفظ.</p><div class="table-wrap"><table><thead><tr><th>الفاتورة</th><th>المبلغ</th><th>الخصم المقترح</th><th>بعد التصحيح</th><th></th></tr></thead><tbody>${list.map(d=>{const a=dsNumber(d.amount),fracPart=processorReturnRound(a-Math.floor(a));return `<tr><td>${esc(d.number)}</td><td class="num">${a.toLocaleString('en-US',{maximumFractionDigits:2})}</td><td class="num">${fracPart}</td><td class="num">${Math.floor(a).toLocaleString('en-US')}</td><td><button type="button" class="btn small" data-hc-open-fraction="${esc(d.id)}" data-hc-scope="${esc(scope)}" data-hc-frac="${fracPart}">فتح وتصحيح</button></td></tr>`;}).join('')}</tbody></table></div><div class="form-actions"><button type="button" class="btn secondary" data-hc-back>رجوع للفحص</button></div>`);
+}
+function haFixFractionOpen(scope,id,fracPart){
+ const d=(scope==='processor'?processorData.docs:state.documents).find(x=>x.id===id);if(!d)return;
+ haFixOpenDoc(scope,id);
+ setTimeout(()=>{const form=haFixFormHint('خصم '+fracPart+' دينار حتى يصير مبلغ الفاتورة '+Math.floor(dsNumber(d.amount)).toLocaleString('en-US')+'.');const f=form?.querySelector('[name=discount]');if(f)haFixMark(f,processorReturnRound(dsNumber(f.value)+dsNumber(fracPart)));},250);
+}
+function haFixDuplicate(row){
+ const scope=row.scope,id=(row.docIds||[])[0],d=id&&(scope==='processor'?processorData.docs:state.documents).find(x=>x.id===id);
+ if(!d){alert('الفاتورة المكررة غير موجودة.');return;}
+ const all=new Set((scope==='processor'?processorData.docs:state.documents).map(x=>String(x.number||'').toUpperCase()));let n=2,next;do{next=d.number+'-'+n++;}while(all.has(next.toUpperCase()));
+ haFixOpenDoc(scope,id);
+ setTimeout(()=>{const form=haFixFormHint('رقم جديد للفاتورة المكررة: '+next+'.');const f=form?.querySelector('[name=number]');if(f)haFixMark(f,next);},250);
+}
+function haFixNegativeStock(row){
+ const scope=row.scope,ids=new Set((row.productIds||[]).map(String));
+ document.getElementById('modal')?.close();
+ if(scope==='processor'){
+  go('processor-stocktake');
+  setTimeout(()=>{let first=null;for(const tr of document.querySelectorAll('#view tr[data-product-id]')){if(!ids.has(String(tr.dataset.productId)))continue;const input=tr.querySelector('.processor-counted');if(input){haFixMark(input,0);tr.style.background='#fff6d6';first=first||tr;}}
+   const panel=document.querySelector('#view .panel');if(panel){const p=document.createElement('p');p.className='notice';p.style.cssText='border:2px solid #0f8f80;background:#e9f7f3';p.textContent='🛠 اقتراح فحص الحساب: المواد المعلّمة رصيدها بالسالب. اكتب الكمية الموجودة فعلاً (معبّاة 0) واضغط حفظ الجرد.';panel.prepend(p);}first?.scrollIntoView({block:'center'});},400);
+ }else{
+  const id=[...ids][0];warehouseCountModal();
+  setTimeout(()=>{const form=haFixFormHint('المادة رصيدها بالسالب؛ اكتب الكمية الموجودة فعلاً.');const sel=form?.querySelector('[name=product]');if(sel){sel.value=id;sel.dispatchEvent(new Event('change',{bubbles:true}));}const a=form?.querySelector('[name=actual]');if(a)haFixMark(a,0);},250);
+ }
+}
+document.addEventListener('click',event=>{
+ const b=event.target.closest('[data-hc-fix],[data-hc-apply-vouchers],[data-hc-undo],[data-hc-back],[data-hc-open-fraction]');if(!b)return;
+ event.preventDefault();event.stopImmediatePropagation();
+ try{
+  if(b.hasAttribute('data-hc-back')){haAccountCheckOpen();return;}
+  if(b.hasAttribute('data-hc-apply-vouchers')){haFixVouchersApply();return;}
+  if(b.dataset.hcUndo){haFixUndo(b.dataset.hcUndo);return;}
+  if(b.dataset.hcOpenFraction){document.getElementById('modal')?.close();haFixFractionOpen(b.dataset.hcScope,b.dataset.hcOpenFraction,b.dataset.hcFrac);return;}
+  const row=window.HA_ACCOUNT_CHECK_LAST?.rows?.[+b.dataset.hcFix];if(!row)return;
+  if(row.fixType==='vouchers-to-expenses')haFixVouchersDialog(row);
+  else if(row.fixType==='fraction')haFixFraction(row);
+  else if(row.fixType==='duplicate'){document.getElementById('modal')?.close();haFixDuplicate(row);}
+  else if(row.fixType==='negative-stock')haFixNegativeStock(row);
+ }catch(error){alert(error.message);}
+},true);
 window.HA_ACCOUNT_CHECK=()=>{try{haAccountCheckOpen();return true;}catch(error){alert(error.message);return false;}};
 document.addEventListener('click',event=>{
  const b=event.target.closest('[data-hc-out],[data-hc-ledger],[data-hc-invoice],#haAccountCheck');if(!b)return;
