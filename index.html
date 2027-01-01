@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20270101-cash-check-v219">
+<meta name="ha-app-build" content="20270101-cash-negative-v220">
 <script src="./ha-workspace-storage.js?v=198"></script>
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
@@ -9452,7 +9452,7 @@ function haAccountCheckModel(scope=haAccountCheckScope()){
  if(negative.length)push('input',negative.length+' مادة رصيدها بالسالب',negative.slice(0,12).map(p=>p.name+' ('+processorReturnRound(dsNumber(p.qty))+')').join('، '),'سجّل فاتورة الشراء أو الجرد الناقص.',{scope,fixType:scope==='engineering'?'':'negative-stock',productIds:negative.map(p=>p.id).filter(Boolean),topic:'products',names:negative.map(p=>p.name)});
  // الصندوق والمصرف
  for(const c of cash){let t;try{t=dsModelTotals(c.model(),'2000-01-01',iso());}catch{continue;}const debit=processorReturnRound(dsNumber(t.debit)),credit=processorReturnRound(dsNumber(t.credit)),closing=processorReturnRound(dsNumber(t.closing));if(!debit&&!credit)continue;
-  if(closing<-0.5)push('input',c.label+' رصيده بالسالب '+money(closing),'الداخل '+money(debit)+' − الخارج '+money(credit)+'. يعني مسجل خارج أكثر من الداخل.','راجع سندات القبض غير المسجلة أو رصيد أول المدة.',{topic:'cash'});
+  if(closing<-0.5)push('info',c.label+' '+money(closing)+' (بالسالب)','الداخل '+money(debit)+' − الخارج '+money(credit)+'. الخارج أكثر من الداخل المسجل؛ مسموح ويبقى للمتابعة فقط.','',{topic:'cash'});
   else push('ok',c.label+' '+money(closing),'الداخل '+money(debit)+' − الخارج '+money(credit)+' · مطابق للسندات المسجلة.','',{topic:'cash'});}
  const count=k=>rows.filter(r=>r.source===k).length;
  return {scope,rows,program:count('program'),input:count('input'),date:iso(),company:state.company?.name||'',docs:docs.length,vouchers:vouchers.length,

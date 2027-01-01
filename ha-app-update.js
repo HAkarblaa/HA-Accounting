@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20270101-cash-check-v219';
+  const build = '20270101-cash-negative-v220';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
