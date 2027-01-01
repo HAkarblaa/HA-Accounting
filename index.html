@@ -9351,7 +9351,7 @@ function processorFreightDoc(doc,fifo){
 function purchaseFreightStatus(documents,scope){
  const engineering=scope==='engineering',paidRows=[],balances=[];
  const fifo=engineering?null:processorSupplierFifoPayments();
- for(const doc of documents){
+ for(const rawDoc of documents){const doc=engineering?rawDoc:processorFreightDoc(rawDoc,fifo);
   if(doc.sharedReturnId||(engineering?doc.type!=='material_purchase':doc.kind!=='purchase'))continue;
   const fee=processorReturnRound(Math.max(0,+doc.deliveryFee||0));
   if(!fee)continue;
@@ -9375,10 +9375,7 @@ function purchaseFreightStatus(documents,scope){
    if(payment.part>0)paidRows.push({...common,id:'freight-'+doc.id+'-'+index,date:payment.date,
     channel:payment.channel,amount:payment.part,description:'تسديد أجور نقل فاتورة شراء'});
   }
-  // Supplier payments made by name only settle the follow-up list; they are already in the cash
-  // book as supplier payments, so they never add expense rows here.
-  const settledDoc=engineering?doc:processorFreightDoc(doc,fifo),settledPayments=settledDoc===doc?payments:freightInvoicePayments(settledDoc,scope);
-  const allocated=processorReturnRound(settledPayments.reduce((n,p)=>n+p.part,0)),pending=processorReturnRound(freight-allocated);
+  const allocated=processorReturnRound(payments.reduce((n,p)=>n+p.part,0)),pending=processorReturnRound(freight-allocated);
   if(pending>0)balances.push({...common,fee:freight,paid:allocated,pending});
  }
  return {paidRows,balances};
