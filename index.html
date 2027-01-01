@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="ha-app-build" content="20270101-voucher-renumber-v218">
+<meta name="ha-app-build" content="20270101-cash-check-v219">
 <script src="./ha-workspace-storage.js?v=198"></script>
 <style>
 #haLinkedAccountSwitcher{display:grid;gap:5px;margin:0 10px 7px;padding:7px 8px;border:1px solid #ffffff42;border-radius:10px;color:#fff}
@@ -9431,6 +9431,9 @@ function haAccountCheckModel(scope=haAccountCheckScope()){
   for(const e of vouchers){if(e.kind!=='payment'||e.processorReversalOf||linked(e))continue;const cid=String(e.processorContactId||e.contactId||''),c=contacts.get(cid);if(!c||(c.kind||'')!=='customer')continue;byCustomer.set(cid,[...(byCustomer.get(cid)||[]),e]);}
   for(const [cid,list] of byCustomer)push('input',list.length+' سند دفع مسجل على الزبون «'+contacts.get(cid).name+'» بمجموع '+money(list.reduce((n,e)=>n+dsNumber(e.total),0)),list.slice(0,10).map(e=>e.number+(e.memo?' · '+String(e.memo).split(' · ')[0]:'')).join('، ')+'. سند الدفع يزيد رصيد الزبون.','إذا جانت مصاريف شغل وليست مبالغ للزبون، تُسجّل من المصروفات.',{ledger:cid,scope,fixType:scope==='processor'?'vouchers-to-expenses':'',voucherIds:list.map(e=>e.id),contactName:contacts.get(cid).name,topic:'contacts',names:[contacts.get(cid).name,...list.map(e=>e.number)]});
  }
+ // سند حسابه المقابل نفس الصندوق: ما ينزل ولا يصعد من الصندوق
+ const selfCash=vouchers.filter(e=>['receipt','payment'].includes(e.kind)&&(e.lines||[]).length>=2&&new Set((e.lines||[]).map(l=>l.accountId)).size===1);
+ if(selfCash.length)push('program',selfCash.length+' سند ما محسوب بالصندوق (الحساب المقابل هو نفس الصندوق) بمجموع '+money(selfCash.reduce((n,e)=>n+dsNumber(e.total),0)),selfCash.slice(0,10).map(e=>e.number+' · '+money(e.total)+(e.contactName?' · '+e.contactName:'')).join('، ')+'. السند مسجل «الصندوق مدين | الصندوق دائن» فرصيد الصندوق يطلع أكثر من الحقيقي.','عدّل السند واختار الحساب المقابل الصحيح (المجهزون أو الزبائن).',{topic:'cash',names:selfCash.map(e=>e.number+' '+(e.contactName||''))});
  // سند رقمه ما يطابق نوعه
  const mismatch=vouchers.filter(e=>e.number&&(e.kind==='payment'&&/^(ENG-)?RV-/i.test(e.number)||e.kind==='receipt'&&/^(ENG-)?PV-/i.test(e.number)));
  if(mismatch.length)push('input',mismatch.length+' سند رقمه ما يطابق نوعه',mismatch.slice(0,10).map(e=>e.number+' ('+(e.kind==='payment'?'سند دفع':'سند قبض')+' · '+money(e.total)+')').join('، ')+'. أرقام سندات الدفع تبدي بـPV والقبض بـRV.','صحّح رقم السند حتى ما يختلط بالسندات الثانية.',{topic:'cash',names:mismatch.map(e=>e.number+' '+(e.contactName||''))});
