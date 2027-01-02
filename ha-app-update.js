@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const build = '20270102-final-summary-v223';
+  const build = '20270102-summary-period-v224';
   window.HA_ACCOUNTING_BUILD = build;
   const sync = document.getElementById('manualSyncButton');
   if (!sync) return;
